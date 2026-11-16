@@ -91,7 +91,7 @@ public class UnitTest {
         sm.filter("nat");
         eq(sm.result(null, true), Json.obj("style", "nature", "bookmarks", true), "style answer");
         eq(Picker.mode(), System.getenv("ZOTLET_PICKER") == null ? "auto" : Picker.mode(), "picker mode");
-        check("0.7.0".equals(Version.current()) || Version.current().length() > 0, "version is stamped: " + Version.current());
+        check("0.8.0".equals(Version.current()) || Version.current().length() > 0, "version is stamped: " + Version.current());
         check(Integration.noCitationsMessage().contains("No citations found in this document")
             && Integration.noCitationsMessage().contains("本文没有找到引用"), "empty-refresh notice is bilingual");
         check(Integration.noCitationsMessage(true).contains("The bibliography has been cleared")
@@ -162,6 +162,30 @@ public class UnitTest {
         // label "page" is kept when a locator is set (and omitted when it is not).
         eq(Picker.citationItemsFrom(Json.arr(Json.obj("id", "w1953", "locator", "737", "label", "page", "prefix", "see", "suffix", "for details")), new java.util.LinkedHashSet<>(Arrays.asList("w1953"))),
             Json.arr(Json.obj("id", "w1953", "locator", "737", "label", "page", "prefix", "see", "suffix", "for details")), "locator label is passed through to citeproc");
+
+        // Chinese references: names whole and "等" in the picker, surnames in pinyin for ids, names split, language.
+        List<Object> zh = Json.list(Json.parse("[{\"id\":\"wang2021\",\"title\":\"苹果\",\"author\":[{\"family\":\"王\",\"given\":\"小明\"},{\"family\":\"赵\",\"given\":\"四\"},{\"family\":\"孙\",\"given\":\"五\"}],\"issued\":{\"date-parts\":[[2021]]}}]"));
+        eq(Json.map(Json.list(Picker.nativeSpec(Json.obj("mode", "cite", "items", zh), styles, null).get("items")).get(0)).get("detail"), "王小明 等 2021", "Chinese authors in the picker");
+        eq(Metadata.citationKey(Json.map(zh.get(0)), new java.util.HashSet<>()), "wang2021", "pinyin key");
+        eq(Metadata.citationKey(Json.obj("author", Json.arr(Json.obj("literal", "欧阳修")), "issued", Json.obj("date-parts", Json.arr(Json.arr(1050.0)))), new java.util.HashSet<>()), "ouyang1050", "compound surname");
+        eq(Metadata.hanName("欧阳小明"), Json.obj("family", "欧阳", "given", "小明"), "compound surname split");
+        eq(Metadata.hanName("张三"), Json.obj("family", "张", "given", "三"), "name split");
+        check(Metadata.hanName("中国科学技术协会") == null && Metadata.hanName("Smith") == null, "organisations and Latin names are left alone");
+        eq(Metadata.languageOf("苹果抗旱"), "zh-CN", "Chinese title");
+        eq(Metadata.languageOf("リンゴの研究"), "ja", "Japanese title");
+        check(Metadata.languageOf("Apple") == null, "other titles: unknown");
+        check(Refs.detect("10.1016/j.plaphy.2026.111729\nPMID: 31452104") == null, "identifiers are not a reference list");
+
+        // LibreOffice is recognised from lsof output (macOS).
+        String lsof = "p101\ncsoffice\nn127.0.0.1:50000->127.0.0.1:23116\np7\nczotlet\nn127.0.0.1:23116->127.0.0.1:50000\n";
+        Integration.Owner owner = Integration.lsofClient(lsof, new Integration.Ends("127.0.0.1", 50000, "127.0.0.1", 23116));
+        check(owner.pid == 101 && owner.command.equals("soffice"), "lsof owner");
+
+        // JSON numbers print like JavaScript.
+        eq(Json.number(1e21), "1e+21", "1e21");
+        eq(Json.number(0.1 + 0.2), "0.30000000000000004", "0.1+0.2");
+        eq(Json.number(1.5e-7), "1.5e-7", "1.5e-7");
+        eq(Json.stringify(Json.parse("{\"a\":[1,2.5,-0,1e3]}")), "{\"a\":[1,2.5,0,1000]}", "round trip");
 
         System.out.println(failures == 0 ? "ok" : failures + " failed");
         System.exit(failures == 0 ? 0 : 1);
