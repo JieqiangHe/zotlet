@@ -23,6 +23,7 @@ cp java/quickformat.jxa.js LICENSE "$APP/"
 mkdir -p "$APP/word"
 cp -R java/word/. "$APP/word/"
 cp "$BUILD/lib/zotlet.jar" "$BUILD"/lib/rhino-*.jar "$APP/lib/"
+printf '%s\n' "$VERSION" > "$APP/VERSION"
 cp "$BUILD/citeproc/citeproc_commonjs.js" "$BUILD/citeproc/LICENSE" "$APP/citeproc/"
 cat > "$APP/THIRD-PARTY.txt" <<'EOF'
 citeproc/   citeproc-js by Frank Bennett, CPAL 1.0 / AGPL 3.0 (citeproc/LICENSE)

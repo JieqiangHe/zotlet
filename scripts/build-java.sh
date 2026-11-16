@@ -40,6 +40,8 @@ mkdir -p "$BUILD/classes/zotlet"
 # shellcheck disable=SC2046
 javac -encoding UTF-8 --release 11 -Xlint:-options -cp "$BUILD/lib/rhino-$RHINO_VERSION.jar" -d "$BUILD/classes" $(find java/src -name '*.java')
 cp java/src/zotlet/engine.js "$BUILD/classes/zotlet/"
+VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
+printf '%s' "$VERSION" > "$BUILD/classes/zotlet/version"
 printf 'Main-Class: zotlet.Main\nClass-Path: rhino-%s.jar\n' "$RHINO_VERSION" > "$BUILD/manifest.txt"
 jar --create --file "$BUILD/lib/zotlet.jar" --manifest "$BUILD/manifest.txt" -C "$BUILD/classes" .
 echo "Built $BUILD/lib/zotlet.jar"

@@ -19,9 +19,21 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
 
 ## Citing
 
-Quit Zotero, keep zotlet running, and use the Zotero toolbar in your word processor. **Add/Edit Citation** opens
-a small pop-up: type to search, click references to choose them (or Enter), then **Insert**. Word gets the
-Zotero tab from zotlet automatically; restart Word once, and on a Mac allow it to control Word when asked.
+Quit Zotero, keep zotlet running, and use the official Zotero toolbar in your word processor. **Add/Edit Citation**
+opens a small pop-up: type to search, click references to choose them, then **Enter** or **Insert**. You can add a
+page number (or other locator), a prefix and a suffix for each cited item. The citation style is chosen with the
+first citation in a document, or later under **Document Preferences** — the pop-up does not offer a style menu when
+you edit an existing citation (same idea as Zotero).
+
+Word gets the Zotero tab from zotlet automatically; restart Word once, and on a Mac allow it to control Word when asked.
+
+If zotlet is not running, the official Zotero LibreOffice or Word extension reports that it “could not communicate
+with Zotero” and asks you to “ensure Zotero is open”. That message means start zotlet and leave it running; you do
+not need Zotero itself.
+
+In LibreOffice, save as **.odt** while you write. Saving as **.docx** can drop the citation fields, so Refresh and
+Edit Citation no longer work. **Unlink Citations** is irreversible: the citations become plain text and can no
+longer be refreshed or edited.
 
 If something does not work, `~/.zotlet/word.log` and the terminal window say why; please send them with a report.
 
