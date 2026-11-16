@@ -1690,8 +1690,8 @@
   "fields": [
    {
     "id": "f1",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"\\\\super 1,2\\\\nosupersub{}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 1,2\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"{\\\\super 1,2}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 1,2}}"
    }
   ],
   "alerts": [],
@@ -1780,8 +1780,8 @@
   "fields": [
    {
     "id": "f1",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"\\\\super 1,2\\\\nosupersub{}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 1,2\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"{\\\\super 1,2}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 1,2}}"
    },
    {
     "id": "f2",
@@ -1799,8 +1799,8 @@
   "fields": [
    {
     "id": "f1",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"\\\\super 1,2\\\\nosupersub{}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 1,2\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"{\\\\super 1,2}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 1,2}}"
    },
    {
     "id": "f2",
@@ -1809,8 +1809,8 @@
    },
    {
     "id": "f3",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid1\",\"properties\":{\"formattedCitation\":\"\\\\super 3\\\\nosupersub{}\",\"plainCitation\":\"3\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 3\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid1\",\"properties\":{\"formattedCitation\":\"{\\\\super 3}\",\"plainCitation\":\"3\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 3}}"
    }
   ],
   "alerts": [],
@@ -1899,8 +1899,8 @@
   "fields": [
    {
     "id": "f1",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"\\\\super 1\\\\uc0\\\\u8211{}3\\\\nosupersub{}\",\"plainCitation\":\"1–3\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"locator\":\"12\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}},{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 1\\uc0\\u8211{}3\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"{\\\\super 1,\\\\~p.\\\\~12,2,3}\",\"plainCitation\":\"1, p. 12,2,3\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"lovelace2020\",\"locator\":\"12\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/PRXQZ9GZ\"],\"itemData\":{\"id\":\"lovelace2020\",\"type\":\"article-journal\",\"title\":\"Second paper\",\"container-title\":\"Nature\",\"author\":[{\"family\":\"Lovelace\",\"given\":\"Ada\"}],\"issued\":{\"date-parts\":[[2020]]},\"volume\":\"577\",\"page\":\"1-5\",\"DOI\":\"10.1/love\"}},{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}},{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 1,\\~p.\\~12,2,3}}"
    },
    {
     "id": "f2",
@@ -1909,8 +1909,8 @@
    },
    {
     "id": "f3",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid1\",\"properties\":{\"formattedCitation\":\"\\\\super 3\\\\nosupersub{}\",\"plainCitation\":\"3\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 3\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid1\",\"properties\":{\"formattedCitation\":\"{\\\\super 3}\",\"plainCitation\":\"3\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 3}}"
    }
   ],
   "alerts": [],
@@ -2361,8 +2361,8 @@
   "fields": [
    {
     "id": "f1",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"\\\\super 1,2\\\\nosupersub{}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}},{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 1,2\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"{\\\\super 1,2}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}},{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 1,2}}"
    },
    {
     "id": "f2",
@@ -2406,8 +2406,8 @@
   "fields": [
    {
     "id": "f1",
-    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"\\\\super 1,2\\\\nosupersub{}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}},{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
-    "text": "{\\rtf \\super 1,2\\nosupersub{}}"
+    "code": "ITEM CSL_CITATION {\"citationID\":\"cid0\",\"properties\":{\"formattedCitation\":\"{\\\\super 1,2}\",\"plainCitation\":\"1,2\",\"noteIndex\":0},\"citationItems\":[{\"id\":\"hopper2019\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/UG36XSDA\"],\"itemData\":{\"id\":\"hopper2019\",\"type\":\"article-journal\",\"title\":\"A <i>compiler</i> paper\",\"container-title\":\"Science\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"volume\":\"1\",\"page\":\"2-3\",\"DOI\":\"10.1/hopper\"}},{\"id\":\"hopper2019a\",\"uris\":[\"http://zotero.org/users/local/zotlet/items/SYKFW5I2\"],\"itemData\":{\"id\":\"hopper2019a\",\"type\":\"book\",\"title\":\"Another one\",\"author\":[{\"family\":\"Hopper\",\"given\":\"Grace\"}],\"issued\":{\"date-parts\":[[2019]]},\"publisher\":\"Navy\"}}],\"schema\":\"https://github.com/citation-style-language/schema/raw/master/csl-citation.json\"}",
+    "text": "{\\rtf {\\super 1,2}}"
    },
    {
     "id": "f2",

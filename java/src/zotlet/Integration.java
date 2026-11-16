@@ -253,15 +253,21 @@ public final class Integration {
     }
 
     public static String noCitationsMessage() {
+        return noCitationsMessage(false);
+    }
+
+    /** Notice when Refresh finds no citations; mentions the bibliography if it was cleared. */
+    public static String noCitationsMessage(boolean bibliographyCleared) {
+        if (bibliographyCleared) {
+            return "No citations found in this document. The bibliography has been cleared.\n\n本文没有找到引用，已清空参考文献。";
+        }
         return "No citations found in this document.\n\n本文没有找到引用。";
     }
 
     @SuppressWarnings("unchecked")
-    static int refresh(Object doc, String style, Rpc call, Map<String, Object> options, Ctx ctx) throws Exception {
+    public static int refresh(Object doc, String style, Rpc call, Map<String, Object> options, Ctx ctx) throws Exception {
         List<Object> fields = list(call.call("Document.getFields", arr(doc, options.get("fieldType"))));
         List<Object> ids = list(fields.get(0)), codes = list(fields.get(1));
-        Lib lib = libraryIndex(ctx);
-        Map<String, Object> items = new LinkedHashMap<>();
         List<Map<String, Object>[]> cites = new ArrayList<>();
         List<Object> bibs = new ArrayList<>();
         Set<Object> seen = new HashSet<>();
@@ -273,16 +279,25 @@ public final class Integration {
                 if (j == null || !(j.get("citationItems") instanceof List)) continue;
                 if (!Json.truthy(j.get("citationID")) || seen.contains(j.get("citationID"))) j.put("citationID", rid());
                 seen.add(j.get("citationID"));
-                for (Object o : list(j.get("citationItems"))) {
-                    Map<String, Object> ci = map(o);
-                    // The library copy wins, so edits made in zotlet show up on refresh.
-                    matchCitationItem(ci, lib);
-                    items.put(Json.jsString(ci.get("id")), ci.get("itemData"));
-                }
                 cites.add(new Map[]{obj("id", id), j});
             } else if (code.startsWith("BIBL")) bibs.add(id);
         }
-        if (cites.isEmpty()) return 0;
+        // Zero citations must still update existing bibliography fields (Zotero empties them).
+        if (cites.isEmpty()) {
+            for (Object id : bibs) call.call("Field.setText", arr(doc, id, "", false));
+            if (options != null) options.put("clearedBibliography", !bibs.isEmpty());
+            return 0;
+        }
+        Lib lib = libraryIndex(ctx);
+        Map<String, Object> items = new LinkedHashMap<>();
+        for (Map<String, Object>[] c : cites) {
+            for (Object o : list(c[1].get("citationItems"))) {
+                Map<String, Object> ci = map(o);
+                // The library copy wins, so edits made in zotlet show up on refresh.
+                matchCitationItem(ci, lib);
+                items.put(Json.jsString(ci.get("id")), ci.get("itemData"));
+            }
+        }
         Path file = styleFile(ctx, style);
         String outputFormat = (String) options.get("outputFormat");
         List<List<Object>> rendered = render(ctx, file, items, cites, outputFormat);
@@ -606,7 +621,7 @@ public final class Integration {
                 if (s.stored == null) s.setStyle(s.style);
                 int n = refresh(doc, s.style, call, options, ctx);
                 if (cmd.equals("refresh") && n == 0) {
-                    try { call.call("Document.displayAlert", arr(doc, noCitationsMessage(), 1L, 0L)); }
+                    try { call.call("Document.displayAlert", arr(doc, noCitationsMessage(Json.truthy(options.get("clearedBibliography"))), 1L, 0L)); }
                     catch (Exception e) { /* ignore */ }
                 }
                 String summary = n + " citation" + (n == 1 ? "" : "s") + " · " + s.style;
