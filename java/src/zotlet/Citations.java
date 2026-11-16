@@ -223,9 +223,23 @@ public final class Citations {
         try { text = plain.join(); }
         catch (java.util.concurrent.CompletionException e) { throw e.getCause() instanceof RuntimeException ? (RuntimeException) e.getCause() : e; }
         List<List<Object>> out = new ArrayList<>();
-        out.add(Json.list(Json.parse(formatted)));
+        out.add(normalizeRendered(Json.list(Json.parse(formatted)), mode));
         out.add(Json.list(Json.parse(text)));
         return out;
+    }
+
+    /** Keep in-text RTF as a single formatted run (see {@link Rtf#normalizeCitation}). */
+    @SuppressWarnings("unchecked")
+    private static List<Object> normalizeRendered(List<Object> rendered, String mode) {
+        if (!"rtf".equals(mode) || rendered == null || rendered.isEmpty()) return rendered;
+        Object first = rendered.get(0);
+        if (first instanceof Map) {
+            Map<String, Object> texts = (Map<String, Object>) first;
+            for (Map.Entry<String, Object> e : new ArrayList<>(texts.entrySet())) {
+                if (e.getValue() instanceof String) texts.put(e.getKey(), Rtf.normalizeCitation((String) e.getValue()));
+            }
+        }
+        return rendered;
     }
 
     /** Items by id, as the integration collects them. */
