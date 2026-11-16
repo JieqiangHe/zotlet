@@ -95,7 +95,7 @@ test('GB/T 7714 is built in: 等 for Chinese references, et al. for English ones
     '[4] 刘洋. 苹果砧木抗寒性评价及其生理机制[D]. 西北农林科技大学，2019.',
   ])
   r = await post('cite', { ids: ['wang2021', 'he2023'], style: 'gb-t-7714-2015-author-date-bilingual' })
-  assert.equal(r.citation.text, '（He et al.，2023；王小明 等，2021）')
+  assert.equal(r.citation.text, '（He et al.，2023）；（王小明 等，2021）')
   // Other styles print Chinese names whole and leave the title's case alone.
   r = await post('cite', { ids: ['wang2021'], style: 'nature' })
   assert.equal(r.bibliography.text, '1. 王小明, 赵四, 孙五 & 周六. 外源褪黑素对干旱胁迫下苹果幼苗生长的影响. 果树学报 38, 701–710 (2021).')

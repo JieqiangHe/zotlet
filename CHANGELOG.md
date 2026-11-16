@@ -2,6 +2,41 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.8.0 — 2026-11-16
+
+- **Page locators now appear in in-text citations** for all five bundled styles. Official CSL versions of
+  Nature, Science, Cell and GB/T 7714 also omit the in-text locator, so zotlet adds it as follows
+  (the locator label `"page"` is passed through to citeproc when a page is set in the picker):
+  - GB/T 7714 author-year (著者-出版年): the page follows the closing parenthesis, as in the standard —
+    `（Watson and Crick，1953）737` (this bilingual style uses short, not all-caps, names in the text; the bibliography still uppercases surnames). To put the page outside the parentheses, each cited item is wrapped
+    in its own `（…）`. Several items in one citation therefore appear as `（A，2020）；（B，2021）`
+    rather than the official `（A，2020；B，2021）`.
+  - GB/T 7714 numeric (顺序编码): a superscript page follows the bracket, `[1]737`. Brackets are per
+    number so the page is not trapped inside them (`[1, 737]`). Adjacent numbers still collapse where
+    citeproc can (`[1-3]`); a locator on one item in a multi-cite sits after that item’s bracket.
+  - Nature, Science and Cell: official styles have no in-text locator, so zotlet appends a short
+    English page label, `, p. 737` (or `, pp.` / another short locator term when the label is not
+    “page”). Nature and Cell keep this in the superscript; Science keeps it in italic inside the
+    parentheses, `(1, p. 737)`.
+- **Refresh with no citations clears the bibliography.** Deleting every citation and clicking Refresh
+  still updates existing bibliography fields and leaves them empty, like Zotero. The notice is
+  “No citations found in this document. The bibliography has been cleared.” /
+  “本文没有找到引用，已清空参考文献。” When the document has no bibliography field, the original
+  shorter notice is unchanged.
+- **Prefix and suffix stay with the rest of a superscript citation.** Nature (and other
+  `vertical-align="sup"` styles) with a prefix such as “see” and a suffix such as “for details” could
+  show “see 1 for” in superscript and “details” at baseline after a document reload and Refresh.
+  citeproc emits `\super …\nosupersub{}`; LibreOffice’s official Zotero Integration then resets the
+  paragraph style and re-applies character formatting on the field, which can split at spaces. zotlet
+  now rewrites that RTF as a single `{\super …}` group and turns ordinary spaces inside it into RTF
+  non-breaking spaces, so the whole citation stays one typographic run.
+- **TBtools Others → Plugin menu.** `getPluginName()` already returns `zotlet 0.8.0`, and TBtools uses
+  that after Install Plugin in a running session and in Manage Plugins. At startup, however, TBtools
+  `implementPlugin` labels the menu with `pluginDir.getName()` — the install folder `zotlet` — not the
+  plugin’s display name. Renaming the packaged folder would change the install path
+  (`~/.TBtools/.Plugin/zotlet/`) and could leave a stale copy, so the cold-start menu still shows
+  `zotlet`. This is a TBtools limitation, not something the plugin metadata can override.
+
 ## 0.7.0 — 2026-11-16
 
 - GB/T 7714—2015 author-year (著者-出版年) in-text citations now list both authors of a two-author work

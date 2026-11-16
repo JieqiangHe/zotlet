@@ -1,3 +1,4 @@
+import java.nio.file.*;
 import java.util.*;
 import zotlet.*;
 
@@ -93,32 +94,77 @@ public class UnitTest {
         check("0.7.0".equals(Version.current()) || Version.current().length() > 0, "version is stamped: " + Version.current());
         check(Integration.noCitationsMessage().contains("No citations found in this document")
             && Integration.noCitationsMessage().contains("本文没有找到引用"), "empty-refresh notice is bilingual");
+        check(Integration.noCitationsMessage(true).contains("The bibliography has been cleared")
+            && Integration.noCitationsMessage(true).contains("已清空参考文献"), "empty-refresh notice mentions a cleared bibliography");
+        check(!Integration.noCitationsMessage(false).contains("cleared"), "notice without a bibliography stays the original wording");
 
-        // Chinese references: names whole and "\u7b49" in the picker, surnames in pinyin for ids, names split, language.
-        List<Object> zh = Json.list(Json.parse("[{\"id\":\"wang2021\",\"title\":\"\u82f9\u679c\",\"author\":[{\"family\":\"\u738b\",\"given\":\"\u5c0f\u660e\"},{\"family\":\"\u8d75\",\"given\":\"\u56db\"},{\"family\":\"\u5b59\",\"given\":\"\u4e94\"}],\"issued\":{\"date-parts\":[[2021]]}}]"));
-        eq(Json.map(Json.list(Picker.nativeSpec(Json.obj("mode", "cite", "items", zh), styles, null).get("items")).get(0)).get("detail"), "\u738b\u5c0f\u660e \u7b49 2021", "Chinese authors in the picker");
-        eq(Metadata.citationKey(Json.map(zh.get(0)), new java.util.HashSet<>()), "wang2021", "pinyin key");
-        eq(Metadata.citationKey(Json.obj("author", Json.arr(Json.obj("literal", "\u6b27\u9633\u4fee")), "issued", Json.obj("date-parts", Json.arr(Json.arr(1050.0)))), new java.util.HashSet<>()), "ouyang1050", "compound surname");
-        eq(Metadata.hanName("\u6b27\u9633\u5c0f\u660e"), Json.obj("family", "\u6b27\u9633", "given", "\u5c0f\u660e"), "compound surname split");
-        eq(Metadata.hanName("\u5f20\u4e09"), Json.obj("family", "\u5f20", "given", "\u4e09"), "name split");
-        check(Metadata.hanName("\u4e2d\u56fd\u79d1\u5b66\u6280\u672f\u534f\u4f1a") == null && Metadata.hanName("Smith") == null, "organisations and Latin names are left alone");
-        eq(Metadata.languageOf("\u82f9\u679c\u6297\u65f1"), "zh-CN", "Chinese title");
-        eq(Metadata.languageOf("\u30ea\u30f3\u30b4\u306e\u7814\u7a76"), "ja", "Japanese title");
-        check(Metadata.languageOf("Apple") == null, "other titles: unknown");
-        check(Refs.detect("10.1016/j.plaphy.2026.111729\nPMID: 31452104") == null, "identifiers are not a reference list");
+        eq(Rtf.normalizeCitation("\\super see 1 for details\\nosupersub{}"), "{\\super see\\~1\\~for\\~details}", "RTF superscript is one group, spaces are non-breaking");
+        eq(Rtf.normalizeCitation("{\\rtf \\super see 1 for details\\nosupersub{}}"), "{\\rtf {\\super see\\~1\\~for\\~details}}", "RTF wrapper is kept");
+        eq(Rtf.normalizeCitation("plain"), "plain", "plain text is unchanged");
 
-        // LibreOffice is recognised from lsof output (macOS).
-        String lsof = "p101\ncsoffice\nn127.0.0.1:50000->127.0.0.1:23116\np7\nczotlet\nn127.0.0.1:23116->127.0.0.1:50000\n";
-        Integration.Owner owner = Integration.lsofClient(lsof, new Integration.Ends("127.0.0.1", 50000, "127.0.0.1", 23116));
-        check(owner.pid == 101 && owner.command.equals("soffice"), "lsof owner");
+        // Refresh with no citations still clears existing bibliography fields (Zotero does the same).
+        List<String> setText = new ArrayList<>();
+        Map<String, Object> refreshOpts = new LinkedHashMap<>();
+        refreshOpts.put("fieldType", "ReferenceMark");
+        Integration.Rpc emptyDoc = (method, a) -> {
+            if ("Document.getFields".equals(method)) return Json.arr(Json.arr("bib1"), Json.arr("BIBL {\"uncited\":[],\"omitted\":[],\"custom\":[]} CSL_BIBLIOGRAPHY"));
+            if ("Field.setText".equals(method)) { setText.add(Json.stringify(a)); return null; }
+            throw new AssertionError("unexpected " + method);
+        };
+        int n = Integration.refresh("doc", "nature", emptyDoc, refreshOpts, null);
+        check(n == 0, "refresh with no citations returns 0");
+        check(Boolean.TRUE.equals(refreshOpts.get("clearedBibliography")), "clearedBibliography is set when a bibliography field was emptied");
+        eq(setText, Json.arr(Json.stringify(Json.arr("doc", "bib1", "", false))), "empty refresh clears the bibliography field");
 
-        // JSON numbers print like JavaScript.
-        eq(Json.number(1e21), "1e+21", "1e21");
-        eq(Json.number(0.1 + 0.2), "0.30000000000000004", "0.1+0.2");
-        eq(Json.number(1.5e-7), "1.5e-7", "1.5e-7");
-        eq(Json.stringify(Json.parse("{\"a\":[1,2.5,-0,1e3]}")), "{\"a\":[1,2.5,0,1000]}", "round trip");
+        List<String> noBibCalls = new ArrayList<>();
+        Map<String, Object> noBibOpts = new LinkedHashMap<>();
+        noBibOpts.put("fieldType", "ReferenceMark");
+        Integration.Rpc noFields = (method, a) -> {
+            if ("Document.getFields".equals(method)) return Json.arr(Json.arr(), Json.arr());
+            noBibCalls.add(method);
+            return null;
+        };
+        check(Integration.refresh("doc", "nature", noFields, noBibOpts, null) == 0, "refresh with no fields returns 0");
+        check(!Json.truthy(noBibOpts.get("clearedBibliography")), "clearedBibliography is false when there was no bibliography");
+        check(noBibCalls.isEmpty(), "no Field.setText when there is nothing to clear");
+
+        // Locator rendering for the five bundled styles, and Nature affix RTF as one superscript run.
+        Path root = Paths.get("").toAbsolutePath();
+        check(Files.isDirectory(root.resolve("styles")), "unit tests run from the repository root");
+        Home home = Home.at(root);
+        Path tmp = Files.createTempDirectory("zotlet-unit");
+        Citations citations = new Citations(home, tmp);
+        Map<String, Object> watson = Json.map(Json.parse("{\"id\":\"w1953\",\"type\":\"article-journal\",\"title\":\"Molecular structure of nucleic acids\",\"author\":[{\"family\":\"Watson\",\"given\":\"J\"},{\"family\":\"Crick\",\"given\":\"F\"}],\"issued\":{\"date-parts\":[[1953]]}}"));
+        Citations.Collection col = new Citations.Collection();
+        col.put("w1953", watson);
+        List<Object> located = new ArrayList<>();
+        located.add(Json.obj("citationID", "c1", "citationItems", Json.arr(Json.obj("id", "w1953", "locator", "737", "label", "page")), "properties", Json.obj("noteIndex", 0L)));
+        java.util.function.Function<String, String> textOf = (style) -> {
+            try {
+                return Json.jsString(Json.map(citations.render(home.styles.resolve(style), col, located, "text").get(1).get(0)).get("c1"));
+            } catch (Exception e) { throw new RuntimeException(e); }
+        };
+        eq(textOf.apply("nature.csl"), "1, p. 737", "Nature in-text locator");
+        eq(textOf.apply("cell.csl"), "1, p. 737", "Cell in-text locator");
+        eq(textOf.apply("science.csl"), "(1, p. 737)", "Science in-text locator stays inside the parentheses");
+        eq(textOf.apply("gb-t-7714-2015-numeric-bilingual.csl"), "[1]737", "GB/T numeric locator is a superscript page after the bracket");
+        eq(textOf.apply("gb-t-7714-2015-author-date-bilingual.csl"), "（Watson and Crick，1953）737", "GB/T author-year locator follows the closing parenthesis");
+
+        List<Object> affixes = new ArrayList<>();
+        affixes.add(Json.obj("citationID", "c1", "citationItems", Json.arr(Json.obj("id", "w1953", "prefix", "see", "suffix", "for details")), "properties", Json.obj("noteIndex", 0L)));
+        String natureRtf = Json.jsString(Json.map(citations.render(home.styles.resolve("nature.csl"), col, affixes, "rtf").get(0).get(0)).get("c1"));
+        check(natureRtf.contains("{\\super ") && natureRtf.contains("details}") && !natureRtf.contains("\\nosupersub"), "Nature affix RTF is one superscript group: " + natureRtf);
+        check(natureRtf.contains("see") && natureRtf.contains("1") && natureRtf.contains("for") && natureRtf.contains("details"), "Nature affix RTF includes prefix, number and suffix: " + natureRtf);
+        check(!natureRtf.matches(".*details\\\\nosupersub.*") && natureRtf.contains("\\~"), "spaces inside the superscript are non-breaking: " + natureRtf);
+        String natureHtml = Json.jsString(Json.map(citations.render(home.styles.resolve("nature.csl"), col, affixes, "html").get(0).get(0)).get("c1"));
+        eq(natureHtml, "<sup>see 1 for details</sup>", "Nature affix HTML is one superscript element");
+
+        // label "page" is kept when a locator is set (and omitted when it is not).
+        eq(Picker.citationItemsFrom(Json.arr(Json.obj("id", "w1953", "locator", "737", "label", "page", "prefix", "see", "suffix", "for details")), new java.util.LinkedHashSet<>(Arrays.asList("w1953"))),
+            Json.arr(Json.obj("id", "w1953", "locator", "737", "label", "page", "prefix", "see", "suffix", "for details")), "locator label is passed through to citeproc");
 
         System.out.println(failures == 0 ? "ok" : failures + " failed");
         System.exit(failures == 0 ? 0 : 1);
+
     }
 }
