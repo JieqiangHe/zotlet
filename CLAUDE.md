@@ -149,6 +149,8 @@ java/src/zotlet/   the app (Java 11, java.base + java.desktop only):
   StyleRepo.java     "Get more styles": Zotero's style index, download/install, add .csl file, remove.
   Refs.java          reference files and text → CSL records: EndNote, RefWorks, NoteExpress (CNKI exports), RIS, BibTeX, GB/T 7714 text.
   Pdf.java           extractDOI(): the article DOI from PDF bytes (for PDFs dropped on the list).
+  Attachments.java   attachments.json + files/<item-id>/: copy or link PDFs. Not part of the CSL item.
+  NativeDialog.java  system file chooser and Desktop.open. Headless sessions get an error, not a hang.
   Picker.java        native macOS picker (runs java/quickformat.jxa.js), browser-picker window, frontApp/activateApp.
   QuickPick.java     the pop-up drawn by Java (Swing): Windows, Linux, and macOS when the native one fails.
   Json.java, Text.java  JSON and string handling with JavaScript semantics; Home.java finds the app's files.
@@ -366,15 +368,33 @@ the sandbox could not test it either), so references come in through what CNKI /
   citeproc-js handles: English items get et al., Chinese ones 等. Their ids in documents are their
   zotero-chinese.com URIs, so Zotero with the same style installed opens the document.
 
-## PDFs dropped on the list
+## PDFs
 
-- Dropping PDFs on the list imports them by DOI; that is all. The user explicitly does **not** want
-  PDF paths, linking, opening or storage — don't add them back. The page POSTs the bytes to
-  `/api/pdf/import` (raw `application/pdf`); the server reads them in memory only.
+- Dropping a PDF on the list still imports by DOI (`POST /api/pdf/import`, raw `application/pdf`,
+  300 MB). The file is no longer discarded: the user is asked every time whether to **store a copy**
+  or **link** the original. No remembered default. Link mode always takes the path from the native
+  chooser (`POST /api/files/choose`), even if the PDF was dropped first — the dropped bytes may be
+  used for the DOI only. Copy mode of a drop uploads those bytes (`POST /api/files/attach?mode=copy`).
+  Add PDF / a drop on a row uses the chooser for both modes; copy then duplicates the chosen file
+  and does not delete the original.
+- Metadata is `~/.zotlet/attachments.json` (`itemId`, `mode` `copy|link`, absolute `path`, `filename`,
+  `primary`, `added`). Copies are `~/.zotlet/files/<item-id>/<safe name>`. Nothing is written into
+  the CSL item. The first file is primary; `POST /api/files/primary` changes it. The main list shows
+  a small icon when a row has at least one PDF. The citation picker does not.
+- Double-click (main list only) opens the primary PDF via `Desktop.open` (`POST /api/files/open`).
+  With no PDF, double-click still edits. Enter and the Edit button / row-menu Edit always edit.
+  A missing file returns `{ missing: true }` and the UI lets the user pick a replacement
+  (`POST /api/files/replace`) without changing copy vs link. Deleting an item asks, when stored
+  copies exist, whether to delete them (`deleteCopies`); linked paths are never deleted.
 - `extractDOI`: XMP / document-info metadata first, else the most frequent DOI in the inflated page
   text (headers/footers repeat the article's own DOI; reference-list DOIs appear once), earliest first
   on ties. Checked on real BMC/Hindawi PDFs; tests use synthetic PDFs (`makePdf` in helpers).
-- No DOI found, or the lookup failed → the result row lets the user type the DOI.
+- No DOI found, or the lookup failed → the result row lets the user type the DOI. If that import
+  succeeds, the PDF is attached to that item. While the row is open, “Attach to selected reference”
+  can attach it to the one selected item instead.
+- Headless (no display, or `zotlet.headless=1`): the chooser and open fail with a clear error.
+  Tests point `ZOTLET_CHOOSE_FILE` at a text file whose first line is a path, `cancel`, or `error`,
+  and `ZOTLET_OPEN_LOG=stdout` prints `open-pdf:` instead of launching a reader.
 
 ## Citation styles
 
@@ -401,8 +421,9 @@ the sandbox could not test it either), so references come in through what CNKI /
   Styles · Export · | · theme ending at the panel's right edge. `test/ui.test.js` asserts the order
   and the alignment. Keep `.topbar` and `.layout` column widths in sync (220px; 180px ≤ 860px).
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
-  processor), the status bar, the export format menu, the Edit/Clear selection buttons
-  (double-click / Enter edits, Esc clears). Don't bring them back unless the user asks.
+  processor), the status bar, the export format menu, and Clear selection (Esc clears).
+  Edit and Add PDF are in the selection bar: double-click opens the primary PDF when one is
+  attached, and still edits when there is none. Enter still edits.
 - Search box: soft filled field (`--hover` background, no border at rest), accent border + ring and
   accent icon on focus, `/` hint, a clear (×) button while it has text (`clearSearch()` is shared
   with Esc and the no-match empty state). Its placeholder names the scope: `Search in “<project>”…`
