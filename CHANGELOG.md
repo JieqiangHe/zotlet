@@ -2,6 +2,32 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.7.0 — 2026-11-16
+
+- GB/T 7714—2015 author-year (著者-出版年) in-text citations now list both authors of a two-author work
+  (for example WATSON and CRICK), instead of collapsing them to “et al.” The bundled bilingual style
+  had `et-al-min="2"` on the citation element, which treated a second author as “et al.” That did not
+  match GB/T 7714—2015 §10.2.2 (one author: that name; two authors: both, joined with “和” or “and”;
+  three or more: first author plus “等” or “et al.”). Bibliography settings are unchanged
+  (`et-al-min="4"`). The numeric / 顺序编码 style is unaffected: in-text citations are numbers.
+- Add Note and Add Annotation in the word processor no longer show an error dialog
+  (`zotlet does not support "addNote" yet`). zotlet still does not insert notes or annotations;
+  the document gets a short bilingual notice instead, and citations keep working.
+- Citation / style pop-up (QuickPick): a single click selects a style or a reference (the first
+  mouse click is no longer swallowed). Enter always inserts the chosen references, or the
+  highlighted row if none are chosen yet. The first keystroke in the search field is no longer
+  dropped. Choosing a reference no longer shifts the result list (space for the chip row is
+  reserved). Each chosen item can have a page locator, prefix and suffix, which are passed to
+  citeproc. The style menu stays on the first citation only; later style changes use Document
+  Preferences, like Zotero.
+- Refreshing a document that has no citations shows a bilingual notice
+  (“No citations found in this document” / “本文没有找到引用”) instead of failing silently.
+- The version number is shown in the web app footer, the startup banner and log, and the TBtools
+  plugin name.
+- README: if zotlet is not running, the official Zotero extension’s “could not communicate with
+  Zotero… ensure Zotero is open” message means start zotlet; saving as .docx can lose citation
+  fields (use .odt); Unlink Citations is irreversible.
+
 ## 0.6.0 — 2026-11-14
 
 - Fix the Mac Word `zSetText` error “Can't make document … into the expected type. (-1700)”
