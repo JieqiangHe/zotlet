@@ -56,7 +56,7 @@ export function javaServer(dir, { libreOffice = false, fetchBase, env = {} } = {
         if (line.startsWith('open: ')) opened.push(line.slice(6))
         if (line.startsWith('alert: ')) alerts.push(line.slice(7))
         let m
-        if ((m = /zotlet . (http:\/\/127\.0\.0\.1:\d+\/)/.exec(line))) info.url = m[1]
+        if ((m = /zotlet .+?(http:\/\/127\.0\.0\.1:\d+\/)/.exec(line))) info.url = m[1]
         if ((m = /citations: on \(ports (\d+), (\d+)\)/.exec(line))) {
           info.tcp = Number(m[1]); info.http = Number(m[2])
           clearTimeout(startTimer)
@@ -163,4 +163,3 @@ export function unzip(buffer) {
   }
   return files
 }
-

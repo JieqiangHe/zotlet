@@ -117,7 +117,7 @@ public final class Main {
             throw new UserError("Port " + o.port + " is used by another program. Start with --port <number> or set ZOTLET_PORT.");
         }
         Map<String, Object> snap = server.store.snapshot();
-        System.out.println(bold("zotlet") + " " + Version.current() + " " + dim("·") + " " + server.url);
+        System.out.println(bold("zotlet") + " " + dim("·") + " " + server.url + "  " + dim(Version.current()));
         System.out.println(dim(list(snap.get("items")).size() + " references · " + list(snap.get("projects")).size() + " projects · " + map(snap.get("paths")).get("library")));
         Integration word = server.integration;
         if (word != null && (word.tcp != null || word.http != null)) {

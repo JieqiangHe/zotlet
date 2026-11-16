@@ -78,9 +78,23 @@ async function call(server, route, body, { raw = false } = {}) {
   return { status: res.status, body: await res.json() }
 }
 
+/** Drop additive fields the 0.7.0 UI added, then replace what is meant to differ. */
+function stripAdded(value) {
+  if (Array.isArray(value)) return value.map(stripAdded)
+  if (value && typeof value === 'object') {
+    const out = {}
+    for (const [k, v] of Object.entries(value)) {
+      if (k === 'version' || k === 'selectedItems') continue
+      out[k] = stripAdded(v)
+    }
+    return out
+  }
+  return value
+}
+
 /** Replace what is meant to differ (random ids, times, folders) by stable placeholders. */
 function normalize(value, names = new Map()) {
-  let text = JSON.stringify(value)
+  let text = JSON.stringify(stripAdded(value))
   const stable = (pattern, prefix) => {
     text = text.replace(pattern, (whole, id) => {
       if (!names.has(id)) names.set(id, `${prefix}${names.size}`)
