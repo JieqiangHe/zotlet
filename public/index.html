@@ -67,6 +67,8 @@
           </div>
           <div id="selection-actions" class="listbar-actions" hidden>
             <span id="selection-count" class="muted"></span>
+            <button id="btn-edit" class="btn sm" disabled>Edit</button>
+            <button id="btn-add-pdf" class="btn sm" disabled>Add PDF</button>
             <div class="dropdown">
               <button id="btn-add-to" class="btn sm" aria-haspopup="menu" aria-expanded="false">
                 Add to project<svg class="i caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
@@ -76,7 +78,7 @@
             <button id="btn-remove-from" class="btn sm" hidden>Remove from project</button>
             <button id="btn-delete" class="btn sm danger">Delete</button>
           </div>
-          <div id="list-hint" class="listbar-actions muted">Drop PDFs or reference files here to import · double-click to edit</div>
+          <div id="list-hint" class="listbar-actions muted">Drop a PDF on a row to attach it · double-click opens the PDF</div>
         </div>
         <div class="table" role="grid" aria-labelledby="view-title">
           <div class="row head" role="row">
@@ -88,7 +90,7 @@
             <button class="cell sort num" data-sort="added" role="columnheader" title="When the reference was imported">Added<span class="arrow"></span></button>
           </div>
           <div id="rows" class="rows"></div>
-          <div id="drop-hint" class="drop-hint" hidden><strong>Drop PDFs or reference files to import</strong><span>PDF: zotlet reads the DOI inside; the PDF itself is not kept. Reference files: an export from CNKI (知网), Wanfang or VIP (EndNote, RefWorks, NoteExpress), RIS, BibTeX, or CSL JSON from Zotero.</span></div>
+          <div id="drop-hint" class="drop-hint" hidden><strong>Drop PDFs or reference files to import</strong><span>PDF: zotlet reads the DOI, then asks whether to store a copy or link the file. Reference files: an export from CNKI (知网), Wanfang or VIP (EndNote, RefWorks, NoteExpress), RIS, BibTeX, or CSL JSON from Zotero.</span></div>
           <div id="empty" class="empty" hidden></div>
         </div>
       </div>
@@ -180,7 +182,7 @@
       </button>
     </header>
     <div class="dialog-body">
-      <p id="pdf-note" class="muted">PDF: zotlet reads its DOI and imports the reference (the PDF itself is not kept). Reference files (CNKI / EndNote / RIS / BibTeX export, CSL JSON): every reference in the file is imported.</p>
+      <p id="pdf-note" class="muted">PDF: zotlet reads its DOI and imports the reference, then keeps a copy or a link to the file you chose. Reference files (CNKI / EndNote / RIS / BibTeX export, CSL JSON): every reference in the file is imported.</p>
       <ul id="pdf-results" class="pdf-results"></ul>
     </div>
     <footer class="dialog-foot">
@@ -239,6 +241,41 @@
     </form>
   </dialog>
 
+  <!-- Copy or link, asked every time a PDF is added. No remembered default. -->
+  <dialog id="file-mode-dialog" class="dialog narrow" aria-labelledby="file-mode-title">
+    <header class="dialog-head"><h2 id="file-mode-title">Keep this PDF</h2></header>
+    <div class="dialog-body"><p id="file-mode-text"></p></div>
+    <footer class="dialog-foot">
+      <span></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn" id="file-mode-link">Link to original</button>
+      <button type="button" class="btn primary" id="file-mode-copy">Store a copy</button>
+    </footer>
+  </dialog>
+
+  <!-- The primary PDF is not where zotlet last saw it. -->
+  <dialog id="file-missing-dialog" class="dialog narrow" aria-labelledby="file-missing-title">
+    <header class="dialog-head"><h2 id="file-missing-title">PDF not found</h2></header>
+    <div class="dialog-body"><p id="file-missing-text"></p></div>
+    <footer class="dialog-foot">
+      <span></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn primary" id="file-missing-pick">Choose file…</button>
+    </footer>
+  </dialog>
+
+  <!-- Deleting a reference that has stored copies. Linked originals are never offered for deletion. -->
+  <dialog id="copies-dialog" class="dialog narrow" aria-labelledby="copies-title">
+    <header class="dialog-head"><h2 id="copies-title">Delete references</h2></header>
+    <div class="dialog-body"><p id="copies-text"></p></div>
+    <footer class="dialog-foot">
+      <span></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn" id="copies-keep">Keep copies</button>
+      <button type="button" class="btn danger-solid" id="copies-delete">Delete copies too</button>
+    </footer>
+  </dialog>
+
   <!-- Confirm -->
   <dialog id="confirm-dialog" class="dialog narrow" aria-labelledby="confirm-title">
     <header class="dialog-head"><h2 id="confirm-title">Are you sure?</h2></header>
@@ -250,6 +287,7 @@
     </footer>
   </dialog>
 
+  <div id="row-menu" class="menu row-menu" role="menu" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" popover="manual" hidden></div>
   <footer class="app-foot"><span id="app-version" class="muted"></span></footer>
 </body>

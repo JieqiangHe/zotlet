@@ -14,6 +14,7 @@ const state = {
   projects: [],
   styles: [],
   added: {}, // itemId -> ISO time it was imported (older references have none)
+  attachments: [], // PDFs: { id, itemId, mode, filename, path, primary, added, exists }
   paths: {},
   project: store.get('zotlet-project') || '',
   query: '',
@@ -42,6 +43,7 @@ async function refresh() {
   state.items = data.items
   state.projects = data.projects
   state.added = data.added || {}
+  state.attachments = data.attachments || []
   state.paths = data.paths
   state.styles = data.styles
   const ver = $('app-version')
@@ -75,6 +77,7 @@ const ICONS = {
   folder: '<path d="M2 4.5V12.5h12V6H8L6.5 4.5z"/>',
   book: '<path d="M3 2.5h7.5L13 5v8.5H3z"/><path d="M5.5 7h5M5.5 9.5h5"/>',
   search: '<circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/>',
+  pdf: '<path d="M4 1.5h5.2L13 5.2V14.5H4z"/><path d="M9.2 1.5V5.2H13"/><path d="M6 9h4M6 11.5h3"/>',
 }
 
 const plain = (s) => String(s ?? '').replace(/<[^>]+>/g, '')
@@ -92,6 +95,9 @@ function authorsShort(item) {
 }
 const authorsFull = (item) => (item.author || item.editor || []).map((n) => n.literal || (HAN.test(n.family || '') && HAN.test(n.given || '') ? nameOf(n) : [n.given, nameOf(n)].filter(Boolean).join(' '))).join(', ')
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`
+const filesOf = (id) => state.attachments.filter((a) => a.itemId === id)
+const primaryOf = (id) => filesOf(id).find((a) => a.primary) || filesOf(id)[0] || null
+const isPdfFile = (f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf'
 
 // Restricted rich-text: only <i>, <b>, <sub>, <sup> survive, everything else is text.
 function richTitle(value) {
@@ -206,11 +212,16 @@ function renderSidebar() {
 function renderRows() {
   const rows = state.visible.map((item) => {
     const selected = state.selected.has(item.id)
-    const title = el('span', { class: 'cell title', title: plain(item.title) })
-    title.append(richTitle(item.title || '(untitled)'))
+    const titleText = el('span', { class: 'title-text' })
+    titleText.append(richTitle(item.title || '(untitled)'))
+    const pdfs = filesOf(item.id)
+    const title = el('span', { class: 'cell title', title: plain(item.title) },
+      pdfs.length ? pdfMark(pdfs.length) : null, titleText)
     const journal = el('span', { class: 'cell journal', title: item['container-title'] || '' })
     journal.append(richTitle(item['container-title'] || item.publisher || ''))
-    return el('div', { class: `row${selected ? ' selected' : ''}`, role: 'row', dataset: { id: item.id }, draggable: 'true', 'aria-selected': String(selected) },
+    const dataset = { id: item.id }
+    if (pdfs.length) dataset.hasPdf = '1'
+    return el('div', { class: `row${selected ? ' selected' : ''}`, role: 'row', dataset, draggable: 'true', 'aria-selected': String(selected) },
       el('span', { class: 'cell check' }, el('input', { type: 'checkbox', checked: selected, tabIndex: -1, 'aria-label': 'Select' })),
       title,
       el('span', { class: 'cell authors', title: authorsFull(item) }, authorsShort(item)),
@@ -273,6 +284,11 @@ function renderChrome() {
   all.disabled = state.visible.length === 0
   $('btn-export').disabled = state.visible.length === 0
   $('btn-export').title = `Export ${scope().label}: CSL JSON + BibTeX + RIS in one zip`
+  const one = n === 1
+  $('btn-edit').disabled = !one
+  $('btn-add-pdf').disabled = !one
+  $('btn-edit').title = one ? 'Edit this reference (Enter)' : 'Select one reference to edit'
+  $('btn-add-pdf').title = one ? 'Add a PDF to this reference' : 'Select one reference'
 }
 
 
@@ -308,6 +324,17 @@ for (const btn of document.querySelectorAll('.cell.sort')) {
     store.set('zotlet-sort', JSON.stringify(state.sort))
     render()
   })
+}
+
+function pdfMark(count) {
+  const mark = icon(ICONS.pdf)
+  mark.classList.add('pdf-mark')
+  mark.setAttribute('aria-hidden', 'false')
+  mark.setAttribute('role', 'img')
+  const label = count === 1 ? 'PDF attached' : `${count} PDFs attached`
+  mark.setAttribute('aria-label', label)
+  mark.setAttribute('title', label)
+  return mark
 }
 
 function addedCell(item) {
@@ -357,7 +384,18 @@ $('rows').addEventListener('click', (e) => {
 })
 $('rows').addEventListener('dblclick', (e) => {
   const row = e.target.closest('.row')
-  if (row && !e.target.closest('.cell.check')) openRefDialog(state.items.find((i) => i.id === row.dataset.id))
+  if (!row || e.target.closest('.cell.check')) return
+  const item = state.items.find((i) => i.id === row.dataset.id)
+  // A primary PDF opens in the system reader. With no PDF, double-click still edits.
+  if (item && primaryOf(item.id)) openPrimary(item.id)
+  else if (item) openRefDialog(item)
+})
+$('rows').addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.row')
+  if (!row) return
+  e.preventDefault()
+  if (!state.selected.has(row.dataset.id)) select(row.dataset.id)
+  openRowMenu(row.dataset.id, e.clientX, e.clientY)
 })
 $('check-all').addEventListener('change', (e) => {
   state.selected = e.target.checked ? new Set(state.visible.map((i) => i.id)) : new Set()
@@ -492,14 +530,24 @@ $('btn-remove-from').addEventListener('click', async () => {
 async function deleteSelected() {
   const ids = [...state.selected]
   if (!ids.length) return
-  const ok = await confirmAction({ title: 'Delete references', confirm: 'Delete',
-    text: `Permanently delete ${plural(ids.length, 'reference')} from your library? ${currentProject() ? 'To only take them out of this project, use “Remove from project”.' : 'They are also removed from every project.'}` })
-  if (!ok) return
+  const copies = state.attachments.filter((a) => ids.includes(a.itemId) && a.mode === 'copy')
+  let deleteCopies = false
+  if (copies.length) {
+    const choice = await askAboutCopies(ids.length, copies.length)
+    if (!choice) return
+    deleteCopies = choice === 'delete'
+  } else {
+    const ok = await confirmAction({ title: 'Delete references', confirm: 'Delete',
+      text: `Permanently delete ${plural(ids.length, 'reference')} from your library? ${currentProject() ? 'To only take them out of this project, use “Remove from project”.' : 'They are also removed from every project.'}` })
+    if (!ok) return
+  }
   try {
-    const { removed } = await api('items/delete', { ids })
+    const { removed, copiesDeleted } = await api('items/delete', { ids, deleteCopies })
     state.selected.clear()
     await refresh()
-    toast(`Deleted ${plural(removed, 'reference')}`)
+    const removedCopies = copiesDeleted || 0
+    const copyText = removedCopies === 1 ? '1 stored copy' : `${removedCopies} stored copies`
+    toast(deleteCopies ? `Deleted ${plural(removed, 'reference')} and ${copyText}` : `Deleted ${plural(removed, 'reference')}`)
   } catch (error) { fail(error) }
 }
 $('btn-delete').addEventListener('click', deleteSelected)
@@ -555,21 +603,30 @@ function pdfRow(file) {
   const li = el('li', { class: 'pending' })
   const set = (kind, mark, what, fix = []) => {
     li.className = kind
-    li.replaceChildren(el('span', { class: 'mark' }, mark), el('span', { class: 'file', title: file.name }, file.name),
-      el('span', { class: 'what' }, ...[what].flat()), fix.length ? el('div', { class: 'fix' }, ...fix) : null)
+    const kids = [el('span', { class: 'mark' }, mark), el('span', { class: 'file', title: file.name }, file.name),
+      el('span', { class: 'what' }, ...[what].flat())]
+    if (fix.length) kids.push(el('div', { class: 'fix' }, ...fix))
+    li.replaceChildren(...kids)
   }
   set('pending', '…', el('span', { class: 'muted' }, 'Reading the DOI and looking it up…'))
   return { li, set }
 }
 
-function describe(result, set, retry) {
+function describe(result, set, retry, extras = []) {
   const title = el('b', {}, plain(result.title || '(untitled)'))
   if (result.status === 'added') return set('ok', '✓', ['Imported ', title, el('span', { class: 'muted' }, ` · ${result.doi}`)])
   if (result.status === 'duplicate') return set('warn', '•', ['Already in your library: ', title, el('span', { class: 'muted' }, ` · ${result.doi}`)])
   const input = el('input', { type: 'text', value: result.doi || '', placeholder: 'Type the DOI, e.g. 10.1016/j.plaphy.2026.111729', spellcheck: 'false', 'aria-label': 'DOI' })
   const go = el('button', { type: 'button', class: 'btn sm primary', onclick: () => retry(input.value) }, 'Import')
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go.click() } })
-  set('bad', '✗', result.status === 'no-doi' ? 'No DOI found in this PDF' : `The DOI ${result.doi} could not be looked up: ${result.message}`, [input, go])
+  const why = result.status === 'no-doi' ? 'No DOI found in this PDF' : `The DOI ${result.doi} could not be looked up: ${result.message}`
+  set('bad', '✗', why, [input, go, ...extras.filter(Boolean)])
+}
+
+function noteKept(row, message) {
+  const what = row?.li?.querySelector('.what')
+  if (!what || !message) return
+  what.append(el('span', { class: 'muted' }, ` · ${message}`))
 }
 
 /** A CSL JSON file, e.g. exported from Zotero (File → Export Library… → CSL JSON). */
@@ -611,10 +668,21 @@ async function importRefsFile(file, project) {
 const REF_FILE = /\.(txt|enw|net|ris|bib|bibtex|nbib|ciw)$/i
 
 async function importPdfs(files) {
-  const pdfs = files.filter((f) => /\.pdf$/i.test(f.name) || f.type === 'application/pdf')
+  let pdfs = files.filter(isPdfFile)
   const jsons = files.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json')
   const refs = files.filter((f) => !pdfs.includes(f) && !jsons.includes(f) && (REF_FILE.test(f.name) || f.type === 'text/plain'))
   if (!pdfs.length && !jsons.length && !refs.length) { toast('Drop PDFs or reference files (CNKI / EndNote / RIS / BibTeX export, CSL JSON)', 'error'); return }
+  let mode = null
+  if (pdfs.length) {
+    mode = await chooseMode({
+      title: pdfs.length === 1 ? 'Keep this PDF' : `Keep ${pdfs.length} PDFs`,
+      text: pdfs.length === 1
+        ? 'Store a copy of this PDF in zotlet, or only remember where the original file is? A linked file is never copied or deleted. This is asked every time.'
+        : `Store copies of these ${pdfs.length} PDFs in zotlet, or only remember where the original files are? Linked files are never copied or deleted. This is asked every time.`,
+    })
+    if (!mode) pdfs = []
+  }
+  if (!pdfs.length && !jsons.length && !refs.length) return
   const project = currentProject()
   const others = jsons.length + refs.length
   $('pdf-title').textContent = others && !pdfs.length ? (others === 1 ? 'Import references' : `Import ${others} files`) : `Import ${pdfs.length === 1 && !others ? 'PDF' : `${pdfs.length + others} files`}`
@@ -628,20 +696,33 @@ async function importPdfs(files) {
   for (const file of pdfs) {
     const row = pdfRow(file)
     $('pdf-results').append(row.li)
+    const keep = async (itemId) => {
+      try {
+        const message = await keepDropped(file, itemId, mode)
+        noteKept(row, message)
+        await refresh()
+        if (itemId) flashRow(itemId)
+      } catch (error) { noteKept(row, error.message) }
+    }
     const retry = async (text) => {
       try {
         const { results } = await api('import', { text, projectId: project?.id || undefined })
         const r = results[0]
         if (!r || r.status === 'error') throw new Error(r?.message || 'Not a DOI')
-        await refresh()
         describe({ status: r.status, title: r.title, doi: text.trim() }, row.set, retry)
-        flashRow(r.id)
+        if (r.id) await keep(r.id)
       } catch (error) { toast(error.message, 'error') }
     }
     try {
       const result = await uploadPdf(file, query)
-      describe(result, row.set, retry)
-      touched = result.id || touched
+      const attachSelected = !result.id && state.selected.size === 1
+        ? el('button', { type: 'button', class: 'btn sm', onclick: () => keep([...state.selected][0]) }, 'Attach to selected reference')
+        : null
+      describe(result, row.set, retry, [attachSelected])
+      if (result.id) {
+        await keep(result.id)
+        touched = result.id
+      }
     } catch (error) {
       row.set('bad', '✗', error.message)
     }
@@ -660,16 +741,52 @@ function flashRow(id) {
 // Drag PDFs from Finder / Explorer onto the list (internal row drags carry no files).
 const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files')
 let dragDepth = 0
-function clearDrop() { dragDepth = 0; $('drop-hint').hidden = true }
+function clearRowDrop() { for (const n of document.querySelectorAll('.row.drop-target')) n.classList.remove('drop-target') }
+function clearDrop() { dragDepth = 0; $('drop-hint').hidden = true; clearRowDrop() }
+function showDropHint(e) {
+  const hint = $('drop-hint')
+  const row = e.target.closest('#rows .row')
+  const strong = hint.querySelector('strong')
+  const span = hint.querySelector('span')
+  clearRowDrop()
+  if (row) {
+    row.classList.add('drop-target')
+    const item = state.items.find((i) => i.id === row.dataset.id)
+    strong.textContent = `Attach to “${plain(item?.title || 'this reference')}”`
+    span.textContent = 'You will be asked whether to store a copy or only link to the file.'
+  } else {
+    strong.textContent = 'Drop PDFs or reference files to import'
+    span.textContent = 'PDF: zotlet reads the DOI, then asks whether to store a copy or link the file. Reference files: an export from CNKI (知网), Wanfang or VIP (EndNote, RefWorks, NoteExpress), RIS, BibTeX, or CSL JSON from Zotero.'
+  }
+  hint.hidden = false
+}
 const table = document.querySelector('.table')
-table.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; $('drop-hint').hidden = false })
+table.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; showDropHint(e) })
 table.addEventListener('dragleave', (e) => { if (hasFiles(e) && --dragDepth <= 0) clearDrop() })
-table.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy' })
+table.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; showDropHint(e) })
+// One file dialog at a time: a second drop waits until the first has asked copy-or-link.
+let fileTask = Promise.resolve()
+function queueFileTask(task) {
+  const run = fileTask.then(task, task)
+  fileTask = run.then(() => {}, () => {})
+  return run
+}
 table.addEventListener('drop', (e) => {
   if (!hasFiles(e)) return
   e.preventDefault()
+  const row = e.target.closest('#rows .row')
   clearDrop()
-  importPdfs([...e.dataTransfer.files])
+  const files = [...e.dataTransfer.files]
+  queueFileTask(async () => {
+    const pdfs = files.filter(isPdfFile)
+    const rest = files.filter((f) => !pdfs.includes(f))
+    if (row && pdfs.length) {
+      await attachDropped(row.dataset.id, pdfs)
+      if (rest.length) await importPdfs(rest)
+      return
+    }
+    await importPdfs(files)
+  })
 })
 // Dropping a file anywhere else must not make the browser navigate away to it.
 window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault() })
@@ -846,6 +963,223 @@ function confirmAction({ title, text, confirm }) {
     dialog.addEventListener('close', () => { $('confirm-ok').removeEventListener('click', ok); resolve(dialog.returnValue === 'ok') }, { once: true })
   })
 }
+
+/** Copy or link. Nothing is pre-selected: Enter does not pick either. */
+function chooseMode({ title, text }) {
+  $('file-mode-title').textContent = title
+  $('file-mode-text').textContent = text
+  const dialog = $('file-mode-dialog')
+  dialog.returnValue = ''
+  dialog.showModal()
+  return new Promise((resolve) => {
+    const copy = () => dialog.close('copy')
+    const link = () => dialog.close('link')
+    $('file-mode-copy').addEventListener('click', copy)
+    $('file-mode-link').addEventListener('click', link)
+    dialog.addEventListener('close', () => {
+      $('file-mode-copy').removeEventListener('click', copy)
+      $('file-mode-link').removeEventListener('click', link)
+      const value = dialog.returnValue
+      resolve(value === 'copy' || value === 'link' ? value : null)
+    }, { once: true })
+  })
+}
+
+function askAboutCopies(items, copies) {
+  const copyText = copies === 1 ? '1 stored PDF copy' : `${copies} stored PDF copies`
+  $('copies-text').textContent = `Delete ${plural(items, 'reference')}? ${copyText} will be removed only if you ask. Linked original files are never deleted. Keeping the copies leaves them in zotlet’s files folder.`
+  const dialog = $('copies-dialog')
+  dialog.returnValue = ''
+  dialog.showModal()
+  return new Promise((resolve) => {
+    const keep = () => dialog.close('keep')
+    const del = () => dialog.close('delete')
+    $('copies-keep').addEventListener('click', keep)
+    $('copies-delete').addEventListener('click', del)
+    dialog.addEventListener('close', () => {
+      $('copies-keep').removeEventListener('click', keep)
+      $('copies-delete').removeEventListener('click', del)
+      const value = dialog.returnValue
+      resolve(value === 'keep' || value === 'delete' ? value : null)
+    }, { once: true })
+  })
+}
+
+function confirmMissing(file) {
+  const where = file.path ? ` (${file.path})` : ''
+  $('file-missing-text').textContent = file.mode === 'link'
+    ? `“${file.filename}” cannot be found${where}. It may have been moved or renamed. Choose the file again to update the link. The original file is not deleted.`
+    : `The stored copy “${file.filename}” cannot be found${where}. Choose a PDF to replace it.`
+  const dialog = $('file-missing-dialog')
+  dialog.returnValue = ''
+  dialog.showModal()
+  return new Promise((resolve) => {
+    const pick = () => dialog.close('pick')
+    $('file-missing-pick').addEventListener('click', pick)
+    dialog.addEventListener('close', () => {
+      $('file-missing-pick').removeEventListener('click', pick)
+      resolve(dialog.returnValue === 'pick')
+    }, { once: true })
+  })
+}
+
+async function uploadAttachment(file, itemId) {
+  let res
+  try {
+    res = await fetch(`/api/files/attach?itemId=${encodeURIComponent(itemId)}&mode=copy`, {
+      method: 'POST', body: file,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': TOKEN, 'X-File-Name': encodeURIComponent(file.name) },
+    })
+  } catch { throw new Error('Cannot reach zotlet. Is the server still running?') }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  return data
+}
+
+/** After a drop: copy uses the bytes already read; link asks the system chooser for a real path. */
+async function keepDropped(file, itemId, mode) {
+  if (!itemId || !mode) return null
+  if (mode === 'copy') {
+    await uploadAttachment(file, itemId)
+    return 'A copy is stored with this reference.'
+  }
+  toast('Choose the original PDF in the file window zotlet just opened. The path from the drop is not used.')
+  const chosen = await api('files/choose', { title: `Link “${file.name}”` })
+  if (chosen.cancelled) return 'The PDF was not linked.'
+  await api('files/attach', { itemId, mode: 'link', path: chosen.path })
+  return 'Linked to the original file.'
+}
+
+async function addPdfTo(itemId) {
+  const item = state.items.find((i) => i.id === itemId)
+  const mode = await chooseMode({
+    title: 'Add a PDF',
+    text: `Add a PDF to “${plain(item?.title || 'this reference')}”. Store a copy, or only link to the original file? A linked file is never copied or deleted. This is asked every time.`,
+  })
+  if (!mode) return
+  toast('Choose the PDF in the file window zotlet just opened.')
+  try {
+    const chosen = await api('files/choose', { title: 'Choose a PDF' })
+    if (chosen.cancelled) return
+    await api('files/attach', { itemId, mode, path: chosen.path })
+    await refresh()
+    toast(mode === 'copy' ? 'Stored a copy of the PDF' : 'Linked the PDF')
+  } catch (error) { fail(error) }
+}
+
+async function attachDropped(itemId, pdfs) {
+  const item = state.items.find((i) => i.id === itemId)
+  const mode = await chooseMode({
+    title: pdfs.length === 1 ? 'Add this PDF' : `Add ${pdfs.length} PDFs`,
+    text: `Add ${pdfs.length === 1 ? 'this PDF' : 'these PDFs'} to “${plain(item?.title || 'this reference')}”. Store a copy, or only link to the original file? A linked file is never copied or deleted.`,
+  })
+  if (!mode) return
+  let kept = 0
+  for (const file of pdfs) {
+    try {
+      if (mode === 'copy') await uploadAttachment(file, itemId)
+      else {
+        toast('Choose the original PDF in the file window zotlet just opened.')
+        const chosen = await api('files/choose', { title: `Link “${file.name}”` })
+        if (chosen.cancelled) continue
+        await api('files/attach', { itemId, mode: 'link', path: chosen.path })
+      }
+      kept++
+    } catch (error) { fail(error) }
+  }
+  await refresh()
+  if (kept) toast(mode === 'copy' ? (kept === 1 ? 'Stored 1 copy' : `Stored ${kept} copies`) : (kept === 1 ? 'Linked 1 PDF' : `Linked ${kept} PDFs`))
+}
+
+async function openPrimary(itemId) {
+  try {
+    const res = await api('files/open', { itemId })
+    if (res.missing) {
+      const again = await confirmMissing(res.file)
+      if (again) await repick(res.file)
+    }
+  } catch (error) { fail(error) }
+}
+
+async function repick(file) {
+  toast('Choose the PDF in the file window zotlet just opened.')
+  try {
+    const chosen = await api('files/choose', { title: `Find “${file.filename}”` })
+    if (chosen.cancelled) return
+    await api('files/replace', { id: file.id, mode: file.mode, path: chosen.path })
+    await refresh()
+    toast(file.mode === 'copy' ? 'Replaced the stored copy' : 'Updated the link')
+  } catch (error) { fail(error) }
+}
+
+async function setPrimaryFile(id) {
+  try {
+    await api('files/primary', { id })
+    await refresh()
+  } catch (error) { fail(error) }
+}
+
+async function detachFile(file) {
+  const ok = await confirmAction({
+    title: 'Remove PDF',
+    confirm: 'Remove',
+    text: file.mode === 'copy'
+      ? `Remove “${file.filename}”? The copy stored by zotlet is deleted. A file you still have elsewhere is not.`
+      : `Remove the link to “${file.filename}”? The original file is not deleted.`,
+  })
+  if (!ok) return
+  try {
+    await api('files/detach', { id: file.id })
+    await refresh()
+    toast(file.mode === 'copy' ? 'Removed the stored copy' : 'Removed the link')
+  } catch (error) { fail(error) }
+}
+
+function openRowMenu(itemId, x, y) {
+  closeMenus()
+  const item = state.items.find((i) => i.id === itemId)
+  const files = filesOf(itemId)
+  const menu = $('row-menu')
+  const itemBtn = (label, hint, onclick) => el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenus(); onclick() } },
+    el('span', { class: 'truncate' }, label), hint ? el('span', { class: 'muted' }, hint) : null)
+  const parts = []
+  if (files.length) parts.push(itemBtn('Open PDF', null, () => openPrimary(itemId)))
+  parts.push(itemBtn('Add PDF…', null, () => addPdfTo(itemId)))
+  if (files.length) {
+    parts.push(el('div', { class: 'sep' }))
+    for (const file of files) {
+      const hint = file.exists ? (file.primary ? 'Primary' : 'Make primary') : 'Missing'
+      parts.push(itemBtn(file.filename, hint, () => {
+        if (!file.exists) repick(file)
+        else if (!file.primary) setPrimaryFile(file.id)
+        else openPrimary(itemId)
+      }))
+      parts.push(itemBtn('Remove', file.filename, () => detachFile(file)))
+    }
+  }
+  parts.push(el('div', { class: 'sep' }))
+  parts.push(itemBtn('Edit', null, () => openRefDialog(item)))
+  const n = state.selected.has(itemId) ? state.selected.size : 1
+  parts.push(itemBtn(n > 1 ? `Delete ${n}` : 'Delete', null, () => deleteSelected()))
+  menu.replaceChildren(...parts)
+  menu.hidden = false
+  const rect = menu.getBoundingClientRect()
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`
+  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`
+}
+
+$('btn-edit').addEventListener('click', () => {
+  if (state.selected.size !== 1) return
+  openRefDialog(state.items.find((i) => state.selected.has(i.id)))
+})
+$('btn-add-pdf').addEventListener('click', () => {
+  if (state.selected.size !== 1) return
+  addPdfTo([...state.selected][0])
+})
+document.addEventListener('contextmenu', (e) => {
+  if (!e.target.closest('#rows .row') && !e.target.closest('#row-menu')) closeMenus()
+})
+$('rows').addEventListener('scroll', () => { if (!$('row-menu').hidden) closeMenus() }, { passive: true })
 
 // ---------- add / edit reference ----------
 

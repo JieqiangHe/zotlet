@@ -13,7 +13,7 @@ import java.util.zip.Inflater;
 
 /**
  * Read the DOI of an article from its PDF, so a dropped PDF can be imported like a typed DOI
- * (port of src/pdf.js). The PDF is only read in memory; it is never stored.
+ * (port of src/pdf.js). This class only reads bytes; storing or linking the file is Attachments.
  */
 public final class Pdf {
     private Pdf() {}

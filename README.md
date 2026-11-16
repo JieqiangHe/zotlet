@@ -9,6 +9,7 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
   plugins, without Zotero installed; documents stay Zotero documents
 - Nature, Science, Cell and GB/T 7714—2015 built in; thousands more under **Styles**
 - One-click export as RIS, BibTeX and CSL JSON
+- PDFs: store a copy or link the original file, and open the primary PDF from the library list
 
 **Download: [latest release](https://github.com/JieqiangHe/zotlet/releases/latest)**: unzip
 `zotlet-java-<version>.zip` and double-click `start-java.command` (macOS) or run `./start-java.sh`. Needs Java 11+
@@ -16,6 +17,23 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
 
 [TBtools-II](https://github.com/CJ-Chen/TBtools-II) users can use [`zotlet.plugin`](zotlet.plugin) directly
 (*Install Plugin*), and zotlet opens as a TBtools tab.
+
+## PDFs
+
+Drop a PDF on the library to import its DOI, as before. zotlet then asks whether to **store a copy**
+under `~/.zotlet/files/` or **link** to the original file. The question is asked every time; nothing
+is remembered. Linking uses a system file chooser, because the browser does not provide the real
+path — including when the PDF was dropped on the page first. A linked file is never copied or deleted.
+
+A reference can have several PDFs. The first one added is the primary; right-click the row to choose
+another, remove one, or add one. Double-click a row that has a PDF to open it in the system viewer.
+If the file has moved, zotlet says so and lets you pick it again. **Edit** (toolbar, row menu, or
+Enter) changes the reference. Drop a PDF onto a row, or use **Add PDF**, to attach another file.
+Deleting a reference that has stored copies asks whether to delete those copies too.
+
+The citation pop-up in Word, GenOffice and LibreOffice is unchanged: it inserts citations and does
+not open PDFs. This needs a desktop session. A headless run can still import DOIs, but it cannot
+show the file chooser or launch a PDF reader.
 
 ## Citing
 

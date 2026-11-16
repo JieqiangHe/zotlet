@@ -2,6 +2,19 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## Unreleased
+
+- **PDFs can be stored or linked.** Dropping a PDF still imports its DOI. zotlet then asks, every
+  time, whether to store a copy under `~/.zotlet/files/<item-id>/` or only link to the original
+  path. There is no remembered default. Link mode uses a native file chooser (the browser does not
+  expose the absolute path). A linked file is never copied or deleted. Attachment metadata is in
+  `~/.zotlet/attachments.json`, not in the CSL library. A reference may have several PDFs; the
+  first is primary and can be changed. Double-click opens the primary PDF in the system reader
+  when one is attached, and still edits the reference when there is none. **Edit** and **Add PDF**
+  are in the selection bar and the row menu. A missing file can be picked again. Deleting a
+  reference that has stored copies asks whether to delete those copies. The word-processor citation
+  pop-up does not show or open PDFs. Needs a desktop for the file chooser and for opening a PDF.
+
 ## 0.8.0 — 2026-11-16
 
 - **Page locators now appear in in-text citations** for all five bundled styles. Official CSL versions of

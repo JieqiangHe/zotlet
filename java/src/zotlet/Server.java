@@ -71,6 +71,7 @@ public final class Server {
 
     public final Options options;
     public final Store store;
+    public final Attachments attachments;
     public final Citations citations;
     public final StyleRepo repository;
     public final String token;
@@ -83,6 +84,7 @@ public final class Server {
     private Server(Options options) {
         this.options = options;
         this.store = new Store(options.dir);
+        this.attachments = new Attachments(options.dir);
         this.citations = new Citations(options.home, options.dir.resolve("styles"));
         this.repository = new StyleRepo(citations, options.dir.resolve("style-index.json"), options.fetch);
         byte[] t = new byte[24];
@@ -330,6 +332,7 @@ public final class Server {
 
         if (req.method.equals("POST") && pathname.equals("/api/export")) return exportFile(readBody(req));
         if (req.method.equals("POST") && pathname.equals("/api/pdf/import")) return json(200, importPdf(req, query));
+        if (req.method.equals("POST") && pathname.equals("/api/files/attach") && pdfType(req)) return json(200, attachPdfBytes(req, query));
         String route = req.method + " " + pathname;
         if (!API.contains(route)) return json(404, obj("error", "Not found"));
         Map<String, Object> body = req.method.equals("POST") ? readBody(req) : new LinkedHashMap<>();
@@ -339,6 +342,7 @@ public final class Server {
     private static final java.util.Set<String> API = new java.util.HashSet<>(Arrays.asList(
         "GET /api/state", "POST /api/styles/search", "POST /api/styles/install", "POST /api/styles/add", "POST /api/styles/remove",
         "POST /api/import", "POST /api/import-csl", "POST /api/import-refs", "POST /api/items/create", "POST /api/items/update", "POST /api/items/delete",
+        "POST /api/files/choose", "POST /api/files/attach", "POST /api/files/open", "POST /api/files/primary", "POST /api/files/detach", "POST /api/files/replace",
         "POST /api/projects/create", "POST /api/projects/rename", "POST /api/projects/delete", "POST /api/projects/add", "POST /api/projects/remove",
         "POST /api/pick/get", "POST /api/pick/done", "POST /api/cite"));
 
@@ -409,6 +413,14 @@ public final class Server {
         Map<String, Object> out = store.snapshot();
         out.put("styles", citations.styleList());
         out.put("version", Version.current());
+        java.util.Set<String> ids = new java.util.HashSet<>();
+        for (Object o : list(out.get("items"))) {
+            Map<String, Object> item = map(o);
+            if (item != null && item.get("id") instanceof String) ids.add((String) item.get("id"));
+        }
+        List<Object> files = attachments.publicList(ids);
+        // Absent when empty, so a library with no PDFs keeps the previous state shape.
+        if (!files.isEmpty()) out.put("attachments", files);
         return out;
     }
 
@@ -439,7 +451,15 @@ public final class Server {
             case "POST /api/items/update":
                 if (!(body.get("id") instanceof String)) throw new UserError("Missing reference id");
                 return obj("item", store.updateItem((String) body.get("id"), validateFields(body.get("fields"), false)));
-            case "POST /api/items/delete": return store.deleteItems(stringList(body.get("ids")));
+            case "POST /api/items/delete": {
+                List<String> ids = stringList(body.get("ids"));
+                Map<String, Object> result = store.deleteItems(ids);
+                // Copies are removed only when the client asked. Linked originals are never deleted.
+                boolean asked = body.containsKey("deleteCopies");
+                int copies = attachments.forgetItems(ids, asked && Json.truthy(body.get("deleteCopies")));
+                if (asked) result.put("copiesDeleted", (long) copies);
+                return result;
+            }
             case "POST /api/projects/create": return store.createProject(body.get("name"));
             case "POST /api/projects/rename": return store.renameProject(body.get("id"), body.get("name"));
             case "POST /api/projects/delete": return store.deleteProject(body.get("id"));
@@ -486,6 +506,28 @@ public final class Server {
                 }
                 return obj("ok", true);
             }
+            case "POST /api/files/choose": {
+                String title = body.get("title") instanceof String ? (String) body.get("title") : "";
+                String path = NativeDialog.choosePdf(title);
+                if (path == null) return obj("cancelled", true);
+                String filename = path;
+                int slash = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'));
+                if (slash >= 0 && slash + 1 < path.length()) filename = path.substring(slash + 1);
+                return obj("cancelled", false, "path", path, "filename", filename);
+            }
+            case "POST /api/files/attach":
+                return attachments.attachPath(requireItem(body.get("itemId")), fileMode(body.get("mode")), requirePath(body.get("path")));
+            case "POST /api/files/open":
+                return attachments.open(requireItem(body.get("itemId")), NativeDialog::openPdf);
+            case "POST /api/files/primary":
+                if (!(body.get("id") instanceof String)) throw new UserError("Missing PDF id");
+                return attachments.setPrimary((String) body.get("id"));
+            case "POST /api/files/detach":
+                if (!(body.get("id") instanceof String)) throw new UserError("Missing PDF id");
+                return attachments.detach((String) body.get("id"));
+            case "POST /api/files/replace":
+                if (!(body.get("id") instanceof String)) throw new UserError("Missing PDF id");
+                return attachments.replace((String) body.get("id"), fileMode(body.get("mode")), requirePath(body.get("path")));
             case "POST /api/cite": {
                 List<Map<String, Object>> items = selectItems(body.get("ids"));
                 if (items.isEmpty()) throw new UserError("No references to format");
@@ -631,7 +673,40 @@ public final class Server {
         return out;
     }
 
-    /** A PDF dropped on the page: read its DOI and import it like a typed DOI. The PDF is not kept. */
+    private static boolean pdfType(HttpLite.Request req) {
+        String type = req.header("content-type");
+        return type != null && Pattern.compile("^application/pdf\\b", Pattern.CASE_INSENSITIVE).matcher(type).find();
+    }
+
+    private static String fileMode(Object mode) {
+        if ("copy".equals(mode) || "link".equals(mode)) return (String) mode;
+        throw new UserError("Choose whether to store a copy or link the original file");
+    }
+
+    private static String requirePath(Object path) {
+        if (!(path instanceof String) || ((String) path).trim().isEmpty()) throw new UserError("Choose a PDF");
+        return (String) path;
+    }
+
+    private String requireItem(Object id) throws IOException {
+        if (!(id instanceof String) || ((String) id).isEmpty()) throw new UserError("Missing reference id");
+        for (Map<String, Object> item : store.visibleItems()) if (id.equals(item.get("id"))) return (String) id;
+        throw new UserError("Reference not found", 404);
+    }
+
+    /** A PDF dropped on the page: read its DOI and import the reference. Keeping the file is a separate step. */
+    private Map<String, Object> attachPdfBytes(HttpLite.Request req, String query) throws IOException {
+        byte[] bytes;
+        try { bytes = HttpLite.readBody(req, MAX_PDF_BYTES); } catch (HttpLite.TooLarge e) { throw new UserError("The PDF is too large (300 MB at most)", 413); }
+        Map<String, String> q = query(query);
+        if (!"copy".equals(q.get("mode"))) throw new UserError("A dropped PDF is stored as a copy. Linking uses the file chooser.");
+        String name = "file.pdf";
+        try { if (req.header("x-file-name") != null) name = Text.decodeURIComponent(req.header("x-file-name")); }
+        catch (IllegalArgumentException e) { /* keep the fallback */ }
+        return attachments.attachBytes(requireItem(q.get("itemId")), name, bytes);
+    }
+
+    /** A PDF dropped on the page: read its DOI and import it like a typed DOI. The file itself is attached separately. */
     private Map<String, Object> importPdf(HttpLite.Request req, String query) throws IOException {
         String type = req.header("content-type");
         if (type == null || !Pattern.compile("^application/pdf\\b", Pattern.CASE_INSENSITIVE).matcher(type).find()) throw new UserError("Expected a PDF", 415);

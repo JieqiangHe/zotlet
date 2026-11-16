@@ -378,6 +378,130 @@ test('library files: ids and unknown fields survive every write; a corrupt file 
   } finally { s.close() }
 })
 
+test('API: store a PDF copy or link the original, and never delete a linked file', { skip }, async () => {
+  const home = path.join(tempDir(), '.zotlet')
+  fs.mkdirSync(home)
+  const choose = path.join(home, 'choose.txt')
+  fs.writeFileSync(choose, 'cancel\n')
+  const srv = await javaServer(home, { fetchBase: mock.base, env: { ZOTLET_CHOOSE_FILE: choose } })
+  const pdf = makePdf({ pages: ['(A stored PDF)Tj'] })
+  try {
+    const created = await call(srv, 'items/create', { fields: { title: 'With a PDF', type: 'article-journal' } })
+    assert.equal(created.status, 200, JSON.stringify(created.body))
+    const id = created.body.id
+    const original = path.join(home, 'original.pdf')
+    fs.writeFileSync(original, pdf)
+    const before = fs.readFileSync(original)
+
+    fs.writeFileSync(choose, 'error\n')
+    const headless = await call(srv, 'files/choose', { title: 'Choose a PDF' })
+    assert.equal(headless.status, 400)
+    assert.match(headless.body.error, /No desktop is available/)
+
+    fs.writeFileSync(choose, 'cancel\n')
+    assert.equal((await call(srv, 'files/choose', {})).body.cancelled, true)
+    fs.writeFileSync(choose, `${original}\n`)
+    const chosen = await call(srv, 'files/choose', { title: 'Choose a PDF' })
+    assert.deepEqual({ path: chosen.body.path, filename: chosen.body.filename, cancelled: chosen.body.cancelled }, { path: original, filename: 'original.pdf', cancelled: false })
+
+    const linked = await call(srv, 'files/attach', { itemId: id, mode: 'link', path: original })
+    assert.equal(linked.status, 200, JSON.stringify(linked.body))
+    assert.equal(linked.body.file.mode, 'link')
+    assert.equal(linked.body.file.primary, true)
+    assert.equal(linked.body.file.path, original)
+    assert.deepEqual(fs.readFileSync(original), before)
+    assert.equal(fs.existsSync(path.join(home, 'files', id)), false, 'link mode stores no copy')
+
+    const copiedRes = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(id)}&mode=copy`, srv.url), {
+      method: 'POST', body: pdf,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token, 'X-File-Name': encodeURIComponent('Supplement.pdf') },
+    })
+    const copiedBody = await copiedRes.json()
+    assert.equal(copiedRes.status, 200, JSON.stringify(copiedBody))
+    assert.equal(copiedBody.file.primary, false)
+    assert.equal(copiedBody.file.mode, 'copy')
+    assert.equal(copiedBody.file.filename, 'Supplement.pdf')
+    assert.ok(copiedBody.file.path.startsWith(path.join(home, 'files')))
+    assert.ok(fs.existsSync(copiedBody.file.path))
+    assert.deepEqual(fs.readFileSync(original), before, 'storing a copy leaves the original untouched')
+
+    const lib = JSON.parse(fs.readFileSync(path.join(home, 'library.json'), 'utf8'))
+    const item = lib.find((i) => i.id === id)
+    for (const key of ['attachments', 'mode', 'path', 'filename']) assert.equal(item[key], undefined, key)
+    assert.equal((await call(srv, 'state')).body.attachments.length, 2)
+
+    assert.equal((await call(srv, 'files/primary', { id: copiedBody.file.id })).body.file.primary, true)
+    const opensBefore = srv.pdfOpens.length
+    const opened = await call(srv, 'files/open', { itemId: id })
+    assert.equal(opened.body.ok, true)
+    for (let k = 0; srv.pdfOpens.length === opensBefore && k < 50; k++) await new Promise((r) => setTimeout(r, 20))
+    assert.equal(srv.pdfOpens.at(-1), copiedBody.file.path)
+
+    fs.rmSync(original)
+    await call(srv, 'files/primary', { id: linked.body.file.id })
+    const missing = await call(srv, 'files/open', { itemId: id })
+    assert.equal(missing.body.missing, true)
+    assert.equal(missing.body.file.filename, 'original.pdf')
+    assert.equal(srv.pdfOpens.length, opensBefore + 1, 'a missing file is not opened')
+
+    const moved = path.join(home, 'moved.pdf')
+    fs.writeFileSync(moved, pdf)
+    const replaced = await call(srv, 'files/replace', { id: linked.body.file.id, mode: 'link', path: moved })
+    assert.equal(replaced.status, 200, JSON.stringify(replaced.body))
+    assert.equal(replaced.body.file.path, moved)
+    assert.equal(replaced.body.file.mode, 'link')
+    assert.deepEqual(fs.readFileSync(moved), pdf)
+
+    const removedCopy = await call(srv, 'files/detach', { id: copiedBody.file.id })
+    assert.equal(removedCopy.body.deletedCopy, true)
+    assert.equal(fs.existsSync(copiedBody.file.path), false)
+    const removedLink = await call(srv, 'files/detach', { id: linked.body.file.id })
+    assert.equal(removedLink.body.deletedCopy, false)
+    assert.equal(fs.existsSync(moved), true)
+
+    const again = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(id)}&mode=copy`, srv.url), {
+      method: 'POST', body: pdf,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token, 'X-File-Name': encodeURIComponent('Kept.pdf') },
+    })
+    const againBody = await again.json()
+    assert.equal(again.status, 200, JSON.stringify(againBody))
+    const kept = await call(srv, 'items/delete', { ids: [id], deleteCopies: false })
+    assert.equal(kept.body.removed, 1)
+    assert.equal(kept.body.copiesDeleted, 0)
+    assert.equal(fs.existsSync(againBody.file.path), true, 'the stored copy is kept when asked')
+    const after = (await call(srv, 'state')).body
+    assert.equal(after.items.find((i) => i.id === id), undefined)
+    assert.equal(after.attachments, undefined)
+
+    const other = await call(srv, 'items/create', { fields: { title: 'Delete the copy', type: 'article-journal' } })
+    const otherId = other.body.id
+    const copyRes = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(otherId)}&mode=copy`, srv.url), {
+      method: 'POST', body: pdf,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token, 'X-File-Name': encodeURIComponent('Doomed.pdf') },
+    })
+    const copyBody = await copyRes.json()
+    const linkedAgain = await call(srv, 'files/attach', { itemId: otherId, mode: 'link', path: moved })
+    assert.equal(linkedAgain.status, 200, JSON.stringify(linkedAgain.body))
+    const deleted = await call(srv, 'items/delete', { ids: [otherId], deleteCopies: true })
+    assert.equal(deleted.body.copiesDeleted, 1)
+    assert.equal(fs.existsSync(copyBody.file.path), false)
+    assert.equal(fs.existsSync(moved), true, 'a linked original is never deleted')
+
+    const notPdf = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(otherId)}&mode=copy`, srv.url), {
+      method: 'POST', body: Buffer.from('hello'),
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token, 'X-File-Name': encodeURIComponent('nope.pdf') },
+    })
+    assert.equal(notPdf.status, 404, 'the reference was deleted')
+    const revived = await call(srv, 'items/create', { fields: { title: 'Not a PDF', type: 'article-journal' } })
+    const bad = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(revived.body.id)}&mode=copy`, srv.url), {
+      method: 'POST', body: Buffer.from('hello'),
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token, 'X-File-Name': encodeURIComponent('nope.pdf') },
+    })
+    assert.equal(bad.status, 400)
+    assert.match((await bad.json()).error, /not a PDF/)
+  } finally { srv.close() }
+})
+
 test('DOI lookup falls back to PubMed when doi.org and Crossref cannot be reached', { skip }, async () => {
   const doi = '10.1038/s41467-019-11806-2'
   const record = { ...fixture('pubmed.json'), DOI: doi }

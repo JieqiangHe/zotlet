@@ -13,7 +13,7 @@ const SHOTS = process.env.ZOTLET_SCREENSHOTS // optional folder for screenshots
 const skip = (!playwright && 'Playwright is not installed') || buildOrSkip()
 
 const ELSEVIER = '10.1016/j.plaphy.2026.111729'
-let server, browser, page, dir
+let server, browser, page, dir, chooseFile
 
 // Serves Zotero's style index and one journal style; everything else goes to `next`.
 const JOURNAL_STYLE = fs.readFileSync(new URL('./fixtures/dependent-style.csl', import.meta.url), 'utf8')
@@ -45,8 +45,11 @@ before(async () => {
   fs.writeFileSync(path.join(dir, 'web-state.json'), JSON.stringify({ version: 1, projects: [],
     added: { olsen2023: '2026-11-01T09:00:00.000Z', mcelreath2020: '2026-11-02T09:00:00.000Z' } }))
   internet = await startInternet(styleNet(fakeFetch({ dois: { [ELSEVIER]: fixture('elsevier-crossref.json') }, pmids: { 31452104: fixture('pubmed.json') } })))
-  server = await javaServer(dir, { fetchBase: internet.base })
-  browser = await playwright.chromium.launch()
+  chooseFile = path.join(dir, 'choose.txt')
+  fs.writeFileSync(chooseFile, 'cancel\n')
+  server = await javaServer(dir, { fetchBase: internet.base, env: { ZOTLET_CHOOSE_FILE: chooseFile } })
+  const chrome = process.env.ZOTLET_CHROME
+  browser = await playwright.chromium.launch(chrome ? { executablePath: chrome, args: ['--no-sandbox', '--disable-dev-shm-usage'] } : {})
   const context = await browser.newContext({ viewport: { width: 1280, height: 760 }, acceptDownloads: true })
   page = await context.newPage()
   page.errors = []
@@ -67,7 +70,16 @@ const shot = async (name) => {
   await page.screenshot({ path: path.join(SHOTS, `${name}.png`) })
 }
 const rowTitles = () => page.$$eval('.rows .row .cell.title', (cells) => cells.map((c) => c.textContent))
-const rowCount = (n) => page.waitForFunction((n) => document.querySelectorAll('.rows .row').length === n, n)
+// Locator polling, not page.waitForFunction: zotlet's CSP forbids eval, which some browsers apply to that helper.
+async function until(check) {
+  const start = Date.now()
+  while (Date.now() - start < 5000) {
+    if (await check()) return
+    await new Promise((r) => setTimeout(r, 40))
+  }
+  assert.fail('timed out')
+}
+const rowCount = (n) => until(async () => (await page.locator('.rows .row').count()) === n)
 
 test('library loads with the top bar in the required order', { skip }, async () => {
   const order = await page.$$eval('.topbar .btn, .topbar .search', (nodes) => nodes.map((n) => n.id || n.className))
@@ -273,7 +285,7 @@ test('citation picker (opened by GenOffice / LibreOffice): search, select, inser
   await picker.waitForSelector('#pick-rows .row')
   assert.equal(await picker.$$eval('#pick-rows .row', (rows) => rows.length), items.length)
   await picker.fill('#pick-search', 'rethinking')
-  await picker.waitForFunction(() => document.querySelectorAll('#pick-rows .row').length === 1)
+  await until(async () => (await picker.locator('#pick-rows .row').count()) === 1)
   const picked = await picker.getAttribute('#pick-rows .row', 'data-id')
   await picker.click('#pick-rows .row')
   assert.equal(await picker.isDisabled('#pick-ok'), false)
@@ -321,7 +333,7 @@ test('styles: search the repository, install a journal style, remove it', { skip
   await page.click('#btn-styles')
   await page.waitForSelector('#styles-dialog[open] #style-results li')
   await page.fill('#style-query', 'plant physiology')
-  await page.waitForFunction(() => document.querySelectorAll('#style-results li').length === 1)
+  await until(async () => (await page.locator('#style-results li').count()) === 1)
   await assertDialogLaidOut('#styles-dialog')
   await shot('30-styles-search')
   await page.click('#style-results li button:has-text("Install")')
@@ -332,7 +344,7 @@ test('styles: search the repository, install a journal style, remove it', { skip
   await assertDialogLaidOut('#styles-dialog')
   await shot('31-styles-installed')
   await page.click(`${row} button:has-text("Remove")`)
-  await page.waitForFunction(() => !/Plant Physiology and Biochemistry/.test(document.querySelector('#style-installed').textContent))
+  await until(async () => !/Plant Physiology and Biochemistry/.test(await page.locator('#style-installed').innerText()))
   await page.keyboard.press('Escape')
 })
 
@@ -356,13 +368,19 @@ test('drop PDFs: the DOI is read and the reference imported; type a DOI when non
   assert.ok(await page.isVisible('#drop-hint'))
   await shot('40-pdf-drop-hint')
   await page.dispatchEvent('.table', 'drop', { dataTransfer: dt })
+  await page.waitForSelector('#file-mode-dialog[open]')
+  await assertDialogLaidOut('#file-mode-dialog')
+  await page.click('#file-mode-copy')
   await page.waitForSelector('#pdf-results li.warn')
   assert.match(await page.textContent('#pdf-results li'), /Already in your library: .*10\.1016\/j\.plaphy\.2026\.111729/)
+  await page.waitForSelector('.rows .row[data-has-pdf="1"]')
   assert.ok(await page.isHidden('#drop-hint'))
 
-  // No DOI in the file: type it in the result row.
+  // No DOI in the file: type it in the result row. The same copy-or-link question is asked again.
   const dt2 = await dropPdf('.table', 'notes.pdf', makePdf({ pages: ['(Lab notes without an identifier)Tj'] }))
   await page.dispatchEvent('.table', 'drop', { dataTransfer: dt2 })
+  await page.waitForSelector('#file-mode-dialog[open]')
+  await page.click('#file-mode-copy')
   await page.waitForSelector('#pdf-results li.bad')
   assert.match(await page.textContent('#pdf-results li.bad'), /No DOI found/)
   await assertDialogLaidOut('#pdf-dialog')
@@ -372,6 +390,47 @@ test('drop PDFs: the DOI is read and the reference imported; type a DOI when non
   await page.waitForSelector('#pdf-results li.warn')
   await page.click('#pdf-dialog .dialog-foot .primary')
   assert.equal((await snapshot()).items.length, before)
+})
+
+test('double-click opens the primary PDF; Edit and the menu still edit the reference', { skip }, async () => {
+  const row = page.locator('.rows .row[data-has-pdf="1"]').first()
+  await row.waitFor()
+  const before = server.pdfOpens.length
+  await row.locator('.cell.title').dblclick()
+  for (let k = 0; server.pdfOpens.length === before && k < 50; k++) await new Promise((r) => setTimeout(r, 50))
+  assert.ok(server.pdfOpens.length > before, 'the PDF was opened by zotlet, not the browser')
+  assert.equal(await page.$('#ref-dialog[open]'), null)
+  await row.click()
+  await page.click('#btn-edit')
+  await page.waitForSelector('#ref-dialog[open]')
+  assert.equal(await page.textContent('#ref-dialog-title'), 'Edit reference')
+  await page.keyboard.press('Escape')
+  await row.click({ button: 'right' })
+  await page.waitForSelector('#row-menu:not([hidden])')
+  const menu = await page.textContent('#row-menu')
+  assert.match(menu, /Open PDF/)
+  assert.match(menu, /Add PDF/)
+  assert.match(menu, /Edit/)
+  await page.click('#row-menu button:has-text("Edit")')
+  await page.waitForSelector('#ref-dialog[open]')
+  await page.keyboard.press('Escape')
+  await shot('42-pdf-row')
+})
+
+test('Add PDF can link a file from the system chooser without copying it', { skip }, async () => {
+  const pdfPath = path.join(dir, 'linked.pdf')
+  fs.writeFileSync(pdfPath, makePdf({ pages: ['(linked)Tj'] }))
+  fs.writeFileSync(chooseFile, `${pdfPath}\n`)
+  await page.click('.rows .row:has-text("Statistical Rethinking")')
+  await page.click('#btn-add-pdf')
+  await page.waitForSelector('#file-mode-dialog[open]')
+  await page.click('#file-mode-link')
+  await page.waitForSelector('.rows .row:has-text("Statistical Rethinking")[data-has-pdf="1"]')
+  const att = (await snapshot()).attachments.find((a) => a.mode === 'link' && a.path === pdfPath)
+  assert.ok(att, JSON.stringify((await snapshot()).attachments))
+  assert.equal(fs.existsSync(pdfPath), true)
+  assert.equal(fs.existsSync(path.join(dir, 'files', att.itemId)), false)
+  fs.writeFileSync(chooseFile, 'cancel\n')
 })
 
 test('drop a CSL JSON file (e.g. exported from Zotero) to import its references', { skip }, async () => {

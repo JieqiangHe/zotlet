@@ -181,6 +181,69 @@ public class UnitTest {
         Integration.Owner owner = Integration.lsofClient(lsof, new Integration.Ends("127.0.0.1", 50000, "127.0.0.1", 23116));
         check(owner.pid == 101 && owner.command.equals("soffice"), "lsof owner");
 
+        // PDFs: a copy lives under files/, a link is only a path, and a link is never deleted.
+        Path attDir = Files.createTempDirectory("zotlet-att");
+        try {
+            Attachments att = new Attachments(attDir);
+            byte[] pdf = "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n".getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+            Map<String, Object> copied = Json.map(att.attachBytes("zhang2026", "Paper.pdf", pdf).get("file"));
+            check(Boolean.TRUE.equals(copied.get("primary")) && "copy".equals(copied.get("mode")), "first PDF is the primary copy");
+            Path stored = Path.of((String) copied.get("path"));
+            check(stored.startsWith(attDir.resolve("files")) && Files.exists(stored), "copy is stored under files/: " + stored);
+            Path original = attDir.resolve("original.pdf");
+            Files.write(original, pdf);
+            byte[] before = Files.readAllBytes(original);
+            Map<String, Object> linked = Json.map(att.attachPath("zhang2026", "link", original.toString()).get("file"));
+            check(Boolean.FALSE.equals(linked.get("primary")) && original.toString().equals(linked.get("path")), "link records the original path and is not primary");
+            check(java.util.Arrays.equals(before, Files.readAllBytes(original)), "linking does not modify the original");
+            long copies;
+            try (java.util.stream.Stream<Path> listing = Files.list(attDir.resolve("files").resolve("zhang2026"))) { copies = listing.count(); }
+            check(copies == 1, "link mode does not add another file, copies=" + copies);
+            att.setPrimary((String) linked.get("id"));
+            List<Object> listed = att.publicList(new java.util.HashSet<>(java.util.Arrays.asList("zhang2026")));
+            Map<String, Object> nowPrimary = null;
+            for (Object o : listed) if (linked.get("id").equals(Json.map(o).get("id"))) nowPrimary = Json.map(o);
+            check(nowPrimary != null && Boolean.TRUE.equals(nowPrimary.get("primary")) && Boolean.TRUE.equals(nowPrimary.get("exists")), "primary can be changed");
+            List<Path> opened = new ArrayList<>();
+            Map<String, Object> openedOk = att.open("zhang2026", opened::add);
+            check(Boolean.TRUE.equals(openedOk.get("ok")) && opened.size() == 1, "open hands the primary path to the opener");
+            Files.delete(original);
+            Map<String, Object> missing = att.open("zhang2026", opened::add);
+            check(Boolean.FALSE.equals(missing.get("ok")) && Boolean.TRUE.equals(missing.get("missing")) && opened.size() == 1, "a missing file is reported and not opened");
+            Path moved = attDir.resolve("moved.pdf");
+            Files.write(moved, pdf);
+            Map<String, Object> replaced = Json.map(att.replace((String) linked.get("id"), "link", moved.toString()).get("file"));
+            check(moved.toString().equals(replaced.get("path")) && Files.exists(moved), "relink updates the path and keeps the file");
+            Map<String, Object> detachedCopy = att.detach((String) copied.get("id"));
+            check(Boolean.TRUE.equals(detachedCopy.get("deletedCopy")) && !Files.exists(stored), "removing a copy deletes the stored file");
+            Map<String, Object> detachedLink = att.detach((String) linked.get("id"));
+            check(Boolean.FALSE.equals(detachedLink.get("deletedCopy")) && Files.exists(moved), "removing a link leaves the original");
+            Map<String, Object> again = Json.map(att.attachBytes("kept2020", "../secret.pdf", pdf).get("file"));
+            Path kept = Path.of((String) again.get("path"));
+            check(kept.startsWith(attDir.resolve("files").toAbsolutePath().normalize()) && "secret.pdf".equals(String.valueOf(kept.getFileName())), "item ids and names cannot escape files/: " + kept);
+            check(att.forgetItems(java.util.Arrays.asList("kept2020"), false) == 0 && Files.exists(kept), "keeping copies leaves the file on disk");
+            check(att.publicList(new java.util.HashSet<>(java.util.Arrays.asList("kept2020"))).isEmpty(), "the attachment record is gone");
+            Map<String, Object> doomed = Json.map(att.attachBytes("gone2020", "Gone.pdf", pdf).get("file"));
+            Path doomedPath = Path.of((String) doomed.get("path"));
+            att.attachPath("gone2020", "link", moved.toString());
+            check(att.forgetItems(java.util.Arrays.asList("gone2020"), true) == 1 && !Files.exists(doomedPath) && Files.exists(moved), "delete copies removes only stored copies");
+            try { att.attachBytes("zhang2026", "notes.pdf", "hello".getBytes(java.nio.charset.StandardCharsets.UTF_8)); check(false, "non-pdf must fail"); }
+            catch (UserError e) { check(e.getMessage().contains("not a PDF"), "non-pdf message"); }
+            try { att.attachBytes("zhang2026", "big.pdf", pdf, 4); check(false, "oversize must fail"); }
+            catch (UserError e) { check(e.getMessage().contains("too large"), "oversize message"); }
+            System.setProperty("zotlet.headless", "1");
+            try {
+                NativeDialog.choosePdf("Choose a PDF");
+                check(false, "headless must not open a dialog");
+            } catch (UserError e) {
+                check(e.getMessage().contains("No desktop"), "headless chooser: " + e.getMessage());
+            } finally { System.clearProperty("zotlet.headless"); }
+        } finally {
+            try (java.util.stream.Stream<Path> walk = Files.walk(attDir)) {
+                walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> { try { Files.deleteIfExists(p); } catch (java.io.IOException e) { /* temp */ } });
+            }
+        }
+
         // JSON numbers print like JavaScript.
         eq(Json.number(1e21), "1e+21", "1e21");
         eq(Json.number(0.1 + 0.2), "0.30000000000000004", "0.1+0.2");
