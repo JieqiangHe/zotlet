@@ -63,7 +63,8 @@ public class VerifyPlugin {
         }
         File dir = new File(args[0]);
         Object[] first = open(dir);
-        check("zotlet".equals(first[0]), "the plugin is named after its folder: " + first[0]);
+        String pluginName = String.valueOf(first[0]);
+        check("zotlet".equals(pluginName) || pluginName.startsWith("zotlet "), "the plugin is named after its folder: " + pluginName);
         String panel = first[1].getClass().getName();
         System.out.println("   panel: " + panel);
         String url = System.getProperty("zotlet.plugin.url");

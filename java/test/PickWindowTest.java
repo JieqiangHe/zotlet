@@ -59,6 +59,9 @@ public class PickWindowTest {
 
     static void type(QuickPick.Window w, String text) throws Exception { EventQueue.invokeAndWait(() -> w.field.setText(text)); }
     static void key(QuickPick.Window w, int code) throws Exception { EventQueue.invokeAndWait(() -> w.key(code, false)); }
+    static void addHighlighted(QuickPick.Window w) throws Exception {
+        EventQueue.invokeAndWait(() -> { w.model.add(); w.field.setText(""); });
+    }
 
     public static void main(String[] args) throws Exception {
         shots = args.length > 0 ? args[0] : null;
@@ -76,22 +79,24 @@ public class PickWindowTest {
         nature.id = "nature"; nature.label = "Nature"; cell.id = "cell"; cell.label = "Cell";
         List<Citations.Style> styles = Arrays.asList(nature, cell);
 
-        // First citation of a new document: search, add two references, insert.
+        // First citation of a new document: search, click-add two references, Enter inserts.
         Map<String, Object> cite = Json.obj("mode", "cite", "style", "nature", "askStyle", true, "items", items, "selected", Json.arr());
         Map<String, Object> r = pick(cite, styles, null, w -> {
             check(w.dialog.isAlwaysOnTop() && w.dialog.isUndecorated(), "a bare window that stays over the word processor");
             shot(w, "pick-empty");
             type(w, "mdkin10");
             check(w.model.rows.size() == 1, "search narrows the list");
-            key(w, KeyEvent.VK_ENTER);
-            check(w.field.getText().isEmpty() && w.model.chosen.equals(Arrays.asList("zhi2025")), "Enter adds and clears the search");
+            addHighlighted(w);
+            check(w.field.getText().isEmpty() && w.model.chosen.equals(Arrays.asList("zhi2025")), "adding a row chooses it and clears the search");
             type(w, "苹果");
-            key(w, KeyEvent.VK_ENTER);
+            addHighlighted(w);
             key(w, KeyEvent.VK_DOWN);
             shot(w, "pick-two");
             key(w, KeyEvent.VK_ENTER);
         });
-        check(Json.stringify(r).equals("{\"ids\":[\"zhi2025\",\"wang2024\"],\"style\":\"nature\"}"), "cite answer: " + Json.stringify(r));
+        check(Json.list(r.get("ids")).equals(Arrays.asList("zhi2025", "wang2024")) && "nature".equals(r.get("style")),
+            "cite answer: " + Json.stringify(r));
+        check(r.get("citationItems") instanceof List && Json.list(r.get("citationItems")).size() == 2, "cite answer includes citationItems");
 
         // Backspace removes, Esc cancels.
         r = pick(Json.obj("mode", "cite", "style", "nature", "askStyle", false, "items", items, "selected", Json.arr("he2023")), styles, null, w -> {

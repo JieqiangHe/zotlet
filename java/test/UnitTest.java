@@ -50,6 +50,8 @@ public class UnitTest {
         eq(Picker.parseResult("{\"ids\":[\"zhi2025\",\"ghost\"],\"style\":\"nature\"}\n", cite, natureOnly), Json.obj("ids", Json.arr("zhi2025"), "style", "nature"), "unknown ids dropped");
         eq(Picker.parseResult("{\"ids\":[\"he2023\"],\"style\":\"apa\"}", cite, natureOnly), Json.obj("ids", Json.arr("he2023")), "unknown style ignored");
         check(Picker.parseResult("{\"ids\":[]}", cite, natureOnly) == null, "no ids = cancelled");
+        eq(Picker.parseResult("{\"ids\":[\"he2023\"],\"citationItems\":[{\"id\":\"he2023\",\"locator\":\"12\",\"prefix\":\"see\"}]}", cite, natureOnly),
+            Json.obj("ids", Json.arr("he2023"), "citationItems", Json.arr(Json.obj("id", "he2023", "locator", "12", "prefix", "see"))), "locator fields are kept");
         eq(Picker.parseResult("{\"style\":\"cell\",\"bookmarks\":true}", Json.obj("mode", "style"), Arrays.asList("cell")), Json.obj("style", "cell", "bookmarks", true), "style answer");
         try { Picker.parseResult("execution error: -1743", cite, new ArrayList<>()); check(false, "garbage must throw"); }
         catch (RuntimeException e) { check(e.getMessage().contains("unexpected"), "garbage message"); }
@@ -60,14 +62,15 @@ public class UnitTest {
         check(m.rows.size() == 2 && m.cursor == 0, "all rows, first highlighted");
         m.filter("plant  CELL");
         check(m.rows.size() == 1 && "zhi2025".equals(m.highlighted().get("id")), "every word must match");
-        eq(m.enter("plant cell", false), "add", "Enter with a search adds");
+        eq(m.enter("plant cell", false), "finish", "Enter with a search inserts");
         m.add(); m.add();
         eq(m.chosen, Arrays.asList("he2023", "zhi2025"), "added once");
         m.filter("");
         eq(m.enter("", false), "finish", "Enter on an empty search inserts");
         eq(m.enter("apple", true), "finish", "Ctrl/Cmd Enter inserts");
         check(m.status().startsWith("Citing: He et al. 2023; Zhi 2025"), "status names the citation: " + m.status());
-        eq(m.result("cell", null), Json.obj("ids", Json.arr("he2023", "zhi2025"), "style", "cell"), "answer");
+        eq(m.result("cell", null), Json.obj("ids", Json.arr("he2023", "zhi2025"), "style", "cell",
+            "citationItems", Json.arr(Json.obj("id", "he2023"), Json.obj("id", "zhi2025"))), "answer");
         check(m.removeLast() && m.removeLast() && !m.removeLast(), "backspace removes the last, then nothing");
         m.filter("");
         String r0 = (String) m.rows.get(0).get("id"), r1 = (String) m.rows.get(1).get("id");
@@ -81,12 +84,15 @@ public class UnitTest {
         m.filter("nothing matches this");
         check(m.highlighted() == null && m.result(null, null) == null, "nothing to insert");
         m.filter("4-mu"); m.move(5); m.move(-9);
-        eq(m.result(null, null), Json.obj("ids", Json.arr("he2023")), "Enter with nothing chosen takes the highlighted reference");
+        eq(m.result(null, null), Json.obj("ids", Json.arr("he2023"), "citationItems", Json.arr(Json.obj("id", "he2023"))), "Enter with nothing chosen takes the highlighted reference");
         QuickPick.Model sm = new QuickPick.Model(Picker.nativeSpec(Json.obj("mode", "style", "style", "cell", "bookmarks", false), styles, null));
         check("cell".equals(sm.highlighted().get("id")), "the document's style is highlighted");
         sm.filter("nat");
         eq(sm.result(null, true), Json.obj("style", "nature", "bookmarks", true), "style answer");
         eq(Picker.mode(), System.getenv("ZOTLET_PICKER") == null ? "auto" : Picker.mode(), "picker mode");
+        check("0.7.0".equals(Version.current()) || Version.current().length() > 0, "version is stamped: " + Version.current());
+        check(Integration.noCitationsMessage().contains("No citations found in this document")
+            && Integration.noCitationsMessage().contains("本文没有找到引用"), "empty-refresh notice is bilingual");
 
         // Chinese references: names whole and "\u7b49" in the picker, surnames in pinyin for ids, names split, language.
         List<Object> zh = Json.list(Json.parse("[{\"id\":\"wang2021\",\"title\":\"\u82f9\u679c\",\"author\":[{\"family\":\"\u738b\",\"given\":\"\u5c0f\u660e\"},{\"family\":\"\u8d75\",\"given\":\"\u56db\"},{\"family\":\"\u5b59\",\"given\":\"\u4e94\"}],\"issued\":{\"date-parts\":[[2021]]}}]"));
