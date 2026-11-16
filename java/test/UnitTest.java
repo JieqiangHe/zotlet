@@ -91,7 +91,7 @@ public class UnitTest {
         sm.filter("nat");
         eq(sm.result(null, true), Json.obj("style", "nature", "bookmarks", true), "style answer");
         eq(Picker.mode(), System.getenv("ZOTLET_PICKER") == null ? "auto" : Picker.mode(), "picker mode");
-        check("0.8.0".equals(Version.current()) || Version.current().length() > 0, "version is stamped: " + Version.current());
+        check("0.9.0".equals(Version.current()), "version is stamped: " + Version.current());
         check(Integration.noCitationsMessage().contains("No citations found in this document")
             && Integration.noCitationsMessage().contains("本文没有找到引用"), "empty-refresh notice is bilingual");
         check(Integration.noCitationsMessage(true).contains("The bibliography has been cleared")

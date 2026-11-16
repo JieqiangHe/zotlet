@@ -2,7 +2,7 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
-## Unreleased
+## 0.9.0 — 2026-11-16
 
 - **PDFs can be stored or linked.** Dropping a PDF still imports its DOI. zotlet then asks, every
   time, whether to store a copy under `~/.zotlet/files/<item-id>/` or only link to the original
@@ -13,7 +13,7 @@ The release workflow publishes the section of the released version as its GitHub
   when one is attached, and still edits the reference when there is none. **Edit** and **Add PDF**
   are in the selection bar and the row menu. A missing file can be picked again. Deleting a
   reference that has stored copies asks whether to delete those copies. The word-processor citation
-  pop-up does not show or open PDFs. Needs a desktop for the file chooser and for opening a PDF.
+  pop-up does not show or open PDFs. The file chooser and opening a PDF need a desktop.
 
 ## 0.8.0 — 2026-11-16
 
