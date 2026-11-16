@@ -137,7 +137,32 @@ public class PluginInject {
     }
 
     public String getPluginName() {
-        return dir.getName();
+        String v = version();
+        return v.isEmpty() ? dir.getName() : dir.getName() + " " + v;
+    }
+
+    /** Version stamped into the plugin folder (and zotlet.jar) at package time. */
+    private String version() { return versionOf(dir); }
+
+    private static String versionOf(File dir) {
+        if (dir == null) return "";
+        try {
+            java.nio.file.Path file = dir.toPath().resolve("VERSION");
+            if (java.nio.file.Files.isRegularFile(file)) {
+                String v = new String(java.nio.file.Files.readAllBytes(file), java.nio.charset.StandardCharsets.UTF_8).trim();
+                if (!v.isEmpty()) return v;
+            }
+        } catch (Exception e) { /* fall through */ }
+        try (java.util.jar.JarFile jar = new java.util.jar.JarFile(new File(dir, "lib/zotlet.jar"))) {
+            java.util.jar.JarEntry entry = jar.getJarEntry("zotlet/version");
+            if (entry != null) {
+                try (java.io.InputStream in = jar.getInputStream(entry)) {
+                    String v = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+                    if (!v.isEmpty()) return v;
+                }
+            }
+        } catch (Exception e) { /* unknown */ }
+        return "";
     }
 
     /**
@@ -214,7 +239,8 @@ public class PluginInject {
         open.addActionListener(e -> openInBrowser(url));
         JPanel box = new JPanel();
         box.setLayout(new javax.swing.BoxLayout(box, javax.swing.BoxLayout.Y_AXIS));
-        JLabel text = new JLabel("<html><body style='width:460px'><b>zotlet is running</b> at " + escape(url)
+        String ver = versionOf(new File(System.getProperty(HOME_PROPERTY, ".")));
+        JLabel text = new JLabel("<html><body style='width:460px'><b>zotlet" + (ver.isEmpty() ? "" : " " + escape(ver)) + " is running</b> at " + escape(url)
             + "<br><br>TBtools' built-in browser could not start (" + escape(rootMessage(why)) + "), so zotlet opens in your web browser instead."
             + " Citing from GenOffice / LibreOffice works as usual while TBtools is open.</body></html>");
         text.setAlignmentX(Component.LEFT_ALIGNMENT);

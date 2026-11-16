@@ -211,7 +211,7 @@ public final class Word {
         };
         if (session == null) {
             call.call("Application.getActiveDocument", arr(3L));
-            call.call("Document.displayAlert", arr("doc", "zotlet does not support \"" + command + "\". It inserts citations and bibliographies; notes and annotations need Zotero.", 1L, 0L));
+            call.call("Document.displayAlert", arr("doc", Integration.unsupportedCommandMessage(command), 1L, 0L));
             call.call("Document.complete", arr("doc"));
             return "unsupported: " + command;
         }

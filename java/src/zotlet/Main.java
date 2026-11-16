@@ -29,7 +29,7 @@ public final class Main {
     private static String yellow(String s) { return color(33, s); }
 
     private static String help() {
-        return bold("zotlet") + " " + dim("— a minimal personal reference manager") + "\n\n"
+        return bold("zotlet") + " " + Version.current() + " " + dim("— a minimal personal reference manager") + "\n\n"
             + bold("Usage") + "\n"
             + "  zotlet web [--port N] [--open]   start the local web app (default port " + DEFAULT_PORT + ")\n"
             + "             [--no-word]           … without the LibreOffice/GenOffice citation service\n"
@@ -117,7 +117,7 @@ public final class Main {
             throw new UserError("Port " + o.port + " is used by another program. Start with --port <number> or set ZOTLET_PORT.");
         }
         Map<String, Object> snap = server.store.snapshot();
-        System.out.println(bold("zotlet") + " " + dim("·") + " " + server.url);
+        System.out.println(bold("zotlet") + " " + Version.current() + " " + dim("·") + " " + server.url);
         System.out.println(dim(list(snap.get("items")).size() + " references · " + list(snap.get("projects")).size() + " projects · " + map(snap.get("paths")).get("library")));
         Integration word = server.integration;
         if (word != null && (word.tcp != null || word.http != null)) {
@@ -239,7 +239,7 @@ public final class Main {
             o.port = 0; // the default port belongs to another program
             embedded = Server.start(o);
         }
-        System.out.println("zotlet: " + embedded.url + " (data: " + embedded.store.libraryFile + ")");
+        System.out.println("zotlet " + Version.current() + ": " + embedded.url + " (data: " + embedded.store.libraryFile + ")");
         return embedded.url;
     }
 
