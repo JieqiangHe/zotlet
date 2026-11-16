@@ -44,6 +44,8 @@ async function refresh() {
   state.added = data.added || {}
   state.paths = data.paths
   state.styles = data.styles
+  const ver = $('app-version')
+  if (ver) ver.textContent = data.version ? `zotlet ${data.version}` : ''
   if (state.project && !state.projects.some((p) => p.id === state.project)) setProject('')
   render()
 }

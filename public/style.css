@@ -67,7 +67,7 @@ html, body { height: 100%; }
 body {
   margin: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--bg);
   color: var(--text);
   font: 12px/1.45 var(--font);
@@ -407,7 +407,7 @@ kbd {
 }
 
 /* ---------- citation picker (pick.html, opened by Word / LibreOffice / GenOffice) ---------- */
-body.pick { grid-template-rows: auto minmax(0, 1fr) auto; }
+body.pick { grid-template-rows: auto minmax(0, 1fr) auto auto; }
 body.pick .topbar { display: flex; gap: 8px; padding: 0 12px; }
 body.pick #pick-project { width: 170px; flex: 0 1 170px; min-width: 96px; }
 body.pick #pick-style { width: 170px; flex: 0 1 170px; min-width: 96px; }
@@ -431,7 +431,7 @@ body.pick .row.style-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 
 }
 .pick-chosen .chip button:hover { background: var(--hover); color: var(--text); }
 .pick-foot .btn { flex: none; }
-body.pick.done .pick-foot, body.pick.done .topbar > * { display: none; }
+body.pick.done .pick-foot, body.pick.done #pick-locator, body.pick.done .topbar > * { display: none; }
 
 /* ---------- citation styles dialog ---------- */
 #styles-dialog { height: min(620px, calc(100vh - 48px)); }
@@ -477,3 +477,20 @@ body.pick.done .pick-foot, body.pick.done .topbar > * { display: none; }
 .pick-option { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--text-2); cursor: pointer; }
 .pick-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-option:has(input:disabled) { color: var(--muted); cursor: default; }
+.app-foot {
+  padding: 4px 12px 6px;
+  border-top: 1px solid var(--border);
+  background: var(--panel);
+  font-size: 11px;
+}
+#pick-locator {
+  display: flex; align-items: center; gap: 8px; flex-wrap: nowrap;
+  height: 36px; padding: 0 12px;
+  background: var(--panel); border-top: 1px solid var(--border);
+}
+#pick-locator[hidden] { display: none; }
+#pick-locator label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); flex: none; }
+#pick-locator input { width: 88px; height: 24px; padding: 0 6px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel-2); }
+#pick-locator .pick-locator-item { color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 4px; }
+.pick-chosen { min-height: 22px; }
+.pick-chosen .chip.active { outline: 1px solid var(--accent); }
