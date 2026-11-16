@@ -75,7 +75,7 @@ test('Word for Mac: insert citations and a bibliography, refresh, unlink — thr
   await completed(4)
   await macButton(w, 'addNote')
   await completed(5)
-  assert.match(w.doc().alerts.at(-1), /does not support "addNote"/)
+  assert.match(w.doc().alerts.at(-1), /does not support notes or annotations yet/)
   await macButton(w, 'removeCodes')
   await completed(6)
   assert.ok(w.doc().fields.every((f) => f.code === null), 'all fields unlinked')
