@@ -126,6 +126,9 @@ public final class Picker {
         List<Object> selected = new ArrayList<>();
         if (list(spec.get("selected")) != null) for (Object s : list(spec.get("selected"))) selected.add(Json.jsString(s));
         out.put("selected", selected);
+        Set<String> selectedSet = new HashSet<>();
+        for (Object s : selected) selectedSet.add(Json.jsString(s));
+        out.put("selectedItems", citationItemsFrom(spec.get("selectedItems"), selectedSet));
         return out;
     }
 
@@ -146,7 +149,33 @@ public final class Picker {
         List<Object> ids = new ArrayList<>();
         if (value != null && value.get("ids") instanceof List) for (Object id : list(value.get("ids"))) if (known.contains(Json.jsString(id))) ids.add(Json.jsString(id));
         if (ids.isEmpty()) return null;
-        return style != null ? obj("ids", ids, "style", style) : obj("ids", ids);
+        Map<String, Object> out = style != null ? obj("ids", ids, "style", style) : obj("ids", ids);
+        Set<String> chosen = new HashSet<>();
+        for (Object id : ids) chosen.add(Json.jsString(id));
+        List<Object> citationItems = citationItemsFrom(value == null ? null : value.get("citationItems"), chosen);
+        if (!citationItems.isEmpty()) out.put("citationItems", citationItems);
+        return out;
+    }
+
+    static final String[] CITATION_FIELDS = {"locator", "label", "prefix", "suffix"};
+
+    /** Keep only id + locator/label/prefix/suffix for ids that were chosen. */
+    public static List<Object> citationItemsFrom(Object raw, Set<String> ids) {
+        List<Object> out = new ArrayList<>();
+        if (!(raw instanceof List) || ids == null || ids.isEmpty()) return out;
+        Set<String> seen = new HashSet<>();
+        for (Object o : list(raw)) {
+            Map<String, Object> src = map(o);
+            String id = Json.jsString(src.get("id"));
+            if (id.isEmpty() || !ids.contains(id) || !seen.add(id)) continue;
+            Map<String, Object> item = obj("id", id);
+            for (String k : CITATION_FIELDS) {
+                String v = src.get(k) instanceof String ? Text.trim((String) src.get(k)) : "";
+                if (!v.isEmpty()) item.put(k, v);
+            }
+            out.add(item);
+        }
+        return out;
     }
 
     /**

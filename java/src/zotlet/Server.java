@@ -300,7 +300,7 @@ public final class Server {
         int hash = pathname.indexOf('#');
         if (hash >= 0) pathname = pathname.substring(0, hash);
 
-        if (req.method.equals("GET") && pathname.equals("/api/ping")) return json(200, obj("app", "zotlet"));
+        if (req.method.equals("GET") && pathname.equals("/api/ping")) return json(200, obj("app", "zotlet", "version", Version.current()));
         if (req.method.equals("GET") && STATIC.containsKey(pathname)) {
             String[] file = STATIC.get(pathname);
             Path source = options.home.pub.resolve(file[0]);
@@ -408,6 +408,7 @@ public final class Server {
     private Map<String, Object> state() throws IOException {
         Map<String, Object> out = store.snapshot();
         out.put("styles", citations.styleList());
+        out.put("version", Version.current());
         return out;
     }
 
@@ -458,7 +459,9 @@ public final class Server {
                     projects.add(obj("id", p.get("id"), "name", p.get("name"), "itemIds", p.get("itemIds")));
                 }
                 Map<String, Object> out = obj("mode", spec.get("mode"), "style", spec.get("style"), "askStyle", Json.truthy(spec.get("askStyle")),
-                    "selected", spec.get("selected") != null ? spec.get("selected") : new ArrayList<>(), "items", items);
+                    "selected", spec.get("selected") != null ? spec.get("selected") : new ArrayList<>(),
+                    "selectedItems", spec.get("selectedItems") != null ? spec.get("selectedItems") : new ArrayList<>(),
+                    "items", items);
                 if (spec.get("bookmarks") != null) out.put("bookmarks", spec.get("bookmarks"));
                 out.put("bookmarksLocked", Json.truthy(spec.get("bookmarksLocked")));
                 out.put("projects", projects);
@@ -477,6 +480,8 @@ public final class Server {
                     if (ids.isEmpty()) throw new UserError("Choose at least one reference");
                     Map<String, Object> result = obj("ids", new ArrayList<Object>(ids));
                     if (style != null) result.put("style", style);
+                    List<Object> citationItems = Picker.citationItemsFrom(body.get("citationItems"), new java.util.HashSet<>(ids));
+                    if (!citationItems.isEmpty()) result.put("citationItems", citationItems);
                     entry.done(result);
                 }
                 return obj("ok", true);

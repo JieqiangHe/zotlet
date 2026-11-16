@@ -252,6 +252,10 @@ public final class Integration {
         throw new UserError("Unknown citation style \"" + style + "\"");
     }
 
+    public static String noCitationsMessage() {
+        return "No citations found in this document.\n\n本文没有找到引用。";
+    }
+
     @SuppressWarnings("unchecked")
     static int refresh(Object doc, String style, Rpc call, Map<String, Object> options, Ctx ctx) throws Exception {
         List<Object> fields = list(call.call("Document.getFields", arr(doc, options.get("fieldType"))));
@@ -320,6 +324,17 @@ public final class Integration {
     }
 
     static final List<String> COMMANDS = Arrays.asList("addEditCitation", "addEditBibliography", "refresh", "setDocPrefs", "removeCodes");
+
+    /** Info text when the word processor asks for a command zotlet does not implement (Add Note, Add Annotation). */
+    public static String unsupportedCommandMessage(String cmd) {
+        if ("addNote".equals(cmd) || "addAnnotation".equals(cmd)) {
+            return "zotlet does not support notes or annotations yet. You can still insert and refresh citations and bibliographies.\n\n"
+                + "zotlet 暂不支持插入笔记或批注，但不影响插入和更新引用、参考文献。";
+        }
+        return "zotlet does not support this command (" + cmd + "). You can still insert and refresh citations and bibliographies.\n\n"
+            + "zotlet 暂不支持此操作（" + cmd + "），但不影响插入和更新引用、参考文献。";
+    }
+
     private static final Pattern MUTATING = Pattern.compile("^(Field\\.(setText|setCode|removeCode|delete)|Document\\.(insertField|convert|setBibliographyStyle))$");
     private static final Pattern STYLE_ID_ATTR = Pattern.compile("<style id=\"([^\"]+)\"");
     private static final Pattern FIELD_TYPE_PREF = Pattern.compile("<pref name=\"fieldType\" value=\"([^\"]+)\"");
@@ -424,7 +439,13 @@ public final class Integration {
         String ret = null;
         boolean serializable = false;
         try {
-            if (Json.truthy(options.get("modernData")) && !COMMANDS.contains(cmd)) throw new UserError("zotlet does not support \"" + cmd + "\" yet");
+            // Zotero protocol: displayAlert(doc, text, icon, buttons) with
+            // icon 0=STOP, 1=NOTICE, 2=CAUTION; buttons 0=OK, 1=OK_CANCEL.
+            if (!COMMANDS.contains(cmd)) {
+                try { call.call("Document.displayAlert", arr(doc, unsupportedCommandMessage(cmd), 1L, 0L)); }
+                catch (Exception e) { /* ignore */ }
+                return "unsupported: " + cmd;
+            }
             if (!"rtf".equals(options.get("outputFormat")) && !"html".equals(options.get("outputFormat"))) throw new UserError("Unsupported output format: " + Json.jsString(options.get("outputFormat")));
             Object rawData = call.call("Document.getDocumentData", arr(doc));
             if (Json.truthy(options.get("modernData")) && !(rawData instanceof String)) throw new UserError("Invalid document data: expected a string");
@@ -502,10 +523,21 @@ public final class Integration {
                     }
                 }
                 if (pool.isEmpty()) throw new UserError("Your zotlet library is empty. Add references in zotlet first.");
-                // The style menu is only offered for the first citation of a new document.
+                // The style menu is only offered for the first citation of a new document;
+                // later changes go through Document Preferences, like Zotero.
                 List<Object> selected = new ArrayList<>();
-                for (Object o : oldItems) selected.add(Json.jsString(map(o).get("id")));
-                Map<String, Object> r = ctx.pick(obj("mode", "cite", "style", s.style, "askStyle", s.stored == null, "items", new ArrayList<Object>(pool), "selected", selected));
+                List<Object> selectedItems = new ArrayList<>();
+                for (Object o : oldItems) {
+                    Map<String, Object> prev = map(o);
+                    String id = Json.jsString(prev.get("id"));
+                    selected.add(id);
+                    Map<String, Object> item = obj("id", id);
+                    for (String k : Picker.CITATION_FIELDS) {
+                        if (prev.get(k) instanceof String && !Text.trim((String) prev.get(k)).isEmpty()) item.put(k, prev.get(k));
+                    }
+                    selectedItems.add(item);
+                }
+                Map<String, Object> r = ctx.pick(obj("mode", "cite", "style", s.style, "askStyle", s.stored == null, "items", new ArrayList<Object>(pool), "selected", selected, "selectedItems", selectedItems));
                 Map<String, Map<String, Object>> byId = new HashMap<>();
                 for (Map<String, Object> it : pool) byId.put(Json.jsString(it.get("id")), it);
                 List<Map<String, Object>> chosen = new ArrayList<>();
@@ -515,8 +547,17 @@ public final class Integration {
                     if (Json.truthy(r.get("style")) && s.hasStyle(r.get("style"))) s.setStyle((String) r.get("style"));
                     Object fieldId = old != null ? cur.get(0) : list(call.call("Document.insertField", arr(doc, options.get("fieldType"), 0L))).get(0);
                     List<Object> citationItems = new ArrayList<>();
+                    Set<String> chosenIds = new HashSet<>();
+                    for (Map<String, Object> it : chosen) chosenIds.add(Json.jsString(it.get("id")));
+                    Map<String, Map<String, Object>> picked = new HashMap<>();
+                    for (Object o : Picker.citationItemsFrom(r.get("citationItems"), chosenIds)) {
+                        Map<String, Object> item = map(o);
+                        picked.put(Json.jsString(item.get("id")), item);
+                    }
+                    boolean fromPicker = r.get("citationItems") instanceof List;
                     for (Map<String, Object> it : chosen) {
-                        // Keep locator/prefix/suffix of items that were already in this citation.
+                        // Keep locator/prefix/suffix of items that were already in this citation,
+                        // unless the picker sent new values (including a cleared field).
                         Map<String, Object> prev = null;
                         for (Object o : oldItems) if (Json.jsString(map(o).get("id")).equals(Json.jsString(it.get("id")))) { prev = map(o); break; }
                         Map<String, Object> ci = prev == null ? new LinkedHashMap<>() : new LinkedHashMap<>(prev);
@@ -524,6 +565,11 @@ public final class Integration {
                         ci.remove("itemData");
                         ci.remove("uri");
                         ci.put("id", it.get("id"));
+                        if (fromPicker) {
+                            for (String k : Picker.CITATION_FIELDS) ci.remove(k);
+                            Map<String, Object> extra = picked.get(Json.jsString(it.get("id")));
+                            if (extra != null) for (String k : Picker.CITATION_FIELDS) if (extra.get(k) != null) ci.put(k, extra.get(k));
+                        }
                         List<Object> uris = new ArrayList<>();
                         if (prevUris instanceof List) uris.addAll(list(prevUris));
                         uris.add(itemURI(it.get("id")));
@@ -559,6 +605,10 @@ public final class Integration {
             if (ret == null) {
                 if (s.stored == null) s.setStyle(s.style);
                 int n = refresh(doc, s.style, call, options, ctx);
+                if (cmd.equals("refresh") && n == 0) {
+                    try { call.call("Document.displayAlert", arr(doc, noCitationsMessage(), 1L, 0L)); }
+                    catch (Exception e) { /* ignore */ }
+                }
                 String summary = n + " citation" + (n == 1 ? "" : "s") + " · " + s.style;
                 note = note.isEmpty() ? summary : note + "  " + summary;
             }
