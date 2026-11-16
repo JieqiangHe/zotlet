@@ -161,6 +161,11 @@ public final class Server {
      * can be shown (no screen), the browser picker (public/pick.html). Blocks until answered.
      */
     public Map<String, Object> pick(Map<String, Object> spec) throws Exception {
+        // The topic open in the library is the picker's default list. Missing means the whole library.
+        try {
+            Object topic = store.snapshot().get("activeTopic");
+            if (topic instanceof String) spec.put("topic", topic);
+        } catch (IOException e) { /* the picker still lists the whole library */ }
         // Remember the word processor in front, to switch back to it when the picker is done.
         CompletableFuture<String> front = CompletableFuture.supplyAsync(Picker::frontApp, Proc.POOL);
         Runnable back = () -> front.thenAccept(app -> { if (app != null) Picker.activateApp(app); });
@@ -344,6 +349,7 @@ public final class Server {
         "POST /api/import", "POST /api/import-csl", "POST /api/import-refs", "POST /api/items/create", "POST /api/items/update", "POST /api/items/delete",
         "POST /api/files/choose", "POST /api/files/attach", "POST /api/files/open", "POST /api/files/primary", "POST /api/files/detach", "POST /api/files/replace",
         "POST /api/projects/create", "POST /api/projects/rename", "POST /api/projects/delete", "POST /api/projects/add", "POST /api/projects/remove",
+        "POST /api/projects/move", "POST /api/projects/select",
         "POST /api/pick/get", "POST /api/pick/done", "POST /api/cite"));
 
     private static final Pattern JSON_TYPE = Pattern.compile("^application/json\\b", Pattern.CASE_INSENSITIVE);
@@ -460,11 +466,13 @@ public final class Server {
                 if (asked) result.put("copiesDeleted", (long) copies);
                 return result;
             }
-            case "POST /api/projects/create": return store.createProject(body.get("name"));
+            case "POST /api/projects/create": return store.createProject(body.get("name"), body.get("parentId"));
             case "POST /api/projects/rename": return store.renameProject(body.get("id"), body.get("name"));
-            case "POST /api/projects/delete": return store.deleteProject(body.get("id"));
+            case "POST /api/projects/delete": return deleteProject(body);
             case "POST /api/projects/add": return store.addToProject(body.get("id"), stringList(body.get("itemIds")));
             case "POST /api/projects/remove": return store.removeFromProject(body.get("id"), stringList(body.get("itemIds")));
+            case "POST /api/projects/move": return store.moveProject(body.get("id"), body.get("parentId"), body.get("index"));
+            case "POST /api/projects/select": return store.selectTopic(body.get("id"));
             case "POST /api/pick/get": {
                 Map<String, Object> spec = pending(body.get("id")).spec;
                 List<Object> items = new ArrayList<>();
@@ -473,10 +481,13 @@ public final class Server {
                     for (String k : PICK_FIELDS) if (item.containsKey(k)) out.put(k, item.get(k));
                     items.add(out);
                 }
+                Map<String, Object> snap = store.snapshot();
                 List<Object> projects = new ArrayList<>();
-                for (Object o : list(store.snapshot().get("projects"))) {
+                for (Object o : list(snap.get("projects"))) {
                     Map<String, Object> p = map(o);
-                    projects.add(obj("id", p.get("id"), "name", p.get("name"), "itemIds", p.get("itemIds")));
+                    Map<String, Object> row = obj("id", p.get("id"), "name", p.get("name"), "itemIds", p.get("itemIds"));
+                    if (p.get("parent") instanceof String) row.put("parent", p.get("parent"));
+                    projects.add(row);
                 }
                 Map<String, Object> out = obj("mode", spec.get("mode"), "style", spec.get("style"), "askStyle", Json.truthy(spec.get("askStyle")),
                     "selected", spec.get("selected") != null ? spec.get("selected") : new ArrayList<>(),
@@ -485,6 +496,7 @@ public final class Server {
                 if (spec.get("bookmarks") != null) out.put("bookmarks", spec.get("bookmarks"));
                 out.put("bookmarksLocked", Json.truthy(spec.get("bookmarksLocked")));
                 out.put("projects", projects);
+                if (snap.get("activeTopic") instanceof String) out.put("topic", snap.get("activeTopic"));
                 out.put("styles", citations.styleList());
                 return out;
             }
@@ -536,6 +548,18 @@ public final class Server {
             }
             default: throw new UserError("Not found", 404);
         }
+    }
+
+    /** Deletes the topic. Items are removed only when asked, and stored PDF copies only when asked too. */
+    private Map<String, Object> deleteProject(Map<String, Object> body) throws IOException {
+        Map<String, Object> result = store.deleteProject(body.get("id"), Json.truthy(body.get("deleteItems")));
+        if (result.get("deletedIds") instanceof List) {
+            List<String> ids = stringList(result.remove("deletedIds"));
+            boolean asked = body.containsKey("deleteCopies");
+            int copies = attachments.forgetItems(ids, asked && Json.truthy(body.get("deleteCopies")));
+            if (asked) result.put("copiesDeleted", (long) copies);
+        }
+        return result;
     }
 
     private Map<String, Object> importIdentifiers(Map<String, Object> body) throws Exception {

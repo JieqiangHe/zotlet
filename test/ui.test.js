@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fixture, fakeFetch, tempDir, makePdf } from './helpers.js'
-import { buildOrSkip, startInternet, javaServer, fakeDocument, tcpCommand } from './zotlet.js'
+import { buildOrSkip, startInternet, javaServer, fakeDocument, tcpCommand, unzip } from './zotlet.js'
 
 let playwright = null
 try { playwright = createRequire(import.meta.url)('playwright') } catch { /* optional */ }
@@ -151,7 +151,7 @@ test('export: one click downloads the current project as a zip with all formats'
   assert.equal(zip.readUInt32LE(0), 0x04034b50, 'a zip file')
   const names = zip.toString('latin1')
   for (const ext of ['ris', 'json', 'bib']) assert.ok(names.includes(`Drought & heat review.${ext}`), ext)
-  assert.match(await page.getAttribute('#btn-export', 'title'), /project “Drought & heat review”/)
+  assert.match(await page.getAttribute('#btn-export', 'title'), /topic “Drought & heat review”/)
 })
 
 test('deleting a project keeps its references in the library', { skip }, async () => {
@@ -506,4 +506,132 @@ test('columns sort, including by import time (Added), and the choice is remember
   await page.click('.cell.sort[data-sort="year"]')
   await page.click('.cell.sort[data-sort="year"]')
   assert.equal(await page.textContent('.cell.sort[data-sort="year"] .arrow'), '', 'third click: back to default')
+})
+
+test('topics: nested counts, filing, search, export, picker, delete', { skip }, async () => {
+  await page.click('.nav-item[data-project=""]')
+  const libraryCount = Number(await page.textContent('#count-all'))
+
+  await page.click('#project-new')
+  await page.fill('#name-input', 'Chapter')
+  await page.click('#name-submit')
+  await page.waitForSelector('#project-list .nav-item.active:has-text("Chapter")')
+  // New, while a topic is open, creates a sub-topic of it.
+  await page.click('#project-new')
+  await page.fill('#name-input', 'Experiment')
+  await page.click('#name-submit')
+  await page.waitForSelector('#project-list .nav-item.active:has-text("Experiment")')
+  const nested = await page.$eval('#project-list .nav-item.active', (n) => n.dataset.depth)
+  assert.equal(nested, '1')
+
+  await page.click('.nav-item[data-project=""]')
+  await page.click('.rows .row:has-text("Statistical Rethinking")')
+  await page.click('#btn-add-to')
+  await page.click('#add-to-menu button:has-text("Experiment")')
+  await page.waitForSelector('#project-list .nav-item:has-text("Chapter") .count:text-is("1")')
+  await page.waitForSelector('#project-list .nav-item:has-text("Experiment") .count:text-is("1")')
+
+  await page.click('#project-list .nav-item:has-text("Chapter")')
+  await rowCount(1)
+  assert.match(await page.locator('.rows .row .topic-tags').textContent(), /Experiment/)
+  assert.match(await page.getAttribute('#search', 'placeholder'), /Chapter/)
+  await page.fill('#search', 'rethinking')
+  await rowCount(1)
+  await page.fill('#search', 'no-such-topic-term')
+  await page.waitForSelector('#empty:not([hidden])')
+  await page.click('#search-clear')
+  await rowCount(1)
+
+  assert.match(await page.getAttribute('#btn-export', 'title'), /topic “Chapter”/)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')])
+  assert.equal(download.suggestedFilename(), 'Chapter.zip')
+  const files = unzip(fs.readFileSync(await download.path()))
+  assert.ok(files['Chapter.json'].includes('Statistical Rethinking'), 'the topic export includes references from its sub-topics')
+  assert.ok(!files['Chapter.json'].includes('CRISPR'), 'references outside the topic are not exported')
+
+  await page.click('.nav-item[data-project=""]')
+  await page.click('#project-new')
+  await page.fill('#name-input', 'Published')
+  await page.click('#name-submit')
+  await page.waitForSelector('#project-list .nav-item.active:has-text("Published")')
+  await page.click('.nav-item[data-project=""]')
+  await page.click('.rows .row:has-text("Statistical Rethinking")', { button: 'right' })
+  await page.waitForSelector('#row-menu:not([hidden])')
+  await page.click('#row-menu button:has-text("Published")')
+  await page.waitForSelector('.rows .row:has-text("Statistical Rethinking") .topic-tags:has-text("Published")')
+  const tags = await page.locator('.rows .row:has-text("Statistical Rethinking") .topic-tags').textContent()
+  assert.match(tags, /Experiment/)
+  assert.match(tags, /Published/)
+
+  await page.click('#project-list .nav-item:has-text("Experiment")')
+  await page.click('.rows .row')
+  await page.click('#btn-remove-from')
+  await page.waitForSelector('#project-list .nav-item:has-text("Experiment") .count:text-is("0")')
+  await page.click('.nav-item[data-project=""]')
+  assert.equal(await page.textContent('#count-all'), String(libraryCount))
+  assert.equal(await page.locator('.rows .row:has-text("Statistical Rethinking") .topic-tags').textContent(), 'Published')
+
+  // Drag Experiment onto Published: it becomes a sub-topic, and the reference moves with the rollup.
+  await page.click('.rows .row:has-text("Statistical Rethinking")')
+  await page.click('#btn-add-to')
+  await page.click('#add-to-menu button:has-text("Experiment")')
+  await page.waitForSelector('#project-list .nav-item:has-text("Experiment") .count:text-is("1")')
+  const experiment = page.locator('#project-list .nav-item', { hasText: 'Experiment' })
+  const published = page.locator('#project-list .nav-item', { hasText: 'Published' })
+  await experiment.dragTo(published, { targetPosition: { x: 40, y: 14 } })
+  await until(async () => (await snapshot()).projects.find((p) => p.name === 'Experiment')?.parent
+    === (await snapshot()).projects.find((p) => p.name === 'Published')?.id)
+  assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Experiment' }).getAttribute('data-depth'), '1')
+
+  await page.click('#project-list .nav-item:has-text("Published")')
+  await page.click('#project-rename')
+  await page.fill('#name-input', 'Published work')
+  await page.click('#name-submit')
+  await page.waitForSelector('#project-list .nav-item:has-text("Published work")')
+
+  const topicId = (await snapshot()).projects.find((p) => p.name === 'Published work').id
+  await until(async () => (await snapshot()).activeTopic === topicId)
+  const doc = fakeDocument()
+  const done = tcpCommand(server, doc, 'addEditCitation')
+  const picker = await page.context().newPage()
+  picker.on('pageerror', (e) => page.errors.push(e))
+  await picker.goto(await nextPicker())
+  await picker.waitForSelector('#pick-rows .row')
+  assert.equal(await picker.inputValue('#pick-project'), topicId)
+  assert.equal(await picker.locator('#pick-rows .row').count(), 1, 'the picker opens on the topic, including its sub-topic')
+  assert.equal(await picker.$('.pdf-mark'), null, 'the picker does not show PDFs')
+  await picker.selectOption('#pick-project', { value: '' })
+  await until(async () => (await picker.locator('#pick-rows .row').count()) > 1)
+  await picker.click('#pick-cancel')
+  await done
+  assert.equal(doc.fields.length, 0, 'cancel inserts nothing')
+  await picker.close().catch(() => {})
+
+  await page.click('#project-delete')
+  await page.waitForSelector('#confirm-dialog[open] #confirm-also:not([hidden])')
+  assert.match(await page.textContent('#confirm-text'), /sub-topic/)
+  assert.match(await page.textContent('#confirm-text'), /only to this topic/)
+  await page.click('#confirm-ok')
+  await page.waitForSelector('#view-title:text-is("All references")')
+  assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Published work' }).count(), 0)
+  assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Experiment' }).count(), 0)
+  assert.equal(await page.textContent('#count-all'), String(libraryCount))
+
+  await page.click('#project-new')
+  await page.fill('#name-input', 'Solo')
+  await page.click('#name-submit')
+  await page.waitForSelector('#view-title:text-is("Solo")')
+  await page.click('#btn-new')
+  await page.click('[data-tab="manual"]')
+  await page.fill('#manual-form [name="title"]', 'Topic only paper')
+  await page.click('#manual-submit')
+  await page.waitForSelector('.rows .row:has-text("Topic only paper")')
+  assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Solo' }).locator('.count').textContent(), '1')
+  await page.click('#project-delete')
+  await page.waitForSelector('#confirm-also:not([hidden])')
+  await page.click('#confirm-also')
+  await page.waitForSelector('#view-title:text-is("All references")')
+  assert.equal(await page.locator('.rows .row:has-text("Topic only paper")').count(), 0)
+  assert.equal(await page.textContent('#count-all'), String(libraryCount))
+  await shot('60-topics')
 })

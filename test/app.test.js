@@ -182,16 +182,24 @@ test('API: security checks and the static page', { skip }, async () => {
   for (const s of Object.values(servers)) {
     const bad = await fetch(new URL('api/state', s.url), { headers: { 'X-Zotlet-Token': 'nope' } })
     assert.equal(bad.status, 403, s.name)
+    await bad.arrayBuffer() // Node 22's fetch asserts if a closed response is left unread
     const host = await new Promise((resolve, reject) => {
       http.get({ host: '127.0.0.1', port: new URL(s.url).port, path: '/api/ping', headers: { Host: 'evil.example' } }, (res) => { res.resume(); resolve(res.statusCode) }).on('error', reject)
     })
     assert.equal(host, 403, s.name)
     const html = await (await fetch(s.url)).text()
     assert.ok(html.includes(s.token))
-    for (const asset of ['app.js', 'style.css', 'theme.js', 'pick.html', 'pick.js']) assert.equal((await fetch(new URL(asset, s.url))).status, 200, `${s.name} ${asset}`)
-    assert.equal((await fetch(new URL('../package.json', s.url))).status, 404)
+    for (const asset of ['app.js', 'style.css', 'theme.js', 'pick.html', 'pick.js']) {
+      const res = await fetch(new URL(asset, s.url))
+      assert.equal(res.status, 200, `${s.name} ${asset}`)
+      await res.arrayBuffer()
+    }
+    const missing = await fetch(new URL('../package.json', s.url))
+    assert.equal(missing.status, 404)
+    await missing.arrayBuffer()
     const notJson = await fetch(new URL('api/import', s.url), { method: 'POST', headers: { 'X-Zotlet-Token': s.token, 'Content-Type': 'text/plain' }, body: 'x' })
     assert.equal(notJson.status, 415, s.name)
+    await notJson.arrayBuffer()
   }
 })
 
