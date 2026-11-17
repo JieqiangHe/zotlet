@@ -48,7 +48,12 @@ async function refresh() {
   state.styles = data.styles
   const ver = $('app-version')
   if (ver) ver.textContent = data.version ? `zotlet ${data.version}` : ''
+  if (!state.project && data.activeTopic && state.projects.some((p) => p.id === data.activeTopic)) {
+    state.project = data.activeTopic
+    store.set('zotlet-project', state.project)
+  }
   if (state.project && !state.projects.some((p) => p.id === state.project)) setProject('')
+  else if (!state.topicSynced) { state.topicSynced = true; api('projects/select', { id: state.project || '' }).catch(() => {}) }
   render()
 }
 
@@ -140,16 +145,59 @@ function downloadBlob(blob, name) {
 // ---------- view ----------
 
 const currentProject = () => state.projects.find((p) => p.id === state.project) || null
+const topicParent = (p) => p.parent || ''
+
+/** Topics in the order they are drawn: each parent, then its children. */
+function orderedTopics(parent = '', depth = 0, out = []) {
+  for (const p of state.projects) if (topicParent(p) === parent) { out.push({ topic: p, depth }); orderedTopics(p.id, depth + 1, out) }
+  return out
+}
+
+function subtreeIds(id) {
+  const ids = new Set([id])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const p of state.projects) if (p.parent && ids.has(p.parent) && !ids.has(p.id)) { ids.add(p.id); grew = true }
+  }
+  return ids
+}
+
+/** References filed in this topic or any topic under it. */
+function rollupIds(id) {
+  const nodes = subtreeIds(id)
+  const ids = new Set()
+  for (const p of state.projects) if (nodes.has(p.id)) for (const itemId of p.itemIds) ids.add(itemId)
+  return ids
+}
+
+function topicNames(itemId) {
+  return orderedTopics().filter(({ topic }) => topic.itemIds.includes(itemId)).map(({ topic }) => topic.name)
+}
+
+/** References that belong to this topic (or a sub-topic) and to nothing outside it. */
+function exclusiveIds(id) {
+  const nodes = subtreeIds(id)
+  const inside = new Set(), outside = new Set()
+  for (const p of state.projects) {
+    const bucket = nodes.has(p.id) ? inside : outside
+    for (const itemId of p.itemIds) bucket.add(itemId)
+  }
+  for (const itemId of outside) inside.delete(itemId)
+  return [...inside]
+}
 
 function setProject(id) {
   state.project = id || ''
   store.set('zotlet-project', state.project)
   state.selected.clear()
   state.anchor = null
+  api('projects/select', { id: state.project }).catch(() => {})
 }
 
 function haystack(item) {
   return [item.id, plain(item.title), item['container-title'], item['container-title-short'], yearOf(item), item.DOI, item.PMID,
+    ...topicNames(item.id),
     ...(item.author || []).map((n) => `${n.given || ''} ${nameOf(n)}`), ...(item.editor || []).map(nameOf)].join(' ').toLowerCase()
 }
 
@@ -157,7 +205,7 @@ function computeVisible() {
   const project = currentProject()
   let items = state.items
   if (project) {
-    const ids = new Set(project.itemIds)
+    const ids = rollupIds(project.id)
     items = items.filter((i) => ids.has(i.id))
   }
   const words = state.query.toLowerCase().split(/\s+/).filter(Boolean)
@@ -198,15 +246,23 @@ function renderSidebar() {
   allBtn.classList.toggle('active', !state.project)
   $('count-all').textContent = state.items.length
   const list = $('project-list')
-  list.replaceChildren(...state.projects.map((p) => el('button', {
-    class: `nav-item${p.id === state.project ? ' active' : ''}`, dataset: { project: p.id }, title: p.name,
-  }, icon(ICONS.folder), el('span', { class: 'nav-name' }, p.name), el('span', { class: 'count' }, String(p.itemIds.length)))))
+  list.replaceChildren(...orderedTopics().map(({ topic: p, depth }) => {
+    const count = rollupIds(p.id).size
+    const kids = state.projects.some((c) => c.parent === p.id)
+    return el('button', {
+      class: `nav-item${p.id === state.project ? ' active' : ''}`, draggable: 'true',
+      dataset: { project: p.id, depth: String(depth) },
+      title: kids ? `${p.name} · ${plural(count, 'reference')}, including sub-topics` : p.name,
+    }, depth ? el('span', { class: 'nav-indent', style: `width:${depth * 12}px` }) : null,
+    icon(ICONS.folder), el('span', { class: 'nav-name' }, p.name), el('span', { class: 'count' }, String(count)))
+  }))
   $('projects-empty').hidden = state.projects.length > 0
   const has = !!currentProject()
+  $('project-new').title = has ? `New sub-topic of “${currentProject().name}”` : 'New topic'
   $('project-rename').disabled = !has
   $('project-delete').disabled = !has
-  $('project-rename').title = has ? `Rename “${currentProject().name}”` : 'Select a project first'
-  $('project-delete').title = has ? `Delete “${currentProject().name}”` : 'Select a project first'
+  $('project-rename').title = has ? `Rename “${currentProject().name}”` : 'Select a topic first'
+  $('project-delete').title = has ? `Delete “${currentProject().name}”` : 'Select a topic first'
 }
 
 function renderRows() {
@@ -215,8 +271,10 @@ function renderRows() {
     const titleText = el('span', { class: 'title-text' })
     titleText.append(richTitle(item.title || '(untitled)'))
     const pdfs = filesOf(item.id)
+    const names = topicNames(item.id)
     const title = el('span', { class: 'cell title', title: plain(item.title) },
-      pdfs.length ? pdfMark(pdfs.length) : null, titleText)
+      pdfs.length ? pdfMark(pdfs.length) : null, titleText,
+      names.length ? el('span', { class: 'topic-tags', title: names.join(', ') }, names.join(', ')) : null)
     const journal = el('span', { class: 'cell journal', title: item['container-title'] || '' })
     journal.append(richTitle(item['container-title'] || item.publisher || ''))
     const dataset = { id: item.id }
@@ -247,8 +305,8 @@ function renderEmpty() {
     action = el('button', { class: 'btn', onclick: clearSearch }, 'Clear search')
   } else if (project) {
     iconPaths = ICONS.folder
-    title = 'This project is empty'
-    text = 'Import references while this project is selected, or select references in All references and use “Add to project” (you can also drag them onto the project).'
+    title = 'This topic is empty'
+    text = 'Import references while this topic is open, or add some from the library — drag them onto the topic, or use “Add to topic”. References in its sub-topics are shown here too.'
     action = el('button', { class: 'btn primary', onclick: () => openRefDialog() }, 'Add references')
   } else {
     title = 'Your library is empty'
@@ -263,7 +321,7 @@ function renderEmpty() {
 function renderChrome() {
   const project = currentProject()
   $('view-title').textContent = project ? project.name : 'All references'
-  const total = project ? project.itemIds.length : state.items.length
+  const total = project ? rollupIds(project.id).size : state.items.length
   $('view-count').textContent = state.query ? `${state.visible.length} of ${total}` : String(total)
   const n = state.selected.size
   $('selection-actions').hidden = n === 0
@@ -300,7 +358,7 @@ function scope() {
     return { ids, label: `${plural(ids.length, 'selected reference')}`, name: project ? `${project.name} (selection)` : 'selection' }
   }
   const ids = state.visible.map((i) => i.id)
-  const where = project ? `project “${project.name}”` : 'whole library'
+  const where = project ? `topic “${project.name}”` : 'whole library'
   return { ids, label: state.query ? `${plural(ids.length, 'search result')} in ${where}` : `${where} · ${plural(ids.length, 'reference')}`, name: project ? project.name : 'library' }
 }
 
@@ -420,33 +478,94 @@ $('search').addEventListener('keydown', (e) => {
 })
 $('search-clear').addEventListener('click', () => { clearSearch(); $('search').focus() })
 
-// Drag references onto a project.
+// Drag references onto a topic, or a topic onto a new parent / position.
+const DRAG_IDS = 'application/x-zotlet-ids'
+const DRAG_TOPIC = 'application/x-zotlet-topic'
 $('rows').addEventListener('dragstart', (e) => {
   const row = e.target.closest('.row')
   if (!row) return
   if (!state.selected.has(row.dataset.id)) select(row.dataset.id)
-  e.dataTransfer.setData('application/x-zotlet-ids', JSON.stringify([...state.selected]))
+  e.dataTransfer.setData(DRAG_IDS, JSON.stringify([...state.selected]))
   e.dataTransfer.effectAllowed = 'copy'
 })
-const projectTarget = (e) => e.target.closest('#project-list .nav-item')
-$('project-list').addEventListener('dragover', (e) => {
-  const t = projectTarget(e)
-  if (!t || !e.dataTransfer.types.includes('application/x-zotlet-ids')) return
-  e.preventDefault()
-  e.dataTransfer.dropEffect = 'copy'
-  for (const n of document.querySelectorAll('.nav-item.drop')) if (n !== t) n.classList.remove('drop')
-  t.classList.add('drop')
+$('project-list').addEventListener('dragstart', (e) => {
+  const t = e.target.closest('.nav-item')
+  if (!t || !t.dataset.project) return
+  e.dataTransfer.setData(DRAG_TOPIC, t.dataset.project)
+  e.dataTransfer.effectAllowed = 'move'
 })
-$('project-list').addEventListener('dragleave', (e) => { const t = projectTarget(e); if (t && !t.contains(e.relatedTarget)) t.classList.remove('drop') })
-$('project-list').addEventListener('drop', (e) => {
-  const t = projectTarget(e)
+const hasType = (e, type) => [...e.dataTransfer.types].includes(type)
+const navTarget = (e) => e.target.closest('.nav-item')
+function clearDropMarks() {
+  for (const n of document.querySelectorAll('.nav-item.drop, .nav-item.drop-before, .nav-item.drop-after')) n.classList.remove('drop', 'drop-before', 'drop-after')
+}
+/** Where a dragged topic would land on `target`: before it, after it, or inside it. */
+function dropWhere(e, target) {
+  if (!target.dataset.project) return e.clientY < target.getBoundingClientRect().top + target.getBoundingClientRect().height / 2 ? 'before' : 'after'
+  const rect = target.getBoundingClientRect()
+  const y = e.clientY - rect.top
+  if (y < rect.height * 0.28) return 'before'
+  if (y > rect.height * 0.72) return 'after'
+  return 'child'
+}
+function topicMove(dragged, target, where) {
+  if (!dragged || (target.dataset.project && subtreeIds(dragged).has(target.dataset.project))) return null
+  if (!target.dataset.project) {
+    const roots = orderedTopics().filter(({ depth, topic }) => depth === 0 && topic.id !== dragged)
+    return { parentId: null, index: where === 'before' ? 0 : roots.length }
+  }
+  const topic = state.projects.find((p) => p.id === target.dataset.project)
+  if (where === 'child') return { parentId: topic.id, index: state.projects.filter((p) => p.parent === topic.id && p.id !== dragged).length }
+  const parentId = topic.parent || null
+  const sibs = state.projects.filter((p) => (p.parent || null) === parentId && p.id !== dragged)
+  let index = sibs.findIndex((p) => p.id === topic.id)
+  if (index < 0) index = sibs.length
+  if (where === 'after') index += 1
+  return { parentId, index }
+}
+document.querySelector('.nav').addEventListener('dragover', (e) => {
+  const t = navTarget(e)
+  if (!t) return
+  const topicDrag = hasType(e, DRAG_TOPIC)
+  const refDrag = hasType(e, DRAG_IDS)
+  if (!topicDrag && !(refDrag && t.dataset.project)) return
+  if (topicDrag && !topicMove(e.dataTransfer.getData(DRAG_TOPIC) || 'pending', t, dropWhere(e, t)) && e.dataTransfer.getData(DRAG_TOPIC)) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = topicDrag ? 'move' : 'copy'
+  clearDropMarks()
+  if (topicDrag) {
+    const where = dropWhere(e, t)
+    t.classList.add(where === 'before' ? 'drop-before' : where === 'after' ? 'drop-after' : 'drop')
+  } else t.classList.add('drop')
+})
+document.querySelector('.nav').addEventListener('dragleave', (e) => {
+  const t = navTarget(e)
+  if (t && !t.contains(e.relatedTarget)) t.classList.remove('drop', 'drop-before', 'drop-after')
+})
+document.querySelector('.nav').addEventListener('drop', (e) => {
+  const t = navTarget(e)
   if (!t) return
   e.preventDefault()
-  t.classList.remove('drop')
-  const ids = JSON.parse(e.dataTransfer.getData('application/x-zotlet-ids') || '[]')
+  clearDropMarks()
+  if (hasType(e, DRAG_TOPIC)) {
+    const move = topicMove(e.dataTransfer.getData(DRAG_TOPIC), t, dropWhere(e, t))
+    if (move) moveTopic(e.dataTransfer.getData(DRAG_TOPIC), move)
+    return
+  }
+  if (!t.dataset.project || !hasType(e, DRAG_IDS)) return
+  const ids = JSON.parse(e.dataTransfer.getData(DRAG_IDS) || '[]')
   addToProject(t.dataset.project, ids)
 })
-document.addEventListener('dragend', () => { for (const n of document.querySelectorAll('.nav-item.drop')) n.classList.remove('drop') })
+document.addEventListener('dragend', clearDropMarks)
+
+async function moveTopic(id, { parentId, index }) {
+  const topic = state.projects.find((p) => p.id === id)
+  if (!topic) return
+  try {
+    await api('projects/move', { id, parentId, index })
+    await refresh()
+  } catch (error) { fail(error) }
+}
 
 // ---------- sidebar ----------
 
@@ -458,33 +577,85 @@ document.querySelector('.nav').addEventListener('click', (e) => {
   $('rows').scrollTop = 0
 })
 
-$('project-new').addEventListener('click', async () => {
-  const project = await promptName({ title: 'New project', submit: 'Create', action: (name) => api('projects/create', { name }) })
-  if (!project) return
+async function newTopic(parentId) {
+  const parent = parentId ? state.projects.find((p) => p.id === parentId) : null
+  const project = await promptName({
+    title: parent ? 'New sub-topic' : 'New topic', submit: 'Create',
+    action: (name) => api('projects/create', { name, parentId: parent ? parent.id : undefined }),
+  })
+  if (!project) return null
   setProject(project.id)
   await refresh()
-  toast(`Created “${project.name}”`)
-})
-$('project-rename').addEventListener('click', async () => {
-  const project = currentProject()
-  if (!project) return
-  const renamed = await promptName({ title: 'Rename project', submit: 'Rename', value: project.name, action: (name) => api('projects/rename', { id: project.id, name }) })
+  toast(parent ? `Created “${project.name}” in “${parent.name}”` : `Created “${project.name}”`)
+  return project
+}
+async function renameTopic(project) {
+  const renamed = await promptName({ title: 'Rename topic', submit: 'Rename', value: project.name, action: (name) => api('projects/rename', { id: project.id, name }) })
   if (!renamed) return
   await refresh()
   toast(`Renamed to “${renamed.name}”`)
-})
-$('project-delete').addEventListener('click', async () => {
-  const project = currentProject()
-  if (!project) return
-  const ok = await confirmAction({ title: 'Delete project', confirm: 'Delete project',
-    text: `Delete “${project.name}”? Its ${plural(project.itemIds.length, 'reference')} stay in your library.` })
-  if (!ok) return
+}
+async function deleteTopic(project) {
+  const nodes = subtreeIds(project.id)
+  const exclusive = exclusiveIds(project.id)
+  const children = nodes.size - 1
+  const only = exclusive.length
+    ? `${plural(exclusive.length, 'reference')} ${exclusive.length === 1 ? 'belongs' : 'belong'} only to this topic${children ? ' (including its sub-topics)' : ''}. Delete them too, or keep them in the library? A reference that also belongs to another topic is kept either way.`
+    : 'No references belong only to this topic. They stay in your library.'
+  const nested = children === 1 ? ' and its sub-topic' : children > 1 ? ` and its ${children} sub-topics` : ''
+  const choice = await askDeleteTopic({
+    title: 'Delete topic',
+    text: `Delete “${project.name}”${nested}? ${only}`,
+  })
+  if (!choice) return
+  let deleteCopies = false
+  if (choice === 'items' && exclusive.length) {
+    const copies = state.attachments.filter((a) => exclusive.includes(a.itemId) && a.mode === 'copy')
+    if (copies.length) {
+      const copiesChoice = await askAboutCopies(exclusive.length, copies.length)
+      if (!copiesChoice) return
+      deleteCopies = copiesChoice === 'delete'
+    }
+  }
   try {
-    await api('projects/delete', { id: project.id })
-    setProject('')
+    const body = { id: project.id }
+    if (choice === 'items') { body.deleteItems = true; body.deleteCopies = deleteCopies }
+    await api('projects/delete', body)
+    if (state.project && nodes.has(state.project)) setProject('')
     await refresh()
-    toast(`Deleted “${project.name}”`)
+    toast(choice === 'items' && exclusive.length
+      ? `Deleted “${project.name}” and ${plural(exclusive.length, 'reference')}`
+      : `Deleted “${project.name}”`)
   } catch (error) { fail(error) }
+}
+$('project-new').addEventListener('click', () => newTopic(state.project || null))
+$('project-rename').addEventListener('click', () => { const project = currentProject(); if (project) renameTopic(project) })
+$('project-delete').addEventListener('click', () => { const project = currentProject(); if (project) deleteTopic(project) })
+
+function openTopicMenu(id, x, y) {
+  const topic = state.projects.find((p) => p.id === id)
+  if (!topic) return
+  closeMenus()
+  const menu = $('row-menu')
+  const itemBtn = (label, onclick) => el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenus(); onclick() } },
+    el('span', { class: 'truncate' }, label))
+  menu.replaceChildren(
+    itemBtn('New sub-topic', () => newTopic(id)),
+    itemBtn('Rename', () => renameTopic(topic)),
+    itemBtn('Delete', () => deleteTopic(topic)),
+  )
+  menu.hidden = false
+  const rect = menu.getBoundingClientRect()
+  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`
+  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`
+}
+
+document.querySelector('.nav').addEventListener('contextmenu', (e) => {
+  const item = e.target.closest('#project-list .nav-item')
+  if (!item) return
+  e.preventDefault()
+  e.stopPropagation()
+  openTopicMenu(item.dataset.project, e.clientX, e.clientY)
 })
 
 // ---------- selection actions ----------
@@ -499,20 +670,24 @@ async function addToProject(projectId, ids) {
   } catch (error) { fail(error) }
 }
 
+function topicMenuItems(ids, { includeNew = true } = {}) {
+  const topics = orderedTopics()
+  const buttons = topics.length
+    ? topics.map(({ topic: p, depth }) => el('button', { role: 'menuitem', onclick: () => { closeMenus(); addToProject(p.id, ids) } },
+      el('span', { class: 'truncate' }, `${depth ? `${'· '.repeat(depth)}` : ''}${p.name}`), el('span', { class: 'muted' }, String(rollupIds(p.id).size))))
+    : [el('div', { class: 'menu-empty' }, 'No topics yet')]
+  if (!includeNew) return buttons
+  buttons.push(el('button', { role: 'menuitem', onclick: async () => {
+    closeMenus()
+    const project = await promptName({ title: 'New topic', submit: 'Create', action: (name) => api('projects/create', { name }) })
+    if (project) await addToProject(project.id, ids)
+  } }, el('span', {}, '+ New topic…')))
+  return buttons
+}
 $('btn-add-to').addEventListener('click', (e) => {
   e.stopPropagation()
   const menu = $('add-to-menu')
-  const items = state.projects.filter((p) => p.id !== state.project)
-  menu.replaceChildren(...(items.length
-    ? items.map((p) => el('button', { role: 'menuitem', onclick: () => { closeMenus(); addToProject(p.id, [...state.selected]) } },
-      el('span', { class: 'truncate' }, p.name), el('span', { class: 'muted' }, String(p.itemIds.length))))
-    : [el('div', { class: 'menu-empty' }, 'No other projects yet')]),
-  el('button', { role: 'menuitem', onclick: async () => {
-    closeMenus()
-    const ids = [...state.selected]
-    const project = await promptName({ title: 'New project', submit: 'Create', action: (name) => api('projects/create', { name }) })
-    if (project) { await addToProject(project.id, ids) }
-  } }, el('span', {}, '+ New project…')))
+  menu.replaceChildren(...topicMenuItems([...state.selected]))
   toggleMenu($('btn-add-to'), menu)
 })
 
@@ -538,7 +713,7 @@ async function deleteSelected() {
     deleteCopies = choice === 'delete'
   } else {
     const ok = await confirmAction({ title: 'Delete references', confirm: 'Delete',
-      text: `Permanently delete ${plural(ids.length, 'reference')} from your library? ${currentProject() ? 'To only take them out of this project, use “Remove from project”.' : 'They are also removed from every project.'}` })
+      text: `Permanently delete ${plural(ids.length, 'reference')} from your library? ${currentProject() ? 'To only take them out of this topic, use “Remove from topic”.' : 'They are also removed from every topic.'}` })
     if (!ok) return
   }
   try {
@@ -951,6 +1126,7 @@ function promptName({ title, submit, value = '', action }) {
 
 function confirmAction({ title, text, confirm }) {
   const dialog = $('confirm-dialog')
+  $('confirm-also').hidden = true
   $('confirm-title').textContent = title
   $('confirm-text').textContent = text
   $('confirm-ok').textContent = confirm
@@ -961,6 +1137,31 @@ function confirmAction({ title, text, confirm }) {
     const ok = () => dialog.close('ok')
     $('confirm-ok').addEventListener('click', ok)
     dialog.addEventListener('close', () => { $('confirm-ok').removeEventListener('click', ok); resolve(dialog.returnValue === 'ok') }, { once: true })
+  })
+}
+
+/** Keep the references, or also delete the ones that would belong to no topic afterwards. */
+function askDeleteTopic({ title, text }) {
+  const dialog = $('confirm-dialog')
+  $('confirm-title').textContent = title
+  $('confirm-text').textContent = text
+  $('confirm-ok').textContent = 'Keep references'
+  $('confirm-also').hidden = false
+  dialog.returnValue = ''
+  dialog.showModal()
+  $('confirm-ok').focus()
+  return new Promise((resolve) => {
+    const keep = () => dialog.close('keep')
+    const items = () => dialog.close('items')
+    $('confirm-ok').addEventListener('click', keep)
+    $('confirm-also').addEventListener('click', items)
+    dialog.addEventListener('close', () => {
+      $('confirm-ok').removeEventListener('click', keep)
+      $('confirm-also').removeEventListener('click', items)
+      $('confirm-also').hidden = true
+      const value = dialog.returnValue
+      resolve(value === 'keep' || value === 'items' ? value : null)
+    }, { once: true })
   })
 }
 
@@ -1158,6 +1359,15 @@ function openRowMenu(itemId, x, y) {
     }
   }
   parts.push(el('div', { class: 'sep' }))
+  const ids = state.selected.has(itemId) ? [...state.selected] : [itemId]
+  if (state.projects.length) {
+    parts.push(el('div', { class: 'menu-label' }, 'Add to topic'))
+    parts.push(...topicMenuItems(ids, { includeNew: true }))
+    parts.push(el('div', { class: 'sep' }))
+  }
+  if (currentProject() && ids.some((id) => currentProject().itemIds.includes(id))) {
+    parts.push(itemBtn(`Remove from ${currentProject().name}`, null, () => $('btn-remove-from').click()))
+  }
   parts.push(itemBtn('Edit', null, () => openRefDialog(item)))
   const n = state.selected.has(itemId) ? state.selected.size : 1
   parts.push(itemBtn(n > 1 ? `Delete ${n}` : 'Delete', null, () => deleteSelected()))

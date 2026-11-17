@@ -27,12 +27,14 @@ import static zotlet.Json.list;
 import static zotlet.Json.map;
 
 /**
- * File-based persistence for the library (CSL-JSON array) and projects (port of src/store.js).
+ * File-based persistence for the library (CSL-JSON array) and topics (port of src/store.js).
  *
  * library.json   — an array of CSL-JSON items. Item IDs are never changed and fields zotlet does
- *                  not know about are written back untouched.
- * web-state.json — { version, projects: [{ id, name, itemIds, created }], … }. Unknown top-level
- *                  keys and unknown project keys are preserved.
+ *                  not know about are written back untouched. Topic membership is not stored here.
+ * web-state.json — { version, projects: [{ id, name, itemIds, created, parent? }], activeTopic?, … }.
+ *                  Topics are one tree (the old flat projects). A missing parent is a top-level
+ *                  topic, so an older library opens unchanged. Unknown top-level keys and unknown
+ *                  topic keys are preserved.
  *
  * Every mutation re-reads the files, applies the change and writes atomically (temp file +
  * rename), serialized by one lock, so edits made by the CLI in between are never lost.
@@ -114,6 +116,40 @@ public final class Store {
         return value;
     }
 
+    /** Parent id, or null when this topic sits at the top of the tree. */
+    static String parentOf(Map<String, Object> project) {
+        Object parent = project.get("parent");
+        return parent instanceof String && !((String) parent).isEmpty() ? (String) parent : null;
+    }
+
+    /** This topic and every topic under it. Cycles stop; they do not loop. */
+    static Set<String> subtreeIds(List<Map<String, Object>> projects, String root) {
+        Set<String> ids = new LinkedHashSet<>();
+        if (root == null) return ids;
+        ids.add(root);
+        boolean grew = true;
+        while (grew) {
+            grew = false;
+            for (Map<String, Object> p : projects) {
+                String parent = parentOf(p);
+                if (parent != null && ids.contains(parent) && ids.add((String) p.get("id"))) grew = true;
+            }
+        }
+        return ids;
+    }
+
+    /** Item ids that belong to the subtree and to no topic outside it. */
+    static List<String> exclusiveItemIds(List<Map<String, Object>> projects, Set<String> subtree, Set<String> known) {
+        Set<String> inside = new LinkedHashSet<>();
+        Set<String> outside = new HashSet<>();
+        for (Map<String, Object> p : projects) {
+            Set<String> bucket = subtree.contains(p.get("id")) ? inside : outside;
+            for (Object id : list(p.get("itemIds"))) if (id instanceof String && known.contains(id)) bucket.add((String) id);
+        }
+        inside.removeAll(outside);
+        return new ArrayList<>(inside);
+    }
+
     /** The two files, loaded. */
     public static final class Data {
         public List<Object> items;
@@ -142,6 +178,23 @@ public final class Store {
                 ids.addAll(seen);
             }
             p.put("itemIds", ids);
+        }
+        // Older libraries have no parent: those records stay top-level topics. A parent that does not
+        // exist, and a parent chain that loops, is dropped so the tree can be walked.
+        Map<String, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Object o : projects) byId.put((String) map(o).get("id"), map(o));
+        for (Map<String, Object> p : byId.values()) {
+            String parent = parentOf(p);
+            if (parent != null && !byId.containsKey(parent)) p.remove("parent");
+        }
+        for (Map<String, Object> p : byId.values()) {
+            Set<String> seen = new HashSet<>();
+            Map<String, Object> cur = p;
+            while (cur != null) {
+                if (!seen.add((String) cur.get("id"))) { p.remove("parent"); break; }
+                String parent = parentOf(cur);
+                cur = parent == null ? null : byId.get(parent);
+            }
         }
         // When each reference was imported: { itemId: ISO time }. Kept here so library.json stays CSL-JSON.
         if (s.containsKey("added") && !(s.get("added") instanceof Map)) s.put("added", new LinkedHashMap<>());
@@ -196,16 +249,25 @@ public final class Store {
             known.add((String) item.get("id"));
         }
         List<Object> projects = new ArrayList<>();
+        Set<String> topicIds = new HashSet<>();
         for (Map<String, Object> p : d.projects()) {
             List<Object> itemIds = new ArrayList<>();
             for (Object id : list(p.get("itemIds"))) if (known.contains(id)) itemIds.add(id);
-            projects.add(Json.obj("id", p.get("id"), "name", p.get("name"), "created", Json.truthy(p.get("created")) ? p.get("created") : null, "itemIds", itemIds));
+            // parent is omitted when this topic is top-level, so an old flat list keeps its shape.
+            Map<String, Object> row = Json.obj("id", p.get("id"), "name", p.get("name"), "created", Json.truthy(p.get("created")) ? p.get("created") : null, "itemIds", itemIds);
+            String parent = parentOf(p);
+            if (parent != null) row.put("parent", parent);
+            projects.add(row);
+            topicIds.add((String) p.get("id"));
         }
         Map<String, Object> added = new LinkedHashMap<>();
         Map<String, Object> stored = map(d.state.get("added"));
         if (stored != null) for (Map.Entry<String, Object> e : stored.entrySet()) if (known.contains(e.getKey()) && e.getValue() instanceof String) added.put(e.getKey(), e.getValue());
-        return Json.obj("items", visible, "projects", projects, "added", added,
+        Map<String, Object> snap = Json.obj("items", visible, "projects", projects, "added", added,
             "paths", Json.obj("library", libraryFile.toString(), "state", stateFile.toString()));
+        Object active = d.state.get("activeTopic");
+        if (active instanceof String && topicIds.contains(active)) snap.put("activeTopic", active);
+        return snap;
     }
 
     public Map<String, Object> snapshot() throws IOException {
@@ -283,14 +345,26 @@ public final class Store {
         });
     }
 
-    public Map<String, Object> createProject(Object name) throws IOException {
+    public Map<String, Object> createProject(Object name) throws IOException { return createProject(name, null); }
+
+    /** `parentId` null or empty creates a top-level topic. A child is filed under that topic. */
+    public Map<String, Object> createProject(Object name, Object parentId) throws IOException {
         return mutate(d -> {
             String value = cleanName(name);
             for (Map<String, Object> p : d.projects()) if (Text.lower((String) p.get("name")).equals(Text.lower(value))) throw new UserError("A project named \"" + value + "\" already exists", 409);
+            String parent = parentRef(d, parentId);
             Map<String, Object> p = Json.obj("id", UUID.randomUUID().toString(), "name", value, "itemIds", new ArrayList<>(), "created", isoTime(now.get()));
+            if (parent != null) p.put("parent", parent);
             list(d.state.get("projects")).add(p);
             return p;
         });
+    }
+
+    /** Empty or missing means top-level. Anything else must be an existing topic. */
+    private static String parentRef(Data d, Object parentId) {
+        if (!(parentId instanceof String) || ((String) parentId).isEmpty()) return null;
+        project(d, parentId);
+        return (String) parentId;
     }
 
     public Map<String, Object> renameProject(Object id, Object name) throws IOException {
@@ -303,12 +377,73 @@ public final class Store {
         });
     }
 
-    public Map<String, Object> deleteProject(Object id) throws IOException {
+    public Map<String, Object> deleteProject(Object id) throws IOException { return deleteProject(id, false); }
+
+    /**
+     * Removes the topic and every topic under it. Items stay in the library unless `deleteItems`
+     * is set, and then only items that would belong to no remaining topic are removed. An item that
+     * also belongs to a topic outside this subtree is never removed.
+     */
+    public Map<String, Object> deleteProject(Object id, boolean deleteItems) throws IOException {
         return mutate(d -> {
+            Map<String, Object> node = project(d, id);
+            Set<String> subtree = subtreeIds(d.projects(), (String) node.get("id"));
+            List<String> exclusive = deleteItems ? exclusiveItemIds(d.projects(), subtree, usedIds(d.items)) : new ArrayList<>();
+            if (!exclusive.isEmpty()) {
+                Set<String> drop = new HashSet<>(exclusive);
+                for (Iterator<Object> it = d.items.iterator(); it.hasNext(); ) {
+                    Map<String, Object> i = map(it.next());
+                    if (i != null && i.get("id") instanceof String && drop.contains(i.get("id"))) it.remove();
+                }
+                for (Map<String, Object> p : d.projects()) list(p.get("itemIds")).removeIf(drop::contains);
+                Map<String, Object> added = map(d.state.get("added"));
+                if (added != null) for (String itemId : drop) added.remove(itemId);
+            }
+            list(d.state.get("projects")).removeIf(p -> subtree.contains(map(p).get("id")));
+            if (d.state.get("activeProject") instanceof String && subtree.contains(d.state.get("activeProject"))) d.state.put("activeProject", null);
+            if (d.state.get("activeTopic") instanceof String && subtree.contains(d.state.get("activeTopic"))) d.state.remove("activeTopic");
+            Map<String, Object> out = Json.obj("ok", true);
+            if (deleteItems) out.put("deletedIds", new ArrayList<Object>(exclusive));
+            return out;
+        });
+    }
+
+    /**
+     * Moves a topic under `parentId` (null or empty: top level) at `index` among its new siblings.
+     * A missing index appends. A topic cannot be moved under itself.
+     */
+    public Map<String, Object> moveProject(Object id, Object parentId, Object index) throws IOException {
+        return mutate(d -> {
+            Map<String, Object> node = project(d, id);
+            String parent = parentRef(d, parentId);
+            if (parent != null && subtreeIds(d.projects(), (String) node.get("id")).contains(parent)) throw new UserError("A topic cannot be moved into itself");
+            if (parent == null) node.remove("parent");
+            else node.put("parent", parent);
+            List<Object> projects = list(d.state.get("projects"));
+            projects.remove(node);
+            List<Object> siblings = new ArrayList<>();
+            for (Object o : projects) if (parent == null ? parentOf(map(o)) == null : parent.equals(parentOf(map(o)))) siblings.add(o);
+            int at = index instanceof Number ? ((Number) index).intValue() : siblings.size();
+            if (at < 0) at = 0;
+            if (at > siblings.size()) at = siblings.size();
+            int pos = at == siblings.size()
+                ? (siblings.isEmpty() ? projects.size() : projects.indexOf(siblings.get(siblings.size() - 1)) + 1)
+                : projects.indexOf(siblings.get(at));
+            projects.add(pos, node);
+            return node;
+        });
+    }
+
+    /** The topic the citation picker opens on. Empty clears it (the whole library). */
+    public Map<String, Object> selectTopic(Object id) throws IOException {
+        return mutate(d -> {
+            if (!(id instanceof String) || ((String) id).isEmpty()) {
+                d.state.remove("activeTopic");
+                return Json.obj("ok", true, "id", null);
+            }
             project(d, id);
-            list(d.state.get("projects")).removeIf(p -> map(p).get("id").equals(id));
-            if (d.state.containsKey("activeProject") && id.equals(d.state.get("activeProject"))) d.state.put("activeProject", null);
-            return Json.obj("ok", true);
+            d.state.put("activeTopic", id);
+            return Json.obj("ok", true, "id", id);
         });
     }
 

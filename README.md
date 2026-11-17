@@ -9,6 +9,7 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
   plugins, without Zotero installed; documents stay Zotero documents
 - Nature, Science, Cell and GB/T 7714—2015 built in; thousands more under **Styles**
 - One-click export as RIS, BibTeX and CSL JSON
+- Topics: a nestable research-topic tree (子仓库). A reference can sit in several topics
 - PDFs: store a copy or link the original file, and open the primary PDF from the library list
 
 **Download: [latest release](https://github.com/JieqiangHe/zotlet/releases/latest)**: unzip
@@ -17,6 +18,27 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
 
 [TBtools-II](https://github.com/CJ-Chen/TBtools-II) users can use [`zotlet.plugin`](zotlet.plugin) directly
 (*Install Plugin*), and zotlet opens as a TBtools tab.
+
+## Topics
+
+The list on the left is a tree of research topics. **New** adds a topic, or a sub-topic of the one
+that is open. Drag a topic onto another to nest it, onto the top or bottom edge of a row to reorder
+it, or onto All references to make it top-level again. Rename and Delete are the buttons at the
+bottom of the list; a right-click on a topic offers the same, plus a new sub-topic.
+
+Opening a topic shows its references and those of every topic under it. The number beside the name
+counts all of them. Search and Export use that same set. Importing while a topic is open files the
+new references into that topic.
+
+A reference can belong to more than one topic. The library row names them. Drag references onto a
+topic, or use **Add to topic** in the selection bar or the row menu. **Remove from topic** drops
+only that one membership; the reference stays in the library and in any other topic.
+
+Deleting a topic asks whether to also delete references that would otherwise belong to no topic
+(including ones that were only in a sub-topic). References that also belong elsewhere are kept.
+Leaving them in the library removes only the grouping.
+
+An older library, with a flat project list, opens as top-level topics. Nothing is thrown away.
 
 ## PDFs
 

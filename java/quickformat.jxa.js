@@ -2,7 +2,8 @@
 // Run by src/quickformat.js:  osascript -l JavaScript quickformat.jxa.js <spec.json>
 //
 // spec = { mode: 'cite' | 'style', items: [{ id, title, detail, search }], selected: [id],
-//          styles: [{ id, label }], style, askStyle, bookmarks, bookmarksLocked }
+//          styles: [{ id, label }], style, askStyle, bookmarks, bookmarksLocked,
+//          topics?: [{ id, name, parent?, itemIds }], topic?: id }
 // Prints JSON — cite: { ids, style? }, style: { style, bookmarks? } — or nothing when cancelled.
 //
 // Keys: type to search · ↑↓ move · Enter adds the highlighted reference (Enter on an empty search
@@ -10,7 +11,7 @@
 /* global ObjC, $ */
 ObjC.import('Cocoa')
 
-var Q = { spec: null, rows: [], chosen: [], result: null, field: null, table: null, label: null, popup: null, check: null, win: null, delegate: null, monitor: null }
+var Q = { spec: null, rows: [], chosen: [], result: null, field: null, table: null, label: null, popup: null, topicPopup: null, topicIndex: [''], scope: '', check: null, win: null, delegate: null, monitor: null }
 var KEY = { enter: 36, pad: 76, esc: 53, del: 51, up: 126, down: 125 }
 
 function str(value) { return $(String(value == null ? '' : value)) }
@@ -18,12 +19,33 @@ function byId(id) { for (var i = 0; i < Q.spec.items.length; i++) if (Q.spec.ite
 
 function query() { return Q.field.stringValue.js.toLowerCase().split(/\s+/).filter(function (w) { return w }) }
 
+function scopeMembers(root) {
+  var seen = {}, stack = [root], items = {}
+  while (stack.length) {
+    var id = stack.pop()
+    if (!id || seen[id]) continue
+    seen[id] = true
+    for (var i = 0; i < Q.spec.topics.length; i++) if (Q.spec.topics[i].parent === id) stack.push(Q.spec.topics[i].id)
+  }
+  for (var j = 0; j < Q.spec.topics.length; j++) {
+    var t = Q.spec.topics[j]
+    if (!seen[t.id]) continue
+    var list = t.itemIds || []
+    for (var k = 0; k < list.length; k++) items[list[k]] = true
+  }
+  return items
+}
+
 function refresh() {
   var words = query()
   if (Q.spec.mode === 'style') {
     Q.rows = Q.spec.styles.filter(function (s) { var h = (s.label + ' ' + s.id).toLowerCase(); return words.every(function (w) { return h.indexOf(w) >= 0 }) })
   } else {
-    Q.rows = Q.spec.items.filter(function (it) { return words.every(function (w) { return it.search.indexOf(w) >= 0 }) })
+    var allow = Q.scope && Q.spec.topics ? scopeMembers(Q.scope) : null
+    Q.rows = Q.spec.items.filter(function (it) {
+      if (allow && !allow[it.id]) return false
+      return words.every(function (w) { return it.search.indexOf(w) >= 0 })
+    })
   }
   Q.table.reloadData
   if (Q.rows.length) select(0)
@@ -77,6 +99,11 @@ ObjC.registerSubclass({
   protocols: ['NSTextFieldDelegate', 'NSTableViewDataSource', 'NSTableViewDelegate'],
   methods: {
     'controlTextDidChange:': { types: ['void', ['id']], implementation: function () { refresh() } },
+    'topicChanged:': { types: ['void', ['id']], implementation: function () {
+      var i = Number(Q.topicPopup.indexOfSelectedItem)
+      Q.scope = Q.topicIndex[i] || ''
+      refresh()
+    } },
     'numberOfRowsInTableView:': { types: ['long', ['id']], implementation: function () { return Q.rows.length } },
     'tableView:objectValueForTableColumn:row:': {
       types: ['id', ['id', 'id', 'long']],
@@ -135,8 +162,32 @@ function run(argv) {
   Q.delegate = $.ZotletQuickFormat.alloc.init
 
   var top = H - 58
-  var fieldWidth = W - 32 - (cite && Q.spec.askStyle ? 196 : 0)
-  Q.field = $.NSSearchField.alloc.initWithFrame($.NSMakeRect(16, top, fieldWidth, 34))
+  var topicW = cite && Q.spec.topics && Q.spec.topics.length ? 156 : 0
+  var styleW = cite && Q.spec.askStyle ? 196 : 0
+  var fieldX = 16 + (topicW ? topicW + 8 : 0)
+  var fieldWidth = W - 16 - fieldX - styleW
+  if (topicW) {
+    Q.topicPopup = $.NSPopUpButton.alloc.initWithFramePullsDown($.NSMakeRect(16, top + 3, topicW, 28), false)
+    Q.topicIndex = ['']
+    Q.topicPopup.addItemWithTitle(str('All references'))
+    function addTopics(parent, depth) {
+      Q.spec.topics.forEach(function (t) {
+        if ((t.parent || '') !== (parent || '')) return
+        Q.topicPopup.addItemWithTitle(str(Array(depth + 1).join('  ') + (t.name || 'Topic')))
+        Q.topicIndex.push(t.id)
+        addTopics(t.id, depth + 1)
+      })
+    }
+    addTopics('', 0)
+    var topicAt = Q.spec.topic ? Q.topicIndex.indexOf(Q.spec.topic) : 0
+    if (topicAt < 0) topicAt = 0
+    Q.scope = Q.topicIndex[topicAt] || ''
+    Q.topicPopup.selectItemAtIndex(topicAt)
+    Q.topicPopup.target = Q.delegate
+    Q.topicPopup.action = 'topicChanged:'
+    content.addSubview(Q.topicPopup)
+  }
+  Q.field = $.NSSearchField.alloc.initWithFrame($.NSMakeRect(fieldX, top, fieldWidth, 34))
   Q.field.font = $.NSFont.systemFontOfSize(16)
   Q.field.placeholderString = str(cite ? 'zotlet — search title, author, year, journal…' : 'Citation style for this document')
   Q.field.delegate = Q.delegate

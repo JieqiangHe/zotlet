@@ -40,19 +40,19 @@
   </header>
 
   <div class="layout">
-    <aside class="sidebar" aria-label="Projects">
+    <aside class="sidebar" aria-label="Topics">
       <nav class="nav">
         <div class="nav-section">Library</div>
         <button class="nav-item" data-project="">
           <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2.5h7.5L13 5v8.5H3z"/><path d="M5.5 7h5M5.5 9.5h5"/></svg>
           <span class="nav-name">All references</span><span class="count" id="count-all">0</span>
         </button>
-        <div class="nav-section">Projects</div>
+        <div class="nav-section">Topics</div>
         <div id="project-list" class="project-list"></div>
-        <p id="projects-empty" class="nav-empty" hidden>No projects yet.</p>
+        <p id="projects-empty" class="nav-empty" hidden>No topics yet.</p>
       </nav>
       <div class="sidebar-actions">
-        <button id="project-new" class="btn" title="New project">New</button>
+        <button id="project-new" class="btn" title="New topic">New</button>
         <button id="project-rename" class="btn">Rename</button>
         <button id="project-delete" class="btn danger">Delete</button>
       </div>
@@ -71,11 +71,11 @@
             <button id="btn-add-pdf" class="btn sm" disabled>Add PDF</button>
             <div class="dropdown">
               <button id="btn-add-to" class="btn sm" aria-haspopup="menu" aria-expanded="false">
-                Add to project<svg class="i caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
+                Add to topic<svg class="i caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
               </button>
               <div id="add-to-menu" class="menu align-right" role="menu" hidden></div>
             </div>
-            <button id="btn-remove-from" class="btn sm" hidden>Remove from project</button>
+            <button id="btn-remove-from" class="btn sm" hidden>Remove from topic</button>
             <button id="btn-delete" class="btn sm danger">Delete</button>
           </div>
           <div id="list-hint" class="listbar-actions muted">Drop a PDF on a row to attach it · double-click opens the PDF</div>
@@ -225,10 +225,10 @@
     </footer>
   </dialog>
 
-  <!-- Name prompt (new / rename project) -->
+  <!-- Name prompt (new / rename topic) -->
   <dialog id="name-dialog" class="dialog narrow" aria-labelledby="name-title">
     <form id="name-form">
-      <header class="dialog-head"><h2 id="name-title">New project</h2></header>
+      <header class="dialog-head"><h2 id="name-title">New topic</h2></header>
       <div class="dialog-body">
         <label class="field"><span>Name</span><input id="name-input" maxlength="120" required autocomplete="off"></label>
         <p class="error" data-error hidden role="alert"></p>
@@ -284,6 +284,7 @@
       <span></span>
       <button type="button" class="btn" data-close>Cancel</button>
       <button id="confirm-ok" type="button" class="btn danger-solid">Delete</button>
+      <button id="confirm-also" type="button" class="btn danger-solid" hidden>Delete references too</button>
     </footer>
   </dialog>
 

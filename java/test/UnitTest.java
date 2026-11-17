@@ -91,7 +91,22 @@ public class UnitTest {
         sm.filter("nat");
         eq(sm.result(null, true), Json.obj("style", "nature", "bookmarks", true), "style answer");
         eq(Picker.mode(), System.getenv("ZOTLET_PICKER") == null ? "auto" : Picker.mode(), "picker mode");
-        check("0.9.0".equals(Version.current()), "version is stamped: " + Version.current());
+        // A current topic lists that topic and everything filed under it; All references lists the library.
+        Map<String, Object> scoped = Picker.nativeSpec(Json.obj("mode", "cite", "topic", "cold", "items", items),
+            styles, Json.arr(
+                Json.obj("id", "cold", "name", "Cold paper", "itemIds", Json.arr("zhi2025")),
+                Json.obj("id", "heat", "name", "Heat", "parent", "cold", "itemIds", Json.arr("he2023"))));
+        check("cold".equals(scoped.get("topic")), "the open topic is passed through");
+        QuickPick.Model topicModel = new QuickPick.Model(scoped);
+        check(topicModel.rows.size() == 2, "a topic includes its sub-topics: " + topicModel.rows.size());
+        topicModel.setScope("heat");
+        check(topicModel.rows.size() == 1 && "he2023".equals(topicModel.rows.get(0).get("id")), "a sub-topic lists only its own references");
+        topicModel.setScope("");
+        check(topicModel.rows.size() == 2 && topicModel.scopeLabel().equals("All references"), "switching back lists every reference");
+        topicModel.setScope("missing");
+        check(topicModel.scope.isEmpty() && topicModel.rows.size() == 2, "an unknown topic is the whole library");
+
+        check("0.10.0".equals(Version.current()), "version is stamped: " + Version.current());
         check(Integration.noCitationsMessage().contains("No citations found in this document")
             && Integration.noCitationsMessage().contains("本文没有找到引用"), "empty-refresh notice is bilingual");
         check(Integration.noCitationsMessage(true).contains("The bibliography has been cleared")

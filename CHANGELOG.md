@@ -2,6 +2,29 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.10.0 — 2026-11-16
+
+- **Topics are a tree.** The flat project list is now a nestable research-topic tree (子仓库). An existing
+  library is upgraded in place: each project becomes a top-level topic and keeps its references.
+  A topic can contain sub-topics. A reference can belong to several topics at once; membership stays in
+  `web-state.json`, not in the CSL item and not in `attachments.json`.
+- Opening a topic lists that topic and every topic under it. The count on the left includes those
+  references. Search and Export follow the same scope: the references on screen, which are the open
+  topic and its sub-topics (or the selection, if there is one).
+- New references imported while a topic is open are filed in that topic as well as the library.
+  Existing references can be filed by dragging them onto a topic, or from **Add to topic** in the
+  selection bar and the row menu. Removing a reference from a topic drops only that membership.
+- Deleting a topic always asks first. References that would then belong to no topic can be deleted
+  with it, including references that were only in a sub-topic. References that also belong to another
+  topic are kept. Choosing to keep them removes only the grouping. Stored PDF copies are still asked
+  about when references are actually deleted.
+- Topics can be renamed. Drag a topic onto another to nest it, or to the top or bottom edge of a row
+  to place it before or after that topic. Drop it on All references to make it top-level again.
+- Each library row shows the topic names the reference belongs to.
+- The citation pop-up in Word, GenOffice and LibreOffice opens on the topic that is open in the
+  library, including its sub-topics. The list can be switched back to all references. It still does
+  not open PDFs, and a double-click still inserts the citation.
+
 ## 0.9.0 — 2026-11-16
 
 - **PDFs can be stored or linked.** Dropping a PDF still imports its DOI. zotlet then asks, every

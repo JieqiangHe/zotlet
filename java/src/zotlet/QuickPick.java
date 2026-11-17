@@ -32,11 +32,15 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -86,7 +90,7 @@ public final class QuickPick {
     /** What the window shows and what the keys do; no AWT here, so it can be checked anywhere. */
     public static final class Model {
         public final boolean cite;
-        private final Map<String, Object> spec;
+        final Map<String, Object> spec;
         private final List<Map<String, Object>> all = new ArrayList<>();
         public List<Map<String, Object>> rows = new ArrayList<>();
         public final List<String> chosen = new ArrayList<>();
@@ -95,12 +99,22 @@ public final class QuickPick {
         /** The chip whose page / prefix / suffix fields are being edited. */
         public String active;
         public int cursor = -1;
+        /** "" is the whole library. Otherwise the topic whose references (and its sub-topics') are listed. */
+        public String scope = "";
+        private String query = "";
+        private final Map<String, String> topicNames = new LinkedHashMap<>();
+        private final Map<String, String> topicParents = new LinkedHashMap<>();
+        private final Map<String, Set<String>> topicItems = new LinkedHashMap<>();
+        /** Menu order: "" (all references), then topics depth-first. */
+        public final List<String> scopeIds = new ArrayList<>();
+        public final List<String> scopeLabels = new ArrayList<>();
 
         public Model(Map<String, Object> spec) {
             this.spec = spec;
             cite = !"style".equals(spec.get("mode"));
             List<Object> source = list(spec.get(cite ? "items" : "styles"));
             if (source != null) for (Object o : source) all.add(map(o));
+            if (cite) loadTopics();
             if (cite && list(spec.get("selected")) != null) {
                 for (Object id : list(spec.get("selected"))) if (byId(Json.jsString(id)) != null && !chosen.contains(Json.jsString(id))) chosen.add(Json.jsString(id));
             }
@@ -110,6 +124,67 @@ public final class QuickPick {
             }
             filter("");
             if (!cite) for (int i = 0; i < rows.size(); i++) if (rows.get(i).get("id").equals(spec.get("style"))) cursor = i;
+        }
+
+        private void loadTopics() {
+            List<Object> topics = list(spec.get("topics"));
+            if (topics == null) return;
+            for (Object o : topics) {
+                Map<String, Object> t = map(o);
+                if (t == null || !(t.get("id") instanceof String) || ((String) t.get("id")).isEmpty()) continue;
+                String id = (String) t.get("id");
+                topicNames.put(id, t.get("name") instanceof String && !((String) t.get("name")).isEmpty() ? (String) t.get("name") : "Topic");
+                topicParents.put(id, t.get("parent") instanceof String ? (String) t.get("parent") : "");
+                Set<String> ids = new LinkedHashSet<>();
+                if (list(t.get("itemIds")) != null) for (Object item : list(t.get("itemIds"))) if (item instanceof String) ids.add((String) item);
+                topicItems.put(id, ids);
+            }
+            scopeIds.add("");
+            scopeLabels.add("All references");
+            addTopicMenu("", 0);
+            String wanted = spec.get("topic") instanceof String ? (String) spec.get("topic") : "";
+            if (topicNames.containsKey(wanted)) scope = wanted;
+        }
+
+        private void addTopicMenu(String parent, int depth) {
+            for (String id : topicNames.keySet()) {
+                if (!parent.equals(topicParents.get(id))) continue;
+                scopeIds.add(id);
+                scopeLabels.add("  ".repeat(depth) + topicNames.get(id));
+                addTopicMenu(id, depth + 1);
+            }
+        }
+
+        public boolean hasTopics() { return topicNames.size() > 0; }
+
+        /** The name shown on the scope control. */
+        public String scopeLabel() { return scope.isEmpty() ? "All references" : topicNames.getOrDefault(scope, "Topic"); }
+
+        /** Switch the list to one topic (including its sub-topics) or "" for the whole library. */
+        public void setScope(String id) {
+            scope = id != null && topicNames.containsKey(id) ? id : "";
+            filter(query);
+        }
+
+        private Set<String> rollup(String id) {
+            Set<String> items = new LinkedHashSet<>();
+            ArrayDeque<String> stack = new ArrayDeque<>();
+            Set<String> seen = new HashSet<>();
+            stack.add(id);
+            while (!stack.isEmpty()) {
+                String cur = stack.removeFirst();
+                if (!seen.add(cur)) continue;
+                Set<String> ids = topicItems.get(cur);
+                if (ids != null) items.addAll(ids);
+                for (Map.Entry<String, String> e : topicParents.entrySet()) if (cur.equals(e.getValue())) stack.add(e.getKey());
+            }
+            return items;
+        }
+
+        public String emptyText() {
+            if (!cite) return "No styles match";
+            if (Text.trim(query).isEmpty() && !scope.isEmpty()) return "Nothing in this topic";
+            return "No references match";
         }
 
         void ensureExtra(String id) {
@@ -152,12 +227,15 @@ public final class QuickPick {
             return null;
         }
 
-        /** Rows that contain every word of the query; the first one is highlighted. */
+        /** Rows in the current topic that contain every word of the query; the first one is highlighted. */
         public void filter(String query) {
+            this.query = query == null ? "" : query;
             List<String> words = new ArrayList<>();
-            for (String w : Text.lower(query == null ? "" : query).split("[\\s\\u3000]+")) if (!w.isEmpty()) words.add(w);
+            for (String w : Text.lower(this.query).split("[\\s\\u3000]+")) if (!w.isEmpty()) words.add(w);
+            Set<String> allow = !cite || scope.isEmpty() ? null : rollup(scope);
             rows = new ArrayList<>();
             for (Map<String, Object> r : all) {
+                if (allow != null && !allow.contains(Json.jsString(r.get("id")))) continue;
                 String hay = cite ? Json.jsString(r.get("search")) : Text.lower(Json.jsString(r.get("label")) + " " + Json.jsString(r.get("id")));
                 boolean ok = true;
                 for (String w : words) if (!hay.contains(w)) { ok = false; break; }
@@ -479,6 +557,7 @@ public final class QuickPick {
             line.setOpaque(false);
             line.setBorder(BorderFactory.createEmptyBorder(9, 16, 7, 10));
             line.add(field, BorderLayout.CENTER);
+            if (model.cite && model.hasTopics()) line.add(new ScopePill(), BorderLayout.WEST);
             List<Object> styles = list(model.spec.get("styles"));
             if (model.cite && Json.truthy(model.spec.get("askStyle")) && styles != null && !styles.isEmpty()) {
                 for (Object o : styles) {
@@ -820,7 +899,7 @@ public final class QuickPick {
                 super.paintComponent(g0);
                 if (getModel().getSize() > 0) return;
                 Graphics2D g = smooth(g0);
-                String text = model.cite ? "No references match" : "No styles match";
+                String text = model.emptyText();
                 Font f = font(14, false);
                 FontMetrics fm = g.getFontMetrics(f);
                 drawText(g, text, f, t.muted, (getWidth() - fm.stringWidth(text)) / 2, getHeight() / 2);
@@ -1033,6 +1112,68 @@ public final class QuickPick {
                 prefix.setText(on ? model.extra("prefix") : "");
                 suffix.setText(on ? model.extra("suffix") : "");
                 syncing = false;
+            }
+        }
+
+        /** Which topic the list shows. Click to choose that topic or the whole library. */
+        private final class ScopePill extends JComponent {
+            final Font f = font(12, false);
+            boolean hover;
+
+            ScopePill() {
+                setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                setToolTipText("Show one topic, or all references");
+                addMouseListener(new MouseAdapter() {
+                    @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
+                    @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
+                    @Override public void mousePressed(MouseEvent e) { menu(); }
+                });
+            }
+
+            void menu() {
+                JPopupMenu menu = new JPopupMenu();
+                menu.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(t.line), BorderFactory.createEmptyBorder(4, 0, 4, 0)));
+                menu.setBackground(t.card);
+                for (int i = 0; i < model.scopeIds.size(); i++) {
+                    String id = model.scopeIds.get(i);
+                    String label = model.scopeLabels.get(i);
+                    boolean on = id.equals(model.scope);
+                    JMenuItem item = new JMenuItem((on ? "• " : "   ") + label);
+                    item.setFont(fit(f, label));
+                    item.setBackground(t.card);
+                    item.setForeground(t.text);
+                    item.setBorder(BorderFactory.createEmptyBorder(5, 10, 5, 16));
+                    item.addActionListener(e -> {
+                        model.setScope(id);
+                        revalidate();
+                        repaint();
+                        render();
+                        field.requestFocusInWindow();
+                    });
+                    menu.add(item);
+                }
+                menu.show(this, 0, getHeight() + 4);
+            }
+
+            @Override public Dimension getPreferredSize() {
+                FontMetrics fm = getFontMetrics(fit(f, model.scopeLabel()));
+                return new Dimension(Math.min(168, fm.stringWidth(model.scopeLabel()) + 36), 26);
+            }
+
+            @Override protected void paintComponent(Graphics g0) {
+                Graphics2D g = smooth(g0.create());
+                int h = 24, y = (getHeight() - h) / 2;
+                g.setColor(hover || !model.scope.isEmpty() ? t.key : t.row);
+                g.fill(new RoundRectangle2D.Float(0, y, getWidth(), h, 14, 14));
+                FontMetrics fm = g.getFontMetrics(fit(f, model.scopeLabel()));
+                drawText(g, clip(model.scopeLabel(), fm, getWidth() - 36), f, t.soft, 12, y + (h - fm.getHeight()) / 2 + fm.getAscent());
+                Path2D v = new Path2D.Float();
+                int cx = getWidth() - 16, cy = getHeight() / 2;
+                v.moveTo(cx - 3.5, cy - 1.5); v.lineTo(cx, cy + 2); v.lineTo(cx + 3.5, cy - 1.5);
+                g.setColor(t.muted);
+                g.setStroke(new BasicStroke(1.4f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+                g.draw(v);
+                g.dispose();
             }
         }
 

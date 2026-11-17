@@ -92,10 +92,16 @@ public final class Picker {
             return out;
         }
         Map<String, List<Object>> inProjects = new HashMap<>();
+        List<Object> topics = new ArrayList<>();
         if (projects != null) for (Object o : projects) {
             Map<String, Object> p = map(o);
             List<Object> ids = list(p.get("itemIds"));
             if (ids != null) for (Object id : ids) inProjects.computeIfAbsent(Json.jsString(id), k -> new ArrayList<>()).add(p.get("name"));
+            if (p.get("id") instanceof String && !((String) p.get("id")).isEmpty()) {
+                Map<String, Object> topic = obj("id", p.get("id"), "name", p.get("name") instanceof String ? p.get("name") : "", "itemIds", ids == null ? new ArrayList<>() : ids);
+                if (p.get("parent") instanceof String && !((String) p.get("parent")).isEmpty()) topic.put("parent", p.get("parent"));
+                topics.add(topic);
+            }
         }
         // Newest first, like the library list.
         List<Object> items = list(spec.get("items")) == null ? new ArrayList<>() : new ArrayList<>(list(spec.get("items")));
@@ -123,6 +129,11 @@ public final class Picker {
                 "search", Text.lower(joinTruthy(" ", search))));
         }
         out.put("items", outItems);
+        if (!topics.isEmpty()) out.put("topics", topics);
+        if (spec.get("topic") instanceof String) {
+            String topic = (String) spec.get("topic");
+            for (Object o : topics) if (topic.equals(map(o).get("id"))) { out.put("topic", topic); break; }
+        }
         List<Object> selected = new ArrayList<>();
         if (list(spec.get("selected")) != null) for (Object s : list(spec.get("selected"))) selected.add(Json.jsString(s));
         out.put("selected", selected);

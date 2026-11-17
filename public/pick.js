@@ -65,12 +65,32 @@ const state = { data: null, chosen: [], extras: {}, active: null, cursor: 0, vis
 
 // ---------- citation mode ----------
 
+function topicNodes(root) {
+  const ids = new Set([root])
+  let grew = true
+  while (grew) {
+    grew = false
+    for (const p of state.data.projects) if (p.parent && ids.has(p.parent) && !ids.has(p.id)) { ids.add(p.id); grew = true }
+  }
+  return ids
+}
+function rollupIds(root) {
+  if (!root) return null
+  const nodes = topicNodes(root)
+  const ids = new Set()
+  for (const p of state.data.projects) if (nodes.has(p.id)) for (const id of p.itemIds || []) ids.add(id)
+  return ids
+}
+function orderedTopics(parent = '', depth = 0, out = []) {
+  for (const p of state.data.projects) if ((p.parent || '') === parent) { out.push({ topic: p, depth }); orderedTopics(p.id, depth + 1, out) }
+  return out
+}
+
 function filtered() {
-  const { items, projects } = state.data
-  const project = projects.find((p) => p.id === $('pick-project').value)
-  const inProject = project ? new Set(project.itemIds) : null
+  const { items } = state.data
+  const inTopic = rollupIds($('pick-project').value)
   const words = $('pick-search').value.toLowerCase().split(/\s+/).filter(Boolean)
-  return items.filter((item) => (!inProject || inProject.has(item.id)) && words.every((w) => item._hay.includes(w)))
+  return items.filter((item) => (!inTopic || inTopic.has(item.id)) && words.every((w) => item._hay.includes(w)))
 }
 
 function renderItems() {
@@ -80,7 +100,7 @@ function renderItems() {
   rows.replaceChildren()
   if (!state.visible.length) {
     rows.append(el('div', { class: 'empty' }, el('strong', {}, 'No matching references'),
-      el('p', {}, $('pick-search').value ? 'Try other words, or choose “All references”.' : 'This project is empty.')))
+      el('p', {}, $('pick-search').value ? 'Try other words, or choose “All references”.' : ($('pick-project').value ? 'This topic is empty.' : 'No references.'))))
   }
   state.visible.forEach((item, k) => {
     const on = state.chosen.includes(item.id)
@@ -316,9 +336,9 @@ async function init() {
   if (state.chosen.length) $('pick-title').textContent = 'Edit citation'
   $('pick-ok').textContent = state.chosen.length ? 'Update' : 'Insert'
   $('pick-project').replaceChildren(el('option', { value: '' }, 'All references'),
-    ...data.projects.map((p) => el('option', { value: p.id }, `${p.name} (${p.itemIds.length})`)))
-  const lastProject = store.get('zotlet-project')
-  if (lastProject && data.projects.some((p) => p.id === lastProject)) $('pick-project').value = lastProject
+    ...orderedTopics().map(({ topic: p, depth }) => el('option', { value: p.id }, `${depth ? `${'· '.repeat(depth)}` : ''}${p.name} (${rollupIds(p.id).size})`)))
+  const current = data.topic && data.projects.some((p) => p.id === data.topic) ? data.topic : store.get('zotlet-project')
+  if (current && data.projects.some((p) => p.id === current)) $('pick-project').value = current
   $('pick-style').replaceChildren(...data.styles.map((s) => el('option', { value: s.id }, s.label)))
   $('pick-style').value = data.style
   // Like Zotero: the style is chosen with the first citation, later via Document Preferences.
