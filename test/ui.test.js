@@ -81,6 +81,40 @@ async function until(check) {
 }
 const rowCount = (n) => until(async () => (await page.locator('.rows .row').count()) === n)
 
+/** HTML5 drag of a topic row. `drop: false` is Chrome swallowing drop after a real mouse release. */
+async function dragTopic(page, fromName, toName, { drop = true, ratio = 0.5 } = {}) {
+  return page.evaluate(({ fromName, toName, drop, ratio }) => {
+    const label = (n) => (n.querySelector('.nav-name') || n).textContent
+    const src = [...document.querySelectorAll('#project-list .nav-item')].find((n) => label(n) === fromName)
+    const dst = [...document.querySelectorAll('.nav-item')].find((n) => label(n).includes(toName))
+    const rect = dst.getBoundingClientRect()
+    const x = rect.left + Math.min(40, rect.width / 2)
+    const y = rect.top + rect.height * ratio
+    const dt = new DataTransfer()
+    const fire = (el, type) => {
+      const ev = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt, clientX: x, clientY: y })
+      el.dispatchEvent(ev)
+      return ev.defaultPrevented
+    }
+    fire(src, 'dragstart')
+    const enterPrevented = fire(dst, 'dragenter')
+    fire(dst, 'dragover')
+    if (drop) fire(dst, 'drop')
+    fire(src, 'dragend')
+    return { enterPrevented }
+  }, { fromName, toName, drop, ratio })
+}
+
+/** The move notice is on screen, not merely written into a hidden toast node. */
+async function movedToast(page, text) {
+  await until(async () => page.evaluate((text) => {
+    const t = document.getElementById('toast')
+    const r = t.getBoundingClientRect()
+    const cs = getComputedStyle(t)
+    return t.matches(':popover-open') && !t.hidden && r.height > 8 && r.width > 8 && Number(cs.opacity) > 0.9 && (t.textContent || '').includes(text)
+  }, text))
+}
+
 test('library loads with the top bar in the required order', { skip }, async () => {
   const order = await page.$$eval('.topbar .btn, .topbar .search', (nodes) => nodes.map((n) => n.id || n.className))
   assert.deepEqual(order, ['btn-new', 'search', 'btn-styles', 'btn-export', 'btn-theme'])
@@ -612,21 +646,27 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   assert.equal(await page.locator('.rows .row:has-text("Statistical Rethinking") .topic-tags').textContent(), 'Published')
 
   // Drag Experiment onto Published: it becomes a sub-topic, and the reference moves with the rollup.
+  // A real Chrome mouse drag does not put the custom MIME type where a synthetic DataTransfer
+  // would, and it does not fire drop on All references unless dragenter was cancelled. Dispatch
+  // the same events the browser does, including one sequence with no drop.
   await page.click('.rows .row:has-text("Statistical Rethinking")')
   await page.click('#btn-add-to')
   await page.click('#add-to-menu button:has-text("Experiment")')
   await page.waitForSelector('#project-list .nav-item:has-text("Experiment") .count:text-is("1")')
-  const experiment = page.locator('#project-list .nav-item', { hasText: 'Experiment' })
-  const published = page.locator('#project-list .nav-item', { hasText: 'Published' })
-  await experiment.dragTo(published, { targetPosition: { x: 40, y: 14 } })
-  await until(async () => /Moved “Experiment” under “Published”/.test((await page.textContent('#toast')) || ''))
+  const drag = await dragTopic(page, 'Experiment', 'Published')
+  assert.equal(drag.enterPrevented, true, 'dragenter is cancelled so Chrome will fire drop')
+  await movedToast(page, 'Moved “Experiment” under “Published”')
   await until(async () => (await snapshot()).projects.find((p) => p.name === 'Experiment')?.parent
     === (await snapshot()).projects.find((p) => p.name === 'Published')?.id)
   assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Experiment' }).getAttribute('data-depth'), '1')
-  await experiment.dragTo(page.locator('.nav-item[data-project=""]'), { targetPosition: { x: 40, y: 20 } })
-  await until(async () => /Moved “Experiment” to top level/.test((await page.textContent('#toast')) || ''))
+  // Chrome delivers dragenter/dragover for All references and then no drop event.
+  const lifted = await dragTopic(page, 'Experiment', 'All references', { drop: false })
+  assert.equal(lifted.enterPrevented, true, 'All references cancels dragenter')
+  await movedToast(page, 'Moved “Experiment” to top level')
   await until(async () => (await snapshot()).projects.find((p) => p.name === 'Experiment')?.parent === undefined)
-  await experiment.dragTo(published, { targetPosition: { x: 40, y: 14 } })
+  assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Experiment' }).getAttribute('data-depth'), '0')
+  await dragTopic(page, 'Experiment', 'Published')
+  await movedToast(page, 'Moved “Experiment” under “Published”')
   await until(async () => (await snapshot()).projects.find((p) => p.name === 'Experiment')?.parent
     === (await snapshot()).projects.find((p) => p.name === 'Published')?.id)
 
@@ -778,4 +818,84 @@ test('row menu stays usable with several PDFs, and export can include them', { s
   assert.match(readme, /stored copy "One.pdf"/)
   assert.ok(Object.keys(files).some((name) => name.endsWith('One.pdf')))
   assert.equal(files[Object.keys(files).find((name) => name.endsWith('One.pdf'))].subarray(0, 5).toString('latin1'), '%PDF-')
+})
+
+test('a restarted server asks the open page to reload', { skip }, async () => {
+  await page.evaluate(() => sessionStorage.removeItem('zotlet-stale-reload'))
+  await page.click('#project-new')
+  await page.waitForSelector('#name-dialog[open]')
+  await page.route('**/api/ping', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ app: 'zotlet', version: '0.0.0-stale', session: 'not-this-process' }),
+  }))
+  try {
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await page.waitForSelector('#stale-banner:not([hidden])')
+    assert.match(await page.textContent('#stale-banner'), /restarted or updated/)
+    assert.equal(await page.$('#name-dialog[open]') !== null, true, 'an open edit is not thrown away')
+    assert.equal(page.url(), server.url)
+    // The modal dialog makes the rest of the page inert, so close it before using Reload.
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#name-dialog', { state: 'hidden' })
+    await page.unroute('**/api/ping')
+    await Promise.all([page.waitForEvent('load'), page.click('#stale-reload')])
+    await page.waitForSelector('#app-version')
+    assert.equal(await page.$('#stale-banner:not([hidden])'), null)
+    assert.match(await page.textContent('#app-version'), /^zotlet /)
+  } finally {
+    await page.unroute('**/api/ping').catch(() => {})
+  }
+})
+
+test('a stale token on an action shows the reload banner and still fails', { skip }, async () => {
+  await page.reload()
+  await page.waitForSelector('#app-version')
+  await page.evaluate(() => sessionStorage.removeItem('zotlet-stale-reload'))
+  await page.route('**/api/projects/create', (route) => route.fulfill({
+    status: 403,
+    contentType: 'application/json',
+    body: JSON.stringify({ error: 'The page is out of date. Reload it.' }),
+  }))
+  try {
+    await page.click('#project-new')
+    await page.fill('#name-input', 'Should not be created')
+    await page.click('#name-submit')
+    await page.waitForSelector('#stale-banner:not([hidden])')
+    assert.match(await page.textContent('#name-dialog'), /out of date/)
+    assert.equal((await snapshot()).projects.some((p) => p.name === 'Should not be created'), false)
+    await page.keyboard.press('Escape')
+    await page.unroute('**/api/projects/create')
+    await page.reload()
+    await page.waitForSelector('#app-version')
+    await page.evaluate(() => sessionStorage.removeItem('zotlet-stale-reload'))
+  } finally {
+    await page.unroute('**/api/projects/create').catch(() => {})
+  }
+})
+
+test('with nothing unsaved, a restarted server reloads the page', { skip }, async () => {
+  await page.reload()
+  await page.waitForSelector('.rows .row')
+  await page.evaluate(() => {
+    sessionStorage.removeItem('zotlet-stale-reload')
+    document.querySelector('dialog[open]')?.close()
+  })
+  await page.route('**/api/ping', (route) => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({ app: 'zotlet', version: '9.9.9', session: 'restarted' }),
+  }))
+  try {
+    const loaded = page.waitForEvent('load')
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await loaded
+    await page.waitForSelector('#stale-banner:not([hidden])')
+    assert.match(await page.textContent('#stale-banner'), /restarted or updated/)
+  } finally {
+    await page.unroute('**/api/ping').catch(() => {})
+    await page.evaluate(() => sessionStorage.removeItem('zotlet-stale-reload'))
+    await page.reload()
+    await page.waitForSelector('.rows .row')
+  }
 })

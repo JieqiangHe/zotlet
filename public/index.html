@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="zotlet-token" content="__ZOTLET_TOKEN__">
+  <meta name="zotlet-session" content="__ZOTLET_SESSION__">
   <title>zotlet</title>
   <link rel="icon" href="data:,">
   <script src="/theme.js"></script>
@@ -40,6 +41,10 @@
   </header>
 
   <div class="layout">
+    <div id="stale-banner" class="stale-banner" role="status" hidden>
+      <span>The zotlet server was restarted or updated. Reload this page to continue.</span>
+      <button type="button" class="btn sm" id="stale-reload">Reload</button>
+    </div>
     <aside class="sidebar" aria-label="Topics">
       <nav class="nav">
         <div class="nav-section">Library</div>
