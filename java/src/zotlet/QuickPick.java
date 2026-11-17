@@ -718,6 +718,7 @@ public final class QuickPick {
             primary.setVisible(model.highlighted() != null || (model.cite && !model.chosen.isEmpty()));
             second.setVisible(false);
             if (locator != null) {
+                locator.setVisible(!model.chosen.isEmpty());
                 String sig = String.valueOf(model.active) + "/" + model.chosen;
                 if (!sig.equals(locatorShown)) { locatorShown = sig; locator.load(); }
                 locator.revalidate();
@@ -1047,46 +1048,65 @@ public final class QuickPick {
             }
         }
 
-        /** Page (locator), prefix and suffix of the active chip, always reserved so the list does not jump. */
+        /** Page (locator), prefix and suffix of the active chip. One quiet line of soft-filled fields
+         *  whose placeholder names them (Page / Prefix / Suffix); hidden until something is chosen,
+         *  so an empty pop-up stays clean (the list gets the space back; the window never moves). */
         private final class LocatorBar extends JPanel {
             final JTextField page, prefix, suffix;
             boolean syncing;
 
             LocatorBar() {
                 setOpaque(false);
-                setLayout(new FlowLayout(FlowLayout.LEFT, 8, 3));
-                setPreferredSize(new Dimension(10, 32));
-                setMinimumSize(new Dimension(10, 32));
-                page = box("locator", "Page number or other locator");
-                prefix = box("prefix", "Text before the citation");
-                suffix = box("suffix", "Text after the citation");
-                add(label("Page"));
+                setLayout(new FlowLayout(FlowLayout.LEFT, 8, 2));
+                setPreferredSize(new Dimension(10, 30));
+                setMinimumSize(new Dimension(10, 30));
+                setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
+                page = box("locator", "Page number or other locator", "Page", 4);
+                prefix = box("prefix", "Text before the citation", "Prefix", 10);
+                suffix = box("suffix", "Text after the citation", "Suffix", 10);
                 add(page);
-                add(label("Prefix"));
                 add(prefix);
-                add(label("Suffix"));
                 add(suffix);
             }
 
-            JLabel label(String text) {
-                JLabel l = new JLabel(text);
-                l.setFont(font(12, false));
-                l.setForeground(t.muted);
-                return l;
-            }
-
-            JTextField box(String key, String tip) {
-                JTextField f = new JTextField(8);
+            /** A soft-filled field without a box: the placeholder is the label, the fill appears
+             *  (and turns accent) only while it is focused — the search line's style, small. */
+            JTextField box(String key, String tip, String hint, int cols) {
+                JTextField f = new JTextField(cols) {
+                    String placeholder = hint;
+                    @Override protected void paintComponent(Graphics g0) {
+                        Graphics2D g = smooth(g0.create());
+                        boolean on = hasFocus() && isEnabled();
+                        g.setColor(on ? t.key : t.row);
+                        g.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 10, 10));
+                        if (on) {
+                            g.setColor(t.accent);
+                            g.setStroke(new BasicStroke(1f));
+                            g.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1, getHeight() - 1, 10, 10));
+                        }
+                        g.dispose();
+                        super.paintComponent(g0);
+                        if (getText().isEmpty() && isEnabled()) {
+                            Graphics2D h = smooth(g0.create());
+                            h.setColor(t.muted);
+                            FontMetrics fm = h.getFontMetrics(getFont());
+                            drawText(h, placeholder, getFont(), t.muted, 8, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+                            h.dispose();
+                        }
+                    }
+                };
                 f.setToolTipText(tip);
                 f.setFont(font(12, false));
                 f.setForeground(t.text);
                 f.setCaretColor(t.accent);
-                f.setBackground(t.bar);
                 f.setSelectionColor(t.chip);
                 f.setSelectedTextColor(t.text);
-                f.setBorder(BorderFactory.createCompoundBorder(
-                    BorderFactory.createLineBorder(t.line),
-                    BorderFactory.createEmptyBorder(2, 6, 2, 6)));
+                f.setOpaque(false);
+                f.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+                f.addFocusListener(new java.awt.event.FocusAdapter() {
+                    @Override public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
+                    @Override public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
+                });
                 f.getDocument().addDocumentListener(new DocumentListener() {
                     void changed() { if (!syncing) model.setExtra(key, f.getText()); }
                     @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { changed(); }

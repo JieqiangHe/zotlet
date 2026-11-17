@@ -332,7 +332,11 @@ test('citation picker (opened by GenOffice / LibreOffice): search, select, inser
   await picker.fill('#pick-search', 'rethinking')
   await until(async () => (await picker.locator('#pick-rows .row').count()) === 1)
   const picked = await picker.getAttribute('#pick-rows .row', 'data-id')
+  // The locator line (page / prefix / suffix) only appears once something is chosen.
+  assert.ok(await picker.locator('#pick-locator').isHidden(), 'the locator line is hidden before anything is chosen')
   await picker.click('#pick-rows .row')
+  assert.ok(await picker.locator('#pick-locator').isVisible(), 'the locator line appears once a reference is chosen')
+  assert.equal(await picker.getAttribute('#pick-page', 'placeholder'), 'Page')
   assert.equal(await picker.isDisabled('#pick-ok'), false)
   await picker.fill('#pick-search', '')
   await picker.selectOption('#pick-style', 'cell')

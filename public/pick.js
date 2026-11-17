@@ -142,6 +142,7 @@ function renderChosen() {
       el('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: (e) => { e.stopPropagation(); toggle(id) } }, '×')))
   }
   $('pick-ok').disabled = !state.chosen.length
+  if ($('pick-locator')) $('pick-locator').hidden = !state.chosen.length
   syncLocator()
 }
 
@@ -332,7 +333,8 @@ async function init() {
   }
   for (const id of state.chosen) ensureExtra(id)
   state.active = state.chosen.at(-1) || null
-  if ($('pick-locator')) $('pick-locator').hidden = false
+  // The locator line appears only once something is chosen (it disappears again when the last chip is removed).
+  if ($('pick-locator')) $('pick-locator').hidden = !state.chosen.length
   if (state.chosen.length) $('pick-title').textContent = 'Edit citation'
   $('pick-ok').textContent = state.chosen.length ? 'Update' : 'Insert'
   $('pick-project').replaceChildren(el('option', { value: '' }, 'All references'),

@@ -2,6 +2,16 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.12.0 — 2026-11-18
+
+- The citation picker’s locator line (Page / Prefix / Suffix, the page number and the words around
+  a citation) is quiet now: one line of soft-filled fields whose placeholder names them, with the
+  accent colour only while you type — the same style as the search box, in the Java pop-up and the
+  browser picker, in light and dark. The old row of three bordered boxes with labels is gone.
+- The line appears only after you choose a reference, and disappears again when the last one is
+  removed, so a fresh picker stays clean. Page is narrow; Prefix and Suffix are wider. What the
+  fields do is unchanged: Page gives `(Lovelace, 2020, p. 12)`, Prefix `see `, Suffix `, fig. 2`.
+
 ## 0.11.1 — 2026-11-17
 
 - Dragging a topic onto **All references**, or onto another topic, shows “Moved … to top level” or
