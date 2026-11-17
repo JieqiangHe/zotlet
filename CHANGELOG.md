@@ -2,6 +2,19 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.13.0 — 2026-11-18
+
+- The citation pop-up’s header is arranged in two clear lines now: the references you chose (chips) on
+  the first, and a details line with **Page / Prefix / Suffix** plus the **Insert** button on the second.
+  The fields are quiet underlines whose placeholders name them (the underline turns accent while you
+  type), instead of a strip of filled boxes that looked bolted on. Before you choose a reference the
+  details line shows “Choose references below” and the fields stay out of the way.
+- A chip is drawn as a tag, not a second button: the active reference is a soft accent chip. **Insert**
+  is the only accent-filled control, so the eye goes to the action.
+- With several references chosen they all stay visible (the chips keep the full width); the details
+  line and Insert sit underneath.
+- The browser picker (used when no pop-up window can be shown) gets the same underline fields.
+
 ## 0.12.0 — 2026-11-18
 
 - The citation picker’s locator line (Page / Prefix / Suffix, the page number and the words around

@@ -547,21 +547,21 @@ body.pick.done .pick-foot, body.pick.done #pick-locator, body.pick.done .topbar 
   font-size: 11px;
 }
 #pick-locator {
-  display: flex; align-items: center; gap: 6px; flex-wrap: nowrap;
+  display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
   height: 36px; padding: 0 12px;
   background: var(--panel); border-top: 1px solid var(--border);
 }
 #pick-locator[hidden] { display: none; }
-/* One quiet line: soft-filled fields whose placeholder names them, accent only on focus (like the search box). */
+/* Quiet underline fields (like Java's pop-up): placeholder names them, accent only while focused. */
 #pick-locator input {
-  height: 24px; padding: 0 8px; flex: none;
-  border: 1px solid transparent; border-radius: var(--radius);
-  background: var(--hover); color: var(--text);
+  height: 26px; padding: 0 3px; flex: none;
+  border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
+  background: transparent; color: var(--text);
 }
-#pick-locator #pick-page { width: 60px; }
-#pick-locator #pick-prefix, #pick-locator #pick-suffix { width: 110px; }
-#pick-locator input:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); background: var(--panel-2); }
+#pick-locator #pick-page { width: 52px; }
+#pick-locator #pick-prefix, #pick-locator #pick-suffix { width: 92px; }
+#pick-locator input:focus { border-bottom: 2px solid var(--accent); outline: none; background: transparent; }
 #pick-locator input::placeholder { color: var(--muted); }
-#pick-locator .pick-locator-item { color: var(--text-2); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 4px; }
+#pick-locator .pick-locator-item { color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 2px; }
 .pick-chosen { min-height: 22px; }
 .pick-chosen .chip.active { outline: 1px solid var(--accent); }

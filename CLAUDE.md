@@ -248,9 +248,13 @@ plugins, ported from the pre-rebuild `session.js` / `tcp.js` / `http.js`, which 
   the card (the painted 22px shadow showed as one), more compact, several references must be choosable. So:
   the window is exactly the card (transparent corners with translucency, macOS' own `Window.shadow`; else
   `setShape`), 600×380, 32px rows, 16px search line; **a click puts a reference into the citation or takes it
-  out** (`Model.toggle`), a double click inserts, Enter as before. No bottom bar in citation mode (the user: "still ugly, the bottom"): an
-  accent **Insert** pill at the right end of the chips row (shown once something is chosen; the window is 30px
-  shorter until then); the style picker keeps a bottom bar with plain Cancel / Use style buttons + the checkbox. `QuickPick.warm()` (server start) reads the
+  out** (`Model.toggle`), a double click inserts, Enter as before. No bottom bar in citation mode (the user: "still ugly, the bottom").
+  **0.13.0 layout (the user, screenshot of 0.12.0: "太丑…像把功能硬塞上去的")**: under the search line comes the
+  chips row (chosen references; tags, not buttons — the active one is a soft accent chip, only Insert is
+  accent-filled), then a details row: quiet underline fields **Page / Prefix / Suffix** (placeholders, muted
+  underlines, accent only while focused) followed by the accent **Insert** pill at the right end; with nothing
+  chosen the row shows a muted "Choose references below" instead of the fields (the chips row is then empty),
+  so the header is two clean lines. The style picker keeps a bottom bar with plain Cancel / Use style buttons + the checkbox. `QuickPick.warm()` (server start) reads the
   system colours and the font list once, so the first pop-up opens at once (`dark()` re-reads in the background). The macOS Cocoa pop-up was
   not restyled (it cannot be run here). `QuickPick.Model` holds
   the behaviour without AWT (UnitTest.java); `test/popup.test.js` opens the real window on Xvfb

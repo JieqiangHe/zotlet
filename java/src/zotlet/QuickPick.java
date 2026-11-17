@@ -365,7 +365,7 @@ public final class QuickPick {
     /** The page's palette (public/style.css), light and dark. */
     static final class Theme {
         final boolean dark;
-        final Color card, bar, line, text, soft, muted, accent, onAccent, row, key, chip;
+        final Color card, bar, line, text, soft, muted, accent, onAccent, row, key, chip, under;
 
         Theme(boolean dark) {
             this.dark = dark;
@@ -380,6 +380,7 @@ public final class QuickPick {
             row = new Color(dark ? 0x32312e : 0xefece4);
             key = new Color(dark ? 0x3a3936 : 0xe9e5db);
             chip = new Color(dark ? 0x4b3329 : 0xf0dbd0);
+            under = new Color(dark ? 0x4b4944 : 0xd6d1c3);
         }
     }
 
@@ -515,6 +516,8 @@ public final class QuickPick {
         final int pad;
         JComponent head, chips, foot, note;
         LocatorBar locator;
+        InsertPill insertPill;
+        JLabel hint;
         Hint primary, second;
         KeyEventDispatcher stealKeys;
         String locatorShown;
@@ -575,11 +578,28 @@ public final class QuickPick {
             headPanel.add(line, BorderLayout.NORTH);
             if (model.cite) {
                 locator = new LocatorBar();
+                insertPill = new InsertPill();
+                JPanel chipsRow = new JPanel(new BorderLayout());
+                chipsRow.setOpaque(false);
+                chipsRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
+                chipsRow.add(chips, BorderLayout.CENTER);
+                JPanel detail = new JPanel();
+                detail.setLayout(new BoxLayout(detail, BoxLayout.X_AXIS));
+                detail.setOpaque(false);
+                detail.setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 12));
+                detail.add(Box.createHorizontalStrut(16));
+                hint = new JLabel("Choose references below");
+                hint.setFont(font(12, false));
+                hint.setForeground(t.muted);
+                detail.add(hint);
+                detail.add(Box.createHorizontalStrut(10));
+                detail.add(locator);
+                detail.add(Box.createHorizontalGlue());
+                detail.add(insertPill);
                 JPanel below = new JPanel(new BorderLayout());
                 below.setOpaque(false);
-                chips.setVisible(true);
-                below.add(chips, BorderLayout.NORTH);
-                below.add(locator, BorderLayout.SOUTH);
+                below.add(chipsRow, BorderLayout.NORTH);
+                below.add(detail, BorderLayout.SOUTH);
                 headPanel.add(below, BorderLayout.SOUTH);
             }
             head = headPanel;
@@ -717,6 +737,8 @@ public final class QuickPick {
             primary.label = !model.cite ? "Use style" : "Insert";
             primary.setVisible(model.highlighted() != null || (model.cite && !model.chosen.isEmpty()));
             second.setVisible(false);
+            if (insertPill != null) insertPill.setVisible(model.highlighted() != null || !model.chosen.isEmpty());
+            if (hint != null) hint.setVisible(model.chosen.isEmpty());
             if (locator != null) {
                 locator.setVisible(!model.chosen.isEmpty());
                 String sig = String.valueOf(model.active) + "/" + model.chosen;
@@ -724,7 +746,7 @@ public final class QuickPick {
                 locator.revalidate();
                 locator.repaint();
             }
-            for (JComponent c : new JComponent[]{primary, second, note, chips}) { if (c != null) { c.revalidate(); c.repaint(); } }
+            for (JComponent c : new JComponent[]{primary, second, note, chips, hint, insertPill}) { if (c != null) { c.revalidate(); c.repaint(); } }
             dialog.getContentPane().repaint();
         }
 
@@ -973,22 +995,13 @@ public final class QuickPick {
         private final class Chips extends JComponent {
             final List<Rectangle> boxes = new ArrayList<>();
             final List<Rectangle> closes = new ArrayList<>();
-            Rectangle insert = new Rectangle();
-            boolean overInsert;
             final Font f = font(12, false);
 
             Chips() {
                 setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                 setToolTipText("Click a reference to edit its page, prefix or suffix; click × to remove it");
-                addMouseMotionListener(new MouseAdapter() {
-                    @Override public void mouseMoved(MouseEvent e) {
-                        boolean over = insert.contains(e.getPoint());
-                        if (over != overInsert) { overInsert = over; repaint(); }
-                    }
-                });
                 addMouseListener(new MouseAdapter() {
                     @Override public void mousePressed(MouseEvent e) {
-                        if (insert.contains(e.getPoint())) { finish(true); return; }
                         for (int i = 0; i < closes.size(); i++) {
                             if (closes.get(i).contains(e.getPoint()) && i < model.chosen.size()) { model.remove(model.chosen.get(i)); render(); return; }
                         }
@@ -1006,16 +1019,12 @@ public final class QuickPick {
                 Graphics2D g = smooth(g0.create());
                 boxes.clear();
                 closes.clear();
-                // Insert, at the right end of the row.
-                Font bf = font(12, true);
-                String ins = "Insert";
-                FontMetrics bm = g.getFontMetrics(bf);
-                int iw = bm.stringWidth(ins) + 26;
-                insert = new Rectangle(getWidth() - 12 - iw, 2, iw, 22);
-                g.setColor(overInsert ? t.accent.brighter() : t.accent);
-                g.fill(new RoundRectangle2D.Float(insert.x, insert.y, insert.width, insert.height, 22, 22));
-                drawText(g, ins, bf, t.onAccent, insert.x + 13, insert.y + (22 - bm.getHeight()) / 2 + bm.getAscent());
-                int x = 16, limit = insert.x - 10;
+                int y = (getHeight() - 24) / 2;
+                if (model.chosen.isEmpty()) {
+                    g.dispose();
+                    return;
+                }
+                int x = 16, limit = getWidth() - 10;
                 for (int i = 0; i < model.chosen.size(); i++) {
                     String id = model.chosen.get(i);
                     String label = model.label(id);
@@ -1025,17 +1034,18 @@ public final class QuickPick {
                     int reserve = rest > 1 ? fm.stringWidth("+99") + 10 : 0;
                     int width = fm.stringWidth(label) + 36;
                     if (x + width > limit - reserve) {
-                        drawText(g, more, f, t.muted, x + 2, 2 + (22 - fm.getHeight()) / 2 + fm.getAscent());
+                        drawText(g, more, f, t.muted, x + 2, y + (24 - fm.getHeight()) / 2 + fm.getAscent());
                         break;
                     }
-                    Rectangle box = new Rectangle(x, 2, width, 22);
+                    Rectangle box = new Rectangle(x, y, width, 24);
                     boxes.add(box);
+                    // A chip is a tag, not a button: only Insert carries the accent.
                     boolean on = id.equals(model.active);
-                    g.setColor(on ? t.accent : t.chip);
-                    g.fill(new RoundRectangle2D.Float(box.x, box.y, box.width, box.height, 22, 22));
-                    Color fg = on ? t.onAccent : (t.dark ? t.text : t.accent.darker());
-                    drawText(g, label, f, fg, x + 10, box.y + (22 - fm.getHeight()) / 2 + fm.getAscent());
-                    Rectangle close = new Rectangle(box.x + box.width - 18, box.y + 4, 14, 14);
+                    g.setColor(on ? t.chip : t.row);
+                    g.fill(new RoundRectangle2D.Float(box.x, box.y, box.width, box.height, 24, 24));
+                    Color fg = on ? (t.dark ? t.accent : t.accent.darker()) : t.soft;
+                    drawText(g, label, f, fg, x + 10, box.y + (24 - fm.getHeight()) / 2 + fm.getAscent());
+                    Rectangle close = new Rectangle(box.x + box.width - 18, box.y + 5, 14, 14);
                     closes.add(close);
                     g.setColor(fg);
                     g.setStroke(new BasicStroke(1.3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
@@ -1048,49 +1058,80 @@ public final class QuickPick {
             }
         }
 
-        /** Page (locator), prefix and suffix of the active chip. One quiet line of soft-filled fields
-         *  whose placeholder names them (Page / Prefix / Suffix); hidden until something is chosen,
-         *  so an empty pop-up stays clean (the list gets the space back; the window never moves). */
+        /** Insert, at the right end of the editor line: the only accent-coloured control. */
+        private final class InsertPill extends JComponent {
+            final Font f = font(12, true);
+            boolean hover;
+
+            InsertPill() {
+                setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                setToolTipText("Insert the citation");
+                addMouseListener(new MouseAdapter() {
+                    @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
+                    @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
+                    @Override public void mousePressed(MouseEvent e) { finish(true); }
+                });
+            }
+
+            @Override public Dimension getPreferredSize() {
+                return new Dimension(getFontMetrics(f).stringWidth("Insert") + 26, 24);
+            }
+
+            @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+
+            @Override protected void paintComponent(Graphics g0) {
+                Graphics2D g = smooth(g0.create());
+                FontMetrics fm = g.getFontMetrics(f);
+                g.setColor(hover ? t.accent.brighter() : t.accent);
+                g.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 24, 24));
+                drawText(g, "Insert", f, t.onAccent, (getWidth() - fm.stringWidth("Insert")) / 2, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+                g.dispose();
+            }
+        }
+
+        /** Page (locator), prefix and suffix of the active reference: quiet underline fields
+         *  ("Page ___ Prefix ___ Suffix ___") that only turn accent while focused. Hidden until
+         *  something is chosen; they sit at the right end of the editor line, with Insert. */
         private final class LocatorBar extends JPanel {
             final JTextField page, prefix, suffix;
             boolean syncing;
 
             LocatorBar() {
                 setOpaque(false);
-                setLayout(new FlowLayout(FlowLayout.LEFT, 8, 2));
-                setPreferredSize(new Dimension(10, 30));
-                setMinimumSize(new Dimension(10, 30));
-                setBorder(BorderFactory.createEmptyBorder(0, 12, 0, 0));
+                setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
                 page = box("locator", "Page number or other locator", "Page", 4);
-                prefix = box("prefix", "Text before the citation", "Prefix", 10);
-                suffix = box("suffix", "Text after the citation", "Suffix", 10);
+                prefix = box("prefix", "Text before the citation", "Prefix", 8);
+                suffix = box("suffix", "Text after the citation", "Suffix", 8);
                 add(page);
+                add(Box.createHorizontalStrut(8));
                 add(prefix);
+                add(Box.createHorizontalStrut(8));
                 add(suffix);
             }
 
-            /** A soft-filled field without a box: the placeholder is the label, the fill appears
-             *  (and turns accent) only while it is focused — the search line's style, small. */
+            @Override public Dimension getPreferredSize() {
+                Dimension d = super.getPreferredSize();
+                return new Dimension(d.width, 30);
+            }
+
+            @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+
+            /** A quiet field: placeholder text at rest, an accent underline while focused. */
             JTextField box(String key, String tip, String hint, int cols) {
                 JTextField f = new JTextField(cols) {
                     String placeholder = hint;
+                    @Override public Dimension getMaximumSize() { return new Dimension(getPreferredSize().width, 30); }
                     @Override protected void paintComponent(Graphics g0) {
                         Graphics2D g = smooth(g0.create());
                         boolean on = hasFocus() && isEnabled();
-                        g.setColor(on ? t.key : t.row);
-                        g.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 10, 10));
-                        if (on) {
-                            g.setColor(t.accent);
-                            g.setStroke(new BasicStroke(1f));
-                            g.draw(new RoundRectangle2D.Float(0.5f, 0.5f, getWidth() - 1, getHeight() - 1, 10, 10));
-                        }
+                        g.setColor(on ? t.accent : t.under);
+                        g.fillRect(0, getHeight() - 2, getWidth(), on ? 2 : 1);
                         g.dispose();
                         super.paintComponent(g0);
                         if (getText().isEmpty() && isEnabled()) {
                             Graphics2D h = smooth(g0.create());
-                            h.setColor(t.muted);
                             FontMetrics fm = h.getFontMetrics(getFont());
-                            drawText(h, placeholder, getFont(), t.muted, 8, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
+                            drawText(h, placeholder, getFont(), t.muted, 3, (getHeight() - 2 - fm.getHeight()) / 2 + fm.getAscent());
                             h.dispose();
                         }
                     }
@@ -1102,7 +1143,7 @@ public final class QuickPick {
                 f.setSelectionColor(t.chip);
                 f.setSelectedTextColor(t.text);
                 f.setOpaque(false);
-                f.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
+                f.setBorder(BorderFactory.createEmptyBorder(2, 3, 5, 3));
                 f.addFocusListener(new java.awt.event.FocusAdapter() {
                     @Override public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
                     @Override public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
