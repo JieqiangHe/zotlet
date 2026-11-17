@@ -5,7 +5,6 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -324,21 +323,62 @@ public final class Export {
     private static void le16(ByteArrayOutputStream o, int v) { o.write(v & 0xff); o.write((v >>> 8) & 0xff); }
     private static void le32(ByteArrayOutputStream o, int v) { le16(o, v & 0xffff); le16(o, (v >>> 16) & 0xffff); }
 
-    private static String readme(String name, int n) {
-        return (name + " — " + n + " reference" + (n == 1 ? "" : "s") + " exported from zotlet\n\n"
+    private static String readme(String name, int n, List<String> pdfNotes) {
+        String base = (name + " — " + n + " reference" + (n == 1 ? "" : "s") + " exported from zotlet\n\n"
             + name + ".ris   RIS: Zotero, EndNote, Mendeley, most reference managers\n"
             + name + ".json  CSL JSON: Zotero, and zotlet itself (drop it on the zotlet list)\n"
             + name + ".bib   BibTeX: LaTeX\n\n"
             + "Into Zotero: File → Import… → choose " + name + ".ris (or " + name + ".json).\n"
             + "Documents written with zotlet keep a full copy of every cited reference, so Zotero can\n"
             + "refresh them in Word or LibreOffice even before the references are imported.\n").replace("\n", "\r\n");
+        if (pdfNotes == null) return base;
+        StringBuilder s = new StringBuilder(base);
+        s.append("\r\nPDFs\r\n");
+        if (pdfNotes.isEmpty()) s.append("No PDFs are attached to these references.\r\n");
+        else for (String line : pdfNotes) s.append(line).append("\r\n");
+        return s.toString();
     }
 
-    /** Everything at once: one zip with CSL JSON, BibTeX and RIS. */
+    /** A zip path for one included PDF. Names stay under {@code files/<item-id>/} and do not collide. */
+    static String pdfEntryName(Attachments.PdfEntry entry, Set<String> used) {
+        String folder = "files/" + Attachments.safeItemId(entry.itemId) + "/";
+        String base = Attachments.safePdfName(entry.filename);
+        String stem = base.toLowerCase(java.util.Locale.ROOT).endsWith(".pdf") ? base.substring(0, base.length() - 4) : base;
+        String name = folder + base;
+        int n = 2;
+        while (!used.add(name)) name = folder + stem + "-" + n++ + ".pdf";
+        return name;
+    }
+
+    /** Everything at once: one zip with CSL JSON, BibTeX and RIS. {@code pdfs} null leaves the zip bibliographic. */
     public static byte[] toZip(List<Map<String, Object>> items, String name) {
+        return toZip(items, name, null);
+    }
+
+    public static byte[] toZip(List<Map<String, Object>> items, String name, List<Attachments.PdfEntry> pdfs) {
         if (name == null) name = "references";
-        return zip(Arrays.asList(
-            new Object[]{name + ".ris", toRIS(items)}, new Object[]{name + ".json", toCSLJSON(items)},
-            new Object[]{name + ".bib", toBibTeX(items)}, new Object[]{"README.txt", readme(name, items.size())}));
+        List<Object[]> files = new ArrayList<>();
+        files.add(new Object[]{name + ".ris", toRIS(items)});
+        files.add(new Object[]{name + ".json", toCSLJSON(items)});
+        files.add(new Object[]{name + ".bib", toBibTeX(items)});
+        List<String> notes = null;
+        if (pdfs != null) {
+            notes = new ArrayList<>();
+            Set<String> used = new HashSet<>();
+            for (Attachments.PdfEntry entry : pdfs) {
+                if (entry.bytes != null && entry.problem == null) {
+                    String path = pdfEntryName(entry, used);
+                    files.add(new Object[]{path, entry.bytes});
+                    String kind = "link".equals(entry.mode) ? "linked original" : "stored copy";
+                    notes.add("included: " + path + " (" + kind + " \"" + entry.filename + "\")");
+                } else {
+                    String why = entry.problem == null || entry.problem.isEmpty() ? "not included" : entry.problem;
+                    String where = entry.source == null || entry.source.isEmpty() ? "" : ": " + entry.source;
+                    notes.add("missing: \"" + entry.filename + "\" (" + why + where + ")");
+                }
+            }
+        }
+        files.add(new Object[]{"README.txt", readme(name, items.size(), notes)});
+        return zip(files);
     }
 }

@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fixture, fakeFetch, tempDir, makePdf } from './helpers.js'
-import { buildOrSkip, startInternet, javaServer, fakeDocument, answerPicker, tcpCommand, unzip } from './zotlet.js'
+import { buildOrSkip, startInternet, javaServer, fakeDocument, answerPicker, tcpCommand, unzip, unzipRaw } from './zotlet.js'
 
 const golden = JSON.parse(fs.readFileSync(new URL('./fixtures/golden.json', import.meta.url), 'utf8'))
 let current = { name: '', n: 0 }
@@ -508,6 +508,54 @@ test('API: store a PDF copy or link the original, and never delete a linked file
     assert.equal(bad.status, 400)
     assert.match((await bad.json()).error, /not a PDF/)
   } finally { srv.close() }
+})
+
+test('scoped zip export can include stored PDFs and reports missing links', { skip }, async () => {
+  const dir = path.join(tempDir(), '.zotlet')
+  fs.mkdirSync(dir)
+  const s = await javaServer(prepare(dir))
+  try {
+    const ping = await (await fetch(new URL('api/ping', s.url))).json()
+    const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+    assert.equal(ping.version, version, 'startup version matches package.json')
+    const alpha = (await call(s, 'items/create', { fields: { title: 'With PDF', type: 'article-journal', author: [{ family: 'Ada', given: 'A' }], issued: { 'date-parts': [[2024]] } } })).body
+    const beta = (await call(s, 'items/create', { fields: { title: 'Other paper', type: 'article-journal' } })).body
+    const pdf = makePdf({ pages: ['(export me)Tj'] })
+    const copied = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(alpha.id)}&mode=copy`, s.url), {
+      method: 'POST', body: pdf,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': s.token, 'X-File-Name': encodeURIComponent('Paper.pdf') },
+    })
+    assert.equal(copied.status, 200, await copied.text())
+    const linkPath = path.join(dir, 'linked.pdf')
+    fs.writeFileSync(linkPath, pdf)
+    const linked = await call(s, 'files/attach', { itemId: alpha.id, mode: 'link', path: linkPath })
+    assert.equal(linked.status, 200, JSON.stringify(linked.body))
+    fs.unlinkSync(linkPath)
+    const other = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(beta.id)}&mode=copy`, s.url), {
+      method: 'POST', body: pdf,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': s.token, 'X-File-Name': encodeURIComponent('Other.pdf') },
+    })
+    assert.equal(other.status, 200)
+
+    const plainRes = await call(s, 'export', { format: 'zip', ids: [alpha.id], name: 'Topic' }, { raw: true })
+    assert.equal(plainRes.status, 200)
+    const plain = unzipRaw(Buffer.from(await plainRes.arrayBuffer()))
+    assert.deepEqual(Object.keys(plain).sort(), ['README.txt', 'Topic.bib', 'Topic.json', 'Topic.ris'])
+    assert.equal(plain['README.txt'].toString('utf8').includes('\r\nPDFs\r\n'), false)
+
+    const fullRes = await call(s, 'export', { format: 'zip', ids: [alpha.id], name: 'Topic', pdfs: true }, { raw: true })
+    assert.equal(fullRes.status, 200)
+    const files = unzipRaw(Buffer.from(await fullRes.arrayBuffer()))
+    const readme = files['README.txt'].toString('utf8')
+    const copyName = `files/${alpha.id}/Paper.pdf`
+    assert.ok(files[copyName], `stored copy missing: ${Object.keys(files).join(', ')}`)
+    assert.equal(files[copyName].subarray(0, 5).toString('latin1'), '%PDF-')
+    assert.match(readme, new RegExp(`included: ${copyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(stored copy "Paper.pdf"\\)`))
+    assert.match(readme, /missing: "linked\.pdf" \(linked file not found: /)
+    assert.equal(Object.keys(files).some((name) => name.includes('Other.pdf') || name.includes(beta.id)), false, 'the other reference is outside this export')
+    assert.match(files['Topic.json'].toString('utf8'), /With PDF/)
+    assert.doesNotMatch(files['Topic.json'].toString('utf8'), /Other paper/)
+  } finally { s.close() }
 })
 
 test('DOI lookup falls back to PubMed when doi.org and Crossref cannot be reached', { skip }, async () => {

@@ -2,6 +2,25 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.11.0 — 2026-11-17
+
+- **Add to topic** opens next to its button, under the column header, and stays inside the window.
+  The row menu does the same. A long menu no longer covers the titles.
+- The row menu keeps Open PDF, Add PDF, Edit and Delete in view. Per-PDF actions (open, make
+  primary, remove) and the topic list each sit in their own submenu, so several PDFs no longer
+  force a scrollbar over the common actions.
+- Topic names on a library row are chips on their own line under the title, in a darker readable
+  colour. Two names show; further names collapse to +N, and hovering shows the full list.
+- Deleting a topic uses a wider dialog. **Keep references** is the ordinary button; only
+  **Delete references too** is red. What each choice does is unchanged.
+- Dragging a topic under another, or back to the top level, shows a short notice:
+  “Moved … under …” or “Moved … to top level”.
+- Export asks whether to include PDFs. Leave it off for the bibliography only (CSL JSON, BibTeX
+  and RIS). Turn it on to add stored copies from zotlet’s files folder, and linked originals when
+  the file can still be read. README.txt in the zip lists each PDF that was included or missing.
+- The file chooser is raised in front of the browser. The notice that tells you to use that window
+  is still shown.
+
 ## 0.10.0 — 2026-11-16
 
 - **Topics are a tree.** The flat project list is now a nestable research-topic tree (子仓库). An existing

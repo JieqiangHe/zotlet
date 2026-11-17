@@ -56,6 +56,13 @@ test('the plugin package has one top-level jar, zotlet in lib/, and everything z
   assert.ok(!list.includes('zotlet/word/word-mac.js'), 'obsolete JXA Word helper is not shipped')
   assert.ok(list.some((f) => /^zotlet\/lib\/rhino-[\d.]+\.jar$/.test(f)))
   assert.ok(list.every((f) => f.startsWith('zotlet/')), 'one folder, named like the plugin')
+  assert.ok(list.includes('zotlet/VERSION'), 'version file')
+  assert.equal(spawnSync('unzip', ['-p', PLUGIN, 'zotlet/VERSION'], { encoding: 'utf8' }).stdout.trim(), VERSION)
+  const unpacked = tempDir()
+  assert.equal(spawnSync('unzip', ['-q', PLUGIN, 'zotlet/lib/zotlet.jar', '-d', unpacked]).status, 0)
+  const jarVersion = spawnSync('unzip', ['-p', path.join(unpacked, 'zotlet/lib/zotlet.jar'), 'zotlet/version'], { encoding: 'utf8' })
+  assert.equal(jarVersion.status, 0, jarVersion.stderr)
+  assert.equal(jarVersion.stdout.trim(), VERSION, 'jar version stamp')
 })
 
 test('TBtools loads the plugin: zotlet starts, survives the closed class loader, cites; a second tab reuses it; reinstalling takes over', { skip }, async () => {

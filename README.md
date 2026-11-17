@@ -8,7 +8,7 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
 - Live citations in **Word** (macOS, Windows), **GenOffice** and **LibreOffice** through Zotero's own
   plugins, without Zotero installed; documents stay Zotero documents
 - Nature, Science, Cell and GB/T 7714—2015 built in; thousands more under **Styles**
-- One-click export as RIS, BibTeX and CSL JSON
+- Export the references on screen (or the selection) as RIS, BibTeX and CSL JSON, with an option to include PDFs
 - Topics: a nestable research-topic tree (子仓库). A reference can sit in several topics
 - PDFs: store a copy or link the original file, and open the primary PDF from the library list
 
@@ -23,14 +23,14 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
 
 The list on the left is a tree of research topics. **New** adds a topic, or a sub-topic of the one
 that is open. Drag a topic onto another to nest it, onto the top or bottom edge of a row to reorder
-it, or onto All references to make it top-level again. Rename and Delete are the buttons at the
+it, or onto All references to make it top-level again. A short notice confirms the move. Rename and Delete are the buttons at the
 bottom of the list; a right-click on a topic offers the same, plus a new sub-topic.
 
 Opening a topic shows its references and those of every topic under it. The number beside the name
 counts all of them. Search and Export use that same set. Importing while a topic is open files the
 new references into that topic.
 
-A reference can belong to more than one topic. The library row names them. Drag references onto a
+A reference can belong to more than one topic. The library row shows those names as chips under the title. Drag references onto a
 topic, or use **Add to topic** in the selection bar or the row menu. **Remove from topic** drops
 only that one membership; the reference stays in the library and in any other topic.
 
@@ -44,14 +44,15 @@ An older library, with a flat project list, opens as top-level topics. Nothing i
 
 Drop a PDF on the library to import its DOI, as before. zotlet then asks whether to **store a copy**
 under `~/.zotlet/files/` or **link** to the original file. The question is asked every time; nothing
-is remembered. Linking uses a system file chooser, because the browser does not provide the real
+is remembered. Linking uses a system file chooser, which zotlet brings to the front, because the browser does not provide the real
 path — including when the PDF was dropped on the page first. A linked file is never copied or deleted.
 
-A reference can have several PDFs. The first one added is the primary; right-click the row to choose
+A reference can have several PDFs. The first one added is the primary; right-click the row and open **PDFs** to choose
 another, remove one, or add one. Double-click a row that has a PDF to open it in the system viewer.
 If the file has moved, zotlet says so and lets you pick it again. **Edit** (toolbar, row menu, or
 Enter) changes the reference. Drop a PDF onto a row, or use **Add PDF**, to attach another file.
 Deleting a reference that has stored copies asks whether to delete those copies too.
+Export can put the stored copies in the zip, and a linked file when it can still be read. README.txt in the zip lists each PDF that was included or missing. The PDF option is off unless you turn it on.
 
 The citation pop-up in Word, GenOffice and LibreOffice is unchanged: it inserts citations and does
 not open PDFs. This needs a desktop session. A headless run can still import DOIs, but it cannot

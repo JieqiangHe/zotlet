@@ -5,6 +5,9 @@ import java.awt.FileDialog;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.awt.HeadlessException;
+import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -62,20 +65,66 @@ public final class NativeDialog {
         return text;
     }
 
+    /**
+     * A tiny always-on-top utility frame that owns the file chooser. With no owner the native dialog
+     * often opens behind the browser; raising this frame first, then the dialog, brings the chooser forward.
+     * Tests inspect the frame without showing a dialog.
+     */
+    public static Frame chooserOwner() {
+        Frame owner = new Frame("zotlet");
+        owner.setUndecorated(true);
+        owner.setType(Window.Type.UTILITY);
+        owner.setAlwaysOnTop(true);
+        owner.setAutoRequestFocus(true);
+        owner.setFocusableWindowState(true);
+        owner.setSize(1, 1);
+        owner.setLocationRelativeTo(null);
+        return owner;
+    }
+
+    /** Show the owner in front and give it focus, so the dialog that follows is not buried. */
+    public static void raiseChooser(Frame owner) {
+        owner.setAlwaysOnTop(true);
+        owner.setVisible(true);
+        owner.toFront();
+        owner.requestFocus();
+    }
+
     private static String showDialog(String title) throws Exception {
         String[] chosen = new String[1];
         Runnable show = () -> {
+            Frame owner = null;
+            FileDialog dialog = null;
             try {
-                if (Desktop.isDesktopSupported()) {
-                    Desktop desktop = Desktop.getDesktop();
-                    if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) desktop.requestForeground(true);
-                }
-            } catch (Exception e) { /* the dialog still opens */ }
-            FileDialog dialog = new FileDialog((Frame) null, title, FileDialog.LOAD);
-            dialog.setFilenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".pdf"));
-            if (Picker.WINDOWS) dialog.setFile("*.pdf");
-            dialog.setVisible(true);
-            if (dialog.getFile() != null) chosen[0] = new java.io.File(dialog.getDirectory(), dialog.getFile()).getAbsolutePath();
+                try {
+                    if (Desktop.isDesktopSupported()) {
+                        Desktop desktop = Desktop.getDesktop();
+                        if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) desktop.requestForeground(true);
+                    }
+                } catch (Exception e) { /* the dialog still opens */ }
+                owner = chooserOwner();
+                raiseChooser(owner);
+                dialog = new FileDialog(owner, title, FileDialog.LOAD);
+                dialog.setAlwaysOnTop(true);
+                dialog.setFilenameFilter((dir, name) -> name.toLowerCase(Locale.ROOT).endsWith(".pdf"));
+                if (Picker.WINDOWS) dialog.setFile("*.pdf");
+                dialog.setLocationRelativeTo(null);
+                FileDialog opened = dialog;
+                Frame raised = owner;
+                dialog.addWindowListener(new WindowAdapter() {
+                    @Override public void windowOpened(WindowEvent e) {
+                        opened.setAlwaysOnTop(true);
+                        opened.toFront();
+                        opened.requestFocus();
+                        raised.toFront();
+                    }
+                });
+                dialog.setVisible(true);
+                if (dialog.getFile() != null) chosen[0] = new java.io.File(dialog.getDirectory(), dialog.getFile()).getAbsolutePath();
+            } finally {
+                if (dialog != null) dialog.dispose();
+                if (owner != null) owner.dispose();
+            }
         };
         if (SwingUtilities.isEventDispatchThread()) show.run();
         else SwingUtilities.invokeAndWait(show);
