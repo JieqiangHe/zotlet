@@ -29,7 +29,7 @@
       <span class="grow"></span>
       <div class="topbar-actions">
         <button id="btn-styles" class="btn" title="Download and manage citation styles">Styles</button>
-        <button id="btn-export" class="btn" title="Download CSL JSON + BibTeX + RIS in one zip">Export</button>
+        <button id="btn-export" class="btn" title="Download CSL JSON, BibTeX and RIS. You can include PDFs.">Export</button>
         <span class="topbar-sep" aria-hidden="true"></span>
         <button id="btn-theme" class="btn icon" title="Toggle dark mode" aria-label="Toggle dark mode">
           <svg class="i only-light" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z"/></svg>
@@ -73,7 +73,7 @@
               <button id="btn-add-to" class="btn sm" aria-haspopup="menu" aria-expanded="false">
                 Add to topic<svg class="i caret" viewBox="0 0 16 16" aria-hidden="true"><path d="m4.5 6.5 3.5 3.5 3.5-3.5"/></svg>
               </button>
-              <div id="add-to-menu" class="menu align-right" role="menu" hidden></div>
+              <div id="add-to-menu" class="menu floating" role="menu" hidden></div>
             </div>
             <button id="btn-remove-from" class="btn sm" hidden>Remove from topic</button>
             <button id="btn-delete" class="btn sm danger">Delete</button>
@@ -276,6 +276,23 @@
     </footer>
   </dialog>
 
+  <!-- Export: bibliography by default, PDFs when asked. -->
+  <dialog id="export-dialog" class="dialog" aria-labelledby="export-title">
+    <header class="dialog-head"><h2 id="export-title">Export</h2></header>
+    <div class="dialog-body">
+      <p id="export-text"></p>
+      <label class="check-line">
+        <input id="export-pdfs" type="checkbox">
+        <span>Include PDFs<small>Stored copies from zotlet’s files folder are added to the zip. Linked originals are included when the file can still be read. README.txt lists each PDF that was included or missing.</small></span>
+      </label>
+    </div>
+    <footer class="dialog-foot">
+      <span></span>
+      <button type="button" class="btn" data-close>Cancel</button>
+      <button type="button" class="btn primary" id="export-download">Download</button>
+    </footer>
+  </dialog>
+
   <!-- Confirm -->
   <dialog id="confirm-dialog" class="dialog narrow" aria-labelledby="confirm-title">
     <header class="dialog-head"><h2 id="confirm-title">Are you sure?</h2></header>
@@ -288,7 +305,7 @@
     </footer>
   </dialog>
 
-  <div id="row-menu" class="menu row-menu" role="menu" hidden></div>
+  <div id="row-menu" class="menu row-menu floating" role="menu" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" popover="manual" hidden></div>
   <footer class="app-foot"><span id="app-version" class="muted"></span></footer>
 </body>

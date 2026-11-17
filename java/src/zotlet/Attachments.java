@@ -8,6 +8,7 @@ import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -230,6 +231,64 @@ public final class Attachments {
         ensurePrimary(d.files);
         for (Map<String, Object> f : maps(d.files)) if (itemId.equals(f.get("itemId")) && flag(f.get("primary"))) return f;
         return null;
+    }
+
+    /** One attachment considered for a zip export. {@code bytes} is null when the file could not be included. */
+    public static final class PdfEntry {
+        public final String itemId, filename, mode, source, problem;
+        public final byte[] bytes;
+        public PdfEntry(String itemId, String filename, String mode, String source, byte[] bytes, String problem) {
+            this.itemId = itemId;
+            this.filename = filename;
+            this.mode = mode;
+            this.source = source;
+            this.bytes = bytes;
+            this.problem = problem;
+        }
+    }
+
+    /**
+     * PDFs attached to these items, in library order, for an export zip.
+     * A stored copy is read only from {@code files/}; a link is read when the original is still a regular file.
+     * Missing or unreadable files are returned with {@code bytes == null} and a {@code problem} the README can quote.
+     */
+    public List<PdfEntry> forExport(List<String> itemIds) throws IOException {
+        List<Map<String, Object>> records;
+        synchronized (lock) {
+            Data d = load();
+            Set<String> want = new HashSet<>(itemIds);
+            records = new ArrayList<>();
+            for (Map<String, Object> f : maps(d.files)) {
+                if (f.get("itemId") instanceof String && want.contains(f.get("itemId"))) records.add(new LinkedHashMap<>(f));
+            }
+        }
+        List<PdfEntry> out = new ArrayList<>();
+        for (Map<String, Object> f : records) out.add(readForExport(f));
+        return out;
+    }
+
+    private PdfEntry readForExport(Map<String, Object> f) {
+        String itemId = f.get("itemId") instanceof String ? (String) f.get("itemId") : "";
+        String filename = f.get("filename") instanceof String ? (String) f.get("filename") : "file.pdf";
+        String mode = f.get("mode") instanceof String ? (String) f.get("mode") : "";
+        String source = f.get("path") instanceof String ? (String) f.get("path") : "";
+        boolean copy = "copy".equals(mode);
+        String problem = null;
+        byte[] bytes = null;
+        try {
+            if (source.isEmpty()) problem = copy ? "stored copy not found" : "linked file not found";
+            else {
+                Path path = Path.of(source);
+                if (!Files.isRegularFile(path)) problem = copy ? "stored copy not found" : "linked file not found";
+                else if (copy && !isManaged(path)) problem = "stored copy is outside the zotlet files folder";
+                else if (Files.size(path) > MAX_PDF_BYTES) problem = "larger than 300 MB";
+                else bytes = Files.readAllBytes(path);
+            }
+        } catch (Exception e) {
+            problem = "could not be read";
+            bytes = null;
+        }
+        return new PdfEntry(itemId, filename, mode, source, bytes, problem);
     }
 
     /** Records the client can show. Empty when the item has no PDFs. Only items in `itemIds`. */

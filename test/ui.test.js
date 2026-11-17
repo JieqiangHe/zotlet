@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fixture, fakeFetch, tempDir, makePdf } from './helpers.js'
-import { buildOrSkip, startInternet, javaServer, fakeDocument, tcpCommand, unzip } from './zotlet.js'
+import { buildOrSkip, startInternet, javaServer, fakeDocument, tcpCommand, unzip, unzipRaw } from './zotlet.js'
 
 let playwright = null
 try { playwright = createRequire(import.meta.url)('playwright') } catch { /* optional */ }
@@ -94,6 +94,8 @@ test('library loads with the top bar in the required order', { skip }, async () 
   assert.equal((await page.$$('.statusbar, #style-select, #btn-bib')).length, 0, 'removed for simplicity')
   assert.equal((await rowTitles()).length, 2)
   assert.equal(await page.textContent('#count-all'), '2')
+  const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
+  assert.equal(await page.textContent('#app-version'), `zotlet ${version}`)
   await shot('01-library')
 })
 
@@ -144,13 +146,22 @@ test('project buttons: create, add references, rename, remove', { skip }, async 
   await shot('05-project')
 })
 
-test('export: one click downloads the current project as a zip with all formats', { skip }, async () => {
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')])
+test('export: the dialog offers PDFs, off by default, and downloads the topic zip', { skip }, async () => {
+  await page.click('#btn-export')
+  await page.waitForSelector('#export-dialog[open]')
+  assert.equal(await page.isChecked('#export-pdfs'), false)
+  assert.match(await page.textContent('#export-dialog'), /Include PDFs/)
+  assert.match(await page.textContent('#export-text'), /Drought/)
+  await assertDialogLaidOut('#export-dialog')
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-download')])
   assert.equal(download.suggestedFilename(), 'Drought & heat review.zip')
   const zip = fs.readFileSync(await download.path())
   assert.equal(zip.readUInt32LE(0), 0x04034b50, 'a zip file')
   const names = zip.toString('latin1')
   for (const ext of ['ris', 'json', 'bib']) assert.ok(names.includes(`Drought & heat review.${ext}`), ext)
+  const unpacked = unzip(zip)
+  assert.equal(unpacked['README.txt'].includes('\r\nPDFs\r\n'), false, 'the default export does not add a PDF section')
+  assert.equal(Object.keys(unpacked).some((name) => name.endsWith('.pdf')), false)
   assert.match(await page.getAttribute('#btn-export', 'title'), /topic “Drought & heat review”/)
 })
 
@@ -527,13 +538,37 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   await page.click('.nav-item[data-project=""]')
   await page.click('.rows .row:has-text("Statistical Rethinking")')
   await page.click('#btn-add-to')
+  await page.waitForSelector('#add-to-menu:not([hidden])')
+  const placed = await page.evaluate(() => {
+    const menu = document.querySelector('#add-to-menu').getBoundingClientRect()
+    const btn = document.querySelector('#btn-add-to').getBoundingClientRect()
+    const head = document.querySelector('.row.head').getBoundingClientRect()
+    const covers = menu.top < head.bottom - 1 && menu.bottom > head.top + 1 && menu.left < head.right && menu.right > head.left
+    return { menu, btn, head, covers, vw: window.innerWidth, vh: window.innerHeight }
+  })
+  assert.equal(placed.covers, false, 'Add to topic does not cover the column header')
+  assert.ok(placed.menu.top >= placed.head.bottom - 1, `menu top ${placed.menu.top} vs header ${placed.head.bottom}`)
+  assert.ok(placed.menu.left >= 8 && placed.menu.right <= placed.vw - 7, 'menu stays inside the window')
+  assert.ok(placed.menu.bottom <= placed.vh - 7)
+  assert.ok(placed.menu.left < placed.btn.right + 8 && placed.menu.right > placed.btn.left - 8, 'menu lines up with the Add to topic button')
   await page.click('#add-to-menu button:has-text("Experiment")')
   await page.waitForSelector('#project-list .nav-item:has-text("Chapter") .count:text-is("1")')
   await page.waitForSelector('#project-list .nav-item:has-text("Experiment") .count:text-is("1")')
 
   await page.click('#project-list .nav-item:has-text("Chapter")')
   await rowCount(1)
-  assert.match(await page.locator('.rows .row .topic-tags').textContent(), /Experiment/)
+  const tagRow = page.locator('.rows .row.has-topics').first()
+  assert.match(await tagRow.locator('.topic-tags').textContent(), /Experiment/)
+  assert.equal(await tagRow.locator('.cell.title .topic-tags').count(), 1)
+  assert.equal(await tagRow.locator('.cell.authors .topic-tags').count(), 0, 'tags do not sit in the Authors column')
+  const chipStyle = await tagRow.locator('.topic-chip').first().evaluate((n) => {
+    const s = getComputedStyle(n)
+    return { fontSize: s.fontSize, weight: Number(s.fontWeight), bg: s.backgroundColor, dir: getComputedStyle(n.closest('.cell.title')).flexDirection }
+  })
+  assert.equal(chipStyle.fontSize, '12px')
+  assert.ok(chipStyle.weight >= 500, `chip weight ${chipStyle.weight}`)
+  assert.notEqual(chipStyle.bg, 'rgba(0, 0, 0, 0)')
+  assert.equal(chipStyle.dir, 'column', 'tags sit on their own line under the title')
   assert.match(await page.getAttribute('#search', 'placeholder'), /Chapter/)
   await page.fill('#search', 'rethinking')
   await rowCount(1)
@@ -543,7 +578,10 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   await rowCount(1)
 
   assert.match(await page.getAttribute('#btn-export', 'title'), /topic “Chapter”/)
-  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#btn-export')])
+  await page.click('#btn-export')
+  await page.waitForSelector('#export-dialog[open]')
+  assert.equal(await page.isChecked('#export-pdfs'), false)
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-download')])
   assert.equal(download.suggestedFilename(), 'Chapter.zip')
   const files = unzip(fs.readFileSync(await download.path()))
   assert.ok(files['Chapter.json'].includes('Statistical Rethinking'), 'the topic export includes references from its sub-topics')
@@ -557,7 +595,9 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   await page.click('.nav-item[data-project=""]')
   await page.click('.rows .row:has-text("Statistical Rethinking")', { button: 'right' })
   await page.waitForSelector('#row-menu:not([hidden])')
-  await page.click('#row-menu button:has-text("Published")')
+  await page.click('#row-menu .submenu-trigger:has-text("Add to topic")')
+  await page.waitForSelector('#row-menu .submenu:not([hidden])')
+  await page.click('#row-menu .submenu button:has-text("Published")')
   await page.waitForSelector('.rows .row:has-text("Statistical Rethinking") .topic-tags:has-text("Published")')
   const tags = await page.locator('.rows .row:has-text("Statistical Rethinking") .topic-tags').textContent()
   assert.match(tags, /Experiment/)
@@ -579,9 +619,16 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   const experiment = page.locator('#project-list .nav-item', { hasText: 'Experiment' })
   const published = page.locator('#project-list .nav-item', { hasText: 'Published' })
   await experiment.dragTo(published, { targetPosition: { x: 40, y: 14 } })
+  await until(async () => /Moved “Experiment” under “Published”/.test((await page.textContent('#toast')) || ''))
   await until(async () => (await snapshot()).projects.find((p) => p.name === 'Experiment')?.parent
     === (await snapshot()).projects.find((p) => p.name === 'Published')?.id)
   assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Experiment' }).getAttribute('data-depth'), '1')
+  await experiment.dragTo(page.locator('.nav-item[data-project=""]'), { targetPosition: { x: 40, y: 20 } })
+  await until(async () => /Moved “Experiment” to top level/.test((await page.textContent('#toast')) || ''))
+  await until(async () => (await snapshot()).projects.find((p) => p.name === 'Experiment')?.parent === undefined)
+  await experiment.dragTo(published, { targetPosition: { x: 40, y: 14 } })
+  await until(async () => (await snapshot()).projects.find((p) => p.name === 'Experiment')?.parent
+    === (await snapshot()).projects.find((p) => p.name === 'Published')?.id)
 
   await page.click('#project-list .nav-item:has-text("Published")')
   await page.click('#project-rename')
@@ -608,9 +655,21 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   await picker.close().catch(() => {})
 
   await page.click('#project-delete')
-  await page.waitForSelector('#confirm-dialog[open] #confirm-also:not([hidden])')
+  await page.waitForSelector('#confirm-dialog.roomy[open] #confirm-also:not([hidden])')
   assert.match(await page.textContent('#confirm-text'), /sub-topic/)
   assert.match(await page.textContent('#confirm-text'), /only to this topic/)
+  assert.equal((await page.getAttribute('#confirm-ok', 'class') || '').includes('danger'), false, 'Keep references is not a destructive button')
+  assert.match(await page.getAttribute('#confirm-also', 'class'), /danger-solid/)
+  const dialogBox = await page.$eval('#confirm-dialog', (n) => {
+    const box = n.getBoundingClientRect()
+    const text = n.querySelector('#confirm-text').getBoundingClientRect()
+    const line = parseFloat(getComputedStyle(n.querySelector('#confirm-text')).lineHeight)
+    return { width: box.width, textRight: text.right, boxRight: box.right, line }
+  })
+  assert.ok(dialogBox.width >= 480, `delete dialog width ${dialogBox.width}`)
+  assert.ok(dialogBox.textRight <= dialogBox.boxRight + 1, 'delete dialog text stays inside the box')
+  assert.ok(dialogBox.line >= 18, `line height ${dialogBox.line}`)
+  await assertDialogLaidOut('#confirm-dialog')
   await page.click('#confirm-ok')
   await page.waitForSelector('#view-title:text-is("All references")')
   assert.equal(await page.locator('#project-list .nav-item', { hasText: 'Published work' }).count(), 0)
@@ -634,4 +693,89 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   assert.equal(await page.locator('.rows .row:has-text("Topic only paper")').count(), 0)
   assert.equal(await page.textContent('#count-all'), String(libraryCount))
   await shot('60-topics')
+})
+
+test('topic chips show two names and +N, with the full list on hover', { skip }, async () => {
+  await page.click('.nav-item[data-project=""]')
+  for (const name of ['Alpha', 'Beta', 'Gamma']) {
+    await page.click('#project-new')
+    await page.fill('#name-input', name)
+    await page.click('#name-submit')
+    await page.waitForSelector(`#view-title:text-is("${name}")`)
+  }
+  await page.click('.nav-item[data-project=""]')
+  await page.click('.rows .row:has-text("Statistical Rethinking")')
+  for (const name of ['Alpha', 'Beta', 'Gamma']) {
+    await page.click('#btn-add-to')
+    await page.click(`#add-to-menu button:has-text("${name}")`)
+    await until(async () => new RegExp(name).test((await page.textContent('#toast')) || ''))
+  }
+  const tags = page.locator('.rows .row:has-text("Statistical Rethinking") .topic-tags')
+  await tags.waitFor()
+  assert.deepEqual(await tags.locator('.topic-chip').allTextContents(), ['Alpha', 'Beta', '+1'])
+  assert.equal(await tags.getAttribute('title'), 'Alpha, Beta, Gamma')
+  assert.equal(await tags.locator('.more').getAttribute('title'), 'Alpha, Beta, Gamma')
+  for (const name of ['Gamma', 'Beta', 'Alpha']) {
+    await page.click(`#project-list .nav-item:has-text("${name}")`)
+    await page.click('#project-delete')
+    await page.waitForSelector('#confirm-dialog[open]')
+    await page.click('#confirm-ok')
+    await page.waitForSelector('#view-title:text-is("All references")')
+  }
+})
+
+test('row menu stays usable with several PDFs, and export can include them', { skip }, async () => {
+  const item = (await snapshot()).items.find((i) => String(i.title).includes('Statistical Rethinking'))
+  const pdf = makePdf({ pages: ['(menu)Tj'] })
+  for (const name of ['One.pdf', 'Two.pdf', 'Three.pdf', 'Four.pdf']) {
+    const res = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(item.id)}&mode=copy`, server.url), {
+      method: 'POST', body: pdf,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': server.token, 'X-File-Name': encodeURIComponent(name) },
+    })
+    assert.equal(res.status, 200, await res.text())
+  }
+  await page.reload()
+  const row = page.locator(`.rows .row[data-id="${item.id}"]`)
+  await row.waitFor()
+  await row.click({ button: 'right' })
+  await page.waitForSelector('#row-menu:not([hidden])')
+  const fit = await page.evaluate(() => {
+    const menu = document.querySelector('#row-menu')
+    const button = (label) => [...menu.children].find((n) => n.tagName === 'BUTTON' && n.textContent.trim().startsWith(label))
+    const box = menu.getBoundingClientRect()
+    const inside = (el) => {
+      if (!el) return false
+      const r = el.getBoundingClientRect()
+      return r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1
+    }
+    const head = document.querySelector('.row.head').getBoundingClientRect()
+    return {
+      scroll: menu.scrollHeight > menu.clientHeight + 2,
+      edit: inside(button('Edit')),
+      del: inside(button('Delete')),
+      open: inside(button('Open PDF')),
+      belowHeader: box.top >= head.bottom - 1 || box.right <= head.left + 1,
+    }
+  })
+  assert.equal(fit.scroll, false, 'common actions fit without a scrollbar')
+  assert.equal(fit.edit, true)
+  assert.equal(fit.del, true)
+  assert.equal(fit.open, true)
+  assert.equal(fit.belowHeader, true, 'the row menu does not cover the column header')
+  await page.click('#row-menu .submenu-trigger:has-text("PDFs")')
+  await page.waitForSelector('#row-menu .submenu:not([hidden]) .pdf-line')
+  assert.ok(await page.locator('#row-menu .pdf-line').count() >= 4)
+  assert.match(await page.locator('#row-menu .pdf-line').first().textContent(), /Remove/)
+  await page.keyboard.press('Escape')
+  await page.click('.nav-item[data-project=""]')
+  await page.click('#btn-export')
+  await page.waitForSelector('#export-dialog[open]')
+  await page.check('#export-pdfs')
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export-download')])
+  const files = unzipRaw(fs.readFileSync(await download.path()))
+  const readme = files['README.txt'].toString('utf8')
+  assert.match(readme, /included: files\//)
+  assert.match(readme, /stored copy "One.pdf"/)
+  assert.ok(Object.keys(files).some((name) => name.endsWith('One.pdf')))
+  assert.equal(files[Object.keys(files).find((name) => name.endsWith('One.pdf'))].subarray(0, 5).toString('latin1'), '%PDF-')
 })

@@ -781,7 +781,12 @@ public final class Server {
         r.headers.put("Content-Type", binary ? format.mime : format.mime + "; charset=utf-8");
         r.headers.put("Content-Disposition", contentDisposition(name));
         r.headers.put("X-Item-Count", String.valueOf(items.size()));
-        r.body = format.render(items, base);
+        // PDFs are optional and only the zip can hold them. Omitting the flag keeps the bibliographic zip.
+        if (binary && Json.truthy(body.get("pdfs"))) {
+            List<String> ids = new ArrayList<>();
+            for (Map<String, Object> item : items) if (item.get("id") instanceof String) ids.add((String) item.get("id"));
+            r.body = Export.toZip(items, base, attachments.forExport(ids));
+        } else r.body = format.render(items, base);
         return r;
     }
 }

@@ -175,6 +175,15 @@ function topicNames(itemId) {
   return orderedTopics().filter(({ topic }) => topic.itemIds.includes(itemId)).map(({ topic }) => topic.name)
 }
 
+/** Chips under the title. Two names stay visible; the rest collapse to +N, and the full list is the tooltip. */
+function topicTagChips(names) {
+  if (!names.length) return null
+  const shown = names.slice(0, 2)
+  const chips = shown.map((name) => el('span', { class: 'topic-chip', title: name }, name))
+  if (names.length > shown.length) chips.push(el('span', { class: 'topic-chip more', title: names.join(', ') }, `+${names.length - shown.length}`))
+  return el('span', { class: 'topic-tags', title: names.join(', ') }, ...chips)
+}
+
 /** References that belong to this topic (or a sub-topic) and to nothing outside it. */
 function exclusiveIds(id) {
   const nodes = subtreeIds(id)
@@ -273,13 +282,13 @@ function renderRows() {
     const pdfs = filesOf(item.id)
     const names = topicNames(item.id)
     const title = el('span', { class: 'cell title', title: plain(item.title) },
-      pdfs.length ? pdfMark(pdfs.length) : null, titleText,
-      names.length ? el('span', { class: 'topic-tags', title: names.join(', ') }, names.join(', ')) : null)
+      el('span', { class: 'title-line' }, pdfs.length ? pdfMark(pdfs.length) : null, titleText),
+      topicTagChips(names))
     const journal = el('span', { class: 'cell journal', title: item['container-title'] || '' })
     journal.append(richTitle(item['container-title'] || item.publisher || ''))
     const dataset = { id: item.id }
     if (pdfs.length) dataset.hasPdf = '1'
-    return el('div', { class: `row${selected ? ' selected' : ''}`, role: 'row', dataset, draggable: 'true', 'aria-selected': String(selected) },
+    return el('div', { class: `row${selected ? ' selected' : ''}${names.length ? ' has-topics' : ''}`, role: 'row', dataset, draggable: 'true', 'aria-selected': String(selected) },
       el('span', { class: 'cell check' }, el('input', { type: 'checkbox', checked: selected, tabIndex: -1, 'aria-label': 'Select' })),
       title,
       el('span', { class: 'cell authors', title: authorsFull(item) }, authorsShort(item)),
@@ -341,7 +350,7 @@ function renderChrome() {
   all.indeterminate = n > 0 && n < state.visible.length
   all.disabled = state.visible.length === 0
   $('btn-export').disabled = state.visible.length === 0
-  $('btn-export').title = `Export ${scope().label}: CSL JSON + BibTeX + RIS in one zip`
+  $('btn-export').title = `Export ${scope().label}: CSL JSON, BibTeX and RIS. You can include PDFs.`
   const one = n === 1
   $('btn-edit').disabled = !one
   $('btn-add-pdf').disabled = !one
@@ -561,9 +570,16 @@ document.addEventListener('dragend', clearDropMarks)
 async function moveTopic(id, { parentId, index }) {
   const topic = state.projects.find((p) => p.id === id)
   if (!topic) return
+  const name = topic.name
+  const previous = topic.parent || null
+  const next = parentId || null
   try {
     await api('projects/move', { id, parentId, index })
     await refresh()
+    if (previous !== next) {
+      const parent = next ? state.projects.find((p) => p.id === next) : null
+      toast(next ? `Moved “${name}” under “${parent ? parent.name : 'topic'}”` : `Moved “${name}” to top level`)
+    }
   } catch (error) { fail(error) }
 }
 
@@ -644,10 +660,7 @@ function openTopicMenu(id, x, y) {
     itemBtn('Rename', () => renameTopic(topic)),
     itemBtn('Delete', () => deleteTopic(topic)),
   )
-  menu.hidden = false
-  const rect = menu.getBoundingClientRect()
-  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`
-  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`
+  placeMenu(menu, pointOf(x, y))
 }
 
 document.querySelector('.nav').addEventListener('contextmenu', (e) => {
@@ -687,8 +700,13 @@ function topicMenuItems(ids, { includeNew = true } = {}) {
 $('btn-add-to').addEventListener('click', (e) => {
   e.stopPropagation()
   const menu = $('add-to-menu')
+  const willOpen = menu.hidden
+  closeMenus()
+  if (!willOpen) return
   menu.replaceChildren(...topicMenuItems([...state.selected]))
-  toggleMenu($('btn-add-to'), menu)
+  placeMenu(menu, rectOf($('btn-add-to')))
+  $('btn-add-to').setAttribute('aria-expanded', 'true')
+  menu.querySelector('button')?.focus({ preventScroll: true })
 })
 
 $('btn-remove-from').addEventListener('click', async () => {
@@ -733,25 +751,139 @@ function closeMenus() {
   for (const m of document.querySelectorAll('.menu')) m.hidden = true
   for (const b of document.querySelectorAll('[aria-haspopup]')) b.setAttribute('aria-expanded', 'false')
 }
-function toggleMenu(button, menu) {
-  const open = menu.hidden
-  closeMenus()
-  menu.hidden = !open
-  button.setAttribute('aria-expanded', String(open))
-  if (open) menu.querySelector('button')?.focus({ preventScroll: true })
-}
 document.addEventListener('click', (e) => { if (!e.target.closest('.menu')) closeMenus() })
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || e.target.closest('dialog[open]')) return
+  if (document.querySelector('.menu:not([hidden])')) closeMenus()
+})
+
+const rectOf = (node) => {
+  const r = node.getBoundingClientRect()
+  return { left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height }
+}
+const pointOf = (x, y) => ({ left: x, right: x, top: y, bottom: y, width: 0, height: 0 })
+
+function headerBox() {
+  const head = document.querySelector('.table .row.head')
+  if (!head || head.hidden) return null
+  return head.getBoundingClientRect()
+}
+
+function hitsHeader(left, top, width, height, head) {
+  if (!head) return false
+  return left < head.right - 1 && left + width > head.left + 1 && top < head.bottom - 1 && top + Math.min(height, 280) > head.top + 1
+}
+
+/**
+ * Put a fixed menu next to `anchor` and inside the viewport.
+ * A control above the column header (Add to topic) opens just under that header, aligned with
+ * the control, so the menu does not cover the titles. Anywhere else the menu stays by the click
+ * and only shifts when it would actually cover the header.
+ */
+function placeMenu(menu, anchor) {
+  const margin = 8
+  menu.hidden = false
+  menu.style.visibility = 'hidden'
+  menu.style.maxHeight = 'none'
+  menu.style.left = '0px'
+  menu.style.top = '0px'
+  const width = menu.offsetWidth
+  const height = menu.scrollHeight
+  const head = headerBox()
+  let left = anchor.left
+  if (left + width > window.innerWidth - margin) left = anchor.right - width
+  left = Math.max(margin, Math.min(left, Math.max(margin, window.innerWidth - margin - width)))
+  let top = anchor.bottom + 4
+  if (height > window.innerHeight - margin - top && anchor.top - 4 - height >= margin) top = anchor.top - 4 - height
+  top = Math.max(margin, Math.min(top, Math.max(margin, window.innerHeight - margin - Math.min(height, 160))))
+  if (head && anchor.bottom <= head.top + 2) top = head.bottom + 4
+  else if (hitsHeader(left, top, width, height, head)) {
+    const beside = head.left - width - 4
+    if (beside >= margin) left = beside
+    else top = head.bottom + 4
+  }
+  top = Math.max(margin, Math.min(top, Math.max(margin, window.innerHeight - margin - 120)))
+  const available = Math.max(120, window.innerHeight - margin - top)
+  menu.style.maxHeight = `${available}px`
+  menu.style.left = `${Math.round(left)}px`
+  menu.style.top = `${Math.round(top)}px`
+  menu.style.visibility = ''
+}
+
+/** A flyout beside its trigger, flipped to the left when the right edge would leave the window. */
+function placeSubmenu(panel, trigger) {
+  const margin = 8
+  panel.hidden = false
+  panel.style.visibility = 'hidden'
+  panel.style.maxHeight = 'none'
+  panel.style.left = '0px'
+  panel.style.top = '0px'
+  const width = panel.offsetWidth
+  const height = panel.scrollHeight
+  const tr = trigger.getBoundingClientRect()
+  const head = headerBox()
+  let left = tr.right + 4
+  if (left + width > window.innerWidth - margin) left = tr.left - width - 4
+  left = Math.max(margin, Math.min(left, Math.max(margin, window.innerWidth - margin - width)))
+  let top = tr.top
+  if (top + height > window.innerHeight - margin) top = Math.max(margin, window.innerHeight - margin - Math.min(height, window.innerHeight - margin * 2))
+  if (hitsHeader(left, top, width, height, head)) top = Math.max(top, head.bottom + 4)
+  top = Math.max(margin, top)
+  const available = Math.max(120, window.innerHeight - margin - top)
+  panel.style.maxHeight = `${available}px`
+  panel.style.left = `${Math.round(left)}px`
+  panel.style.top = `${Math.round(top)}px`
+  panel.style.visibility = ''
+}
+
+function flyout(label, nodes) {
+  const panel = el('div', { class: 'menu submenu', role: 'menu', hidden: true })
+  panel.append(...nodes)
+  const trigger = el('button', {
+    type: 'button', role: 'menuitem', class: 'submenu-trigger', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    onclick: (e) => {
+      e.stopPropagation()
+      const menu = $('row-menu')
+      if (!panel.hidden) { panel.hidden = true; trigger.setAttribute('aria-expanded', 'false'); return }
+      for (const other of menu.querySelectorAll('.submenu')) if (other !== panel) other.hidden = true
+      for (const other of menu.querySelectorAll('.submenu-trigger')) if (other !== trigger) other.setAttribute('aria-expanded', 'false')
+      placeSubmenu(panel, trigger)
+      trigger.setAttribute('aria-expanded', 'true')
+    },
+  }, el('span', { class: 'truncate' }, label), el('span', { class: 'muted', 'aria-hidden': 'true' }, '▸'))
+  return el('div', { class: 'menu-sub' }, trigger, panel)
+}
 
 // ---------- export ----------
+
+function askExport(label) {
+  $('export-text').textContent = `Download ${label} as CSL JSON, BibTeX and RIS.`
+  $('export-pdfs').checked = false
+  const dialog = $('export-dialog')
+  dialog.returnValue = ''
+  dialog.showModal()
+  $('export-download').focus()
+  return new Promise((resolve) => {
+    const go = () => dialog.close($('export-pdfs').checked ? 'pdfs' : 'bib')
+    $('export-download').addEventListener('click', go)
+    dialog.addEventListener('close', () => {
+      $('export-download').removeEventListener('click', go)
+      const value = dialog.returnValue
+      resolve(value === 'pdfs' || value === 'bib' ? value : null)
+    }, { once: true })
+  })
+}
 
 $('btn-export').addEventListener('click', async () => {
   const { ids, name, label } = scope()
   if (!ids.length) return
+  const choice = await askExport(label)
+  if (!choice) return
   try {
     const res = await fetch('/api/export', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Zotlet-Token': TOKEN },
-      body: JSON.stringify({ format: 'zip', ids, name }),
+      body: JSON.stringify({ format: 'zip', ids, name, pdfs: choice === 'pdfs' }),
     })
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'Export failed')
     const disposition = res.headers.get('Content-Disposition') || ''
@@ -1127,6 +1259,8 @@ function promptName({ title, submit, value = '', action }) {
 function confirmAction({ title, text, confirm }) {
   const dialog = $('confirm-dialog')
   $('confirm-also').hidden = true
+  dialog.classList.remove('roomy')
+  $('confirm-ok').className = 'btn danger-solid'
   $('confirm-title').textContent = title
   $('confirm-text').textContent = text
   $('confirm-ok').textContent = confirm
@@ -1146,7 +1280,9 @@ function askDeleteTopic({ title, text }) {
   $('confirm-title').textContent = title
   $('confirm-text').textContent = text
   $('confirm-ok').textContent = 'Keep references'
+  $('confirm-ok').className = 'btn'
   $('confirm-also').hidden = false
+  dialog.classList.add('roomy')
   dialog.returnValue = ''
   dialog.showModal()
   $('confirm-ok').focus()
@@ -1159,6 +1295,8 @@ function askDeleteTopic({ title, text }) {
       $('confirm-ok').removeEventListener('click', keep)
       $('confirm-also').removeEventListener('click', items)
       $('confirm-also').hidden = true
+      $('confirm-ok').className = 'btn danger-solid'
+      dialog.classList.remove('roomy')
       const value = dialog.returnValue
       resolve(value === 'keep' || value === 'items' ? value : null)
     }, { once: true })
@@ -1347,22 +1485,23 @@ function openRowMenu(itemId, x, y) {
   if (files.length) parts.push(itemBtn('Open PDF', null, () => openPrimary(itemId)))
   parts.push(itemBtn('Add PDF…', null, () => addPdfTo(itemId)))
   if (files.length) {
-    parts.push(el('div', { class: 'sep' }))
-    for (const file of files) {
-      const hint = file.exists ? (file.primary ? 'Primary' : 'Make primary') : 'Missing'
-      parts.push(itemBtn(file.filename, hint, () => {
-        if (!file.exists) repick(file)
-        else if (!file.primary) setPrimaryFile(file.id)
-        else openPrimary(itemId)
-      }))
-      parts.push(itemBtn('Remove', file.filename, () => detachFile(file)))
-    }
+    parts.push(flyout(`PDFs (${files.length})`, files.map((file) => {
+      const hint = !file.exists ? 'Missing' : file.primary ? 'Primary' : 'Make primary'
+      return el('div', { class: 'pdf-line' },
+        el('button', { type: 'button', class: 'pdf-name', title: file.exists ? (file.primary ? 'Open' : 'Make primary') : 'Choose the file again', onclick: () => {
+          closeMenus()
+          if (!file.exists) repick(file)
+          else if (!file.primary) setPrimaryFile(file.id)
+          else openPrimary(itemId)
+        } }, file.filename),
+        el('span', { class: `hint${file.exists ? '' : ' missing'}` }, hint),
+        el('button', { type: 'button', class: 'mini danger', onclick: () => { closeMenus(); detachFile(file) } }, 'Remove'))
+    })))
   }
   parts.push(el('div', { class: 'sep' }))
   const ids = state.selected.has(itemId) ? [...state.selected] : [itemId]
   if (state.projects.length) {
-    parts.push(el('div', { class: 'menu-label' }, 'Add to topic'))
-    parts.push(...topicMenuItems(ids, { includeNew: true }))
+    parts.push(flyout('Add to topic', topicMenuItems(ids, { includeNew: true })))
     parts.push(el('div', { class: 'sep' }))
   }
   if (currentProject() && ids.some((id) => currentProject().itemIds.includes(id))) {
@@ -1372,10 +1511,7 @@ function openRowMenu(itemId, x, y) {
   const n = state.selected.has(itemId) ? state.selected.size : 1
   parts.push(itemBtn(n > 1 ? `Delete ${n}` : 'Delete', null, () => deleteSelected()))
   menu.replaceChildren(...parts)
-  menu.hidden = false
-  const rect = menu.getBoundingClientRect()
-  menu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`
-  menu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`
+  placeMenu(menu, pointOf(x, y))
 }
 
 $('btn-edit').addEventListener('click', () => {

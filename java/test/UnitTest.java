@@ -14,6 +14,32 @@ public class UnitTest {
         if (!ok) { failures++; System.out.println("FAIL " + what); }
     }
 
+    static int u16(byte[] b, int i) { return (b[i] & 0xff) | ((b[i + 1] & 0xff) << 8); }
+    static int u32(byte[] b, int i) { return (b[i] & 0xff) | ((b[i + 1] & 0xff) << 8) | ((b[i + 2] & 0xff) << 16) | ((b[i + 3] & 0xff) << 24); }
+
+    /** Read zotlet's zip (raw deflate, UTF-8 names) back into name → bytes. */
+    static Map<String, byte[]> unzipZip(byte[] zip) throws Exception {
+        int end = -1;
+        for (int i = zip.length - 22; i >= 0; i--) if (zip[i] == 0x50 && zip[i + 1] == 0x4b && zip[i + 2] == 0x05 && zip[i + 3] == 0x06) { end = i; break; }
+        if (end < 0) throw new IllegalStateException("not a zip");
+        Map<String, byte[]> files = new LinkedHashMap<>();
+        int p = u32(zip, end + 16), count = u16(zip, end + 10);
+        for (int k = count; k > 0; k--) {
+            int comp = u32(zip, p + 20), size = u32(zip, p + 24), nameLen = u16(zip, p + 28), extra = u16(zip, p + 30), comment = u16(zip, p + 32), offset = u32(zip, p + 42);
+            String name = new String(zip, p + 46, nameLen, java.nio.charset.StandardCharsets.UTF_8);
+            int start = offset + 30 + u16(zip, offset + 26) + u16(zip, offset + 28);
+            java.util.zip.Inflater inflater = new java.util.zip.Inflater(true);
+            inflater.setInput(zip, start, comp);
+            byte[] out = new byte[size];
+            int got = inflater.inflate(out);
+            inflater.end();
+            if (got != size) throw new IllegalStateException(name + " inflated " + got + " of " + size);
+            files.put(name, out);
+            p += 46 + nameLen + extra + comment;
+        }
+        return files;
+    }
+
     static void eq(Object actual, Object expected, String what) {
         check(Json.stringify(actual).equals(Json.stringify(expected)), what + ": expected " + Json.stringify(expected) + ", got " + Json.stringify(actual));
     }
@@ -106,7 +132,12 @@ public class UnitTest {
         topicModel.setScope("missing");
         check(topicModel.scope.isEmpty() && topicModel.rows.size() == 2, "an unknown topic is the whole library");
 
-        check("0.10.0".equals(Version.current()), "version is stamped: " + Version.current());
+        String expectedVersion = "dev";
+        for (String line : Files.readAllLines(Paths.get("package.json"))) {
+            java.util.regex.Matcher versionLine = java.util.regex.Pattern.compile("\"version\"\\s*:\\s*\"([^\"]+)\"").matcher(line);
+            if (versionLine.find()) { expectedVersion = versionLine.group(1); break; }
+        }
+        check(expectedVersion.equals(Version.current()), "version stamp " + Version.current() + " matches package.json " + expectedVersion);
         check(Integration.noCitationsMessage().contains("No citations found in this document")
             && Integration.noCitationsMessage().contains("本文没有找到引用"), "empty-refresh notice is bilingual");
         check(Integration.noCitationsMessage(true).contains("The bibliography has been cleared")
@@ -253,6 +284,45 @@ public class UnitTest {
             } catch (UserError e) {
                 check(e.getMessage().contains("No desktop"), "headless chooser: " + e.getMessage());
             } finally { System.clearProperty("zotlet.headless"); }
+
+            byte[] paper = pdf;
+            Map<String, Object> exportedCopy = Json.map(att.attachBytes("alpha2020", "Paper.pdf", paper).get("file"));
+            check(exportedCopy.get("path") != null, "export fixture has a stored copy");
+            Path link = attDir.resolve("linked.pdf");
+            Files.write(link, paper);
+            att.attachPath("alpha2020", "link", link.toString());
+            Files.delete(link);
+            Path keptLink = attDir.resolve("kept.pdf");
+            Files.write(keptLink, paper);
+            att.attachPath("alpha2020", "link", keptLink.toString());
+            att.attachBytes("beta2020", "Other.pdf", paper);
+            List<Attachments.PdfEntry> mine = att.forExport(Arrays.asList("alpha2020"));
+            check(mine.size() == 3, "export lists the copy, the missing link and the reachable link: " + mine.size());
+            List<Map<String, Object>> alpha = Arrays.asList(Json.obj("id", "alpha2020", "type", "article-journal", "title", "Alpha"));
+            byte[] withPdfs = Export.toZip(alpha, "Topic", mine);
+            Map<String, byte[]> zipped = unzipZip(withPdfs);
+            String readme = new String(zipped.get("README.txt"), java.nio.charset.StandardCharsets.UTF_8);
+            check(readme.contains("included: files/alpha2020/Paper.pdf (stored copy \"Paper.pdf\")"), "readme lists the stored copy: " + readme);
+            check(readme.contains("missing: \"linked.pdf\" (linked file not found:"), "readme lists the missing link: " + readme);
+            check(readme.contains("included: files/alpha2020/kept.pdf (linked original \"kept.pdf\")"), "readme lists the reachable link: " + readme);
+            check(!readme.contains("Other.pdf"), "a PDF from another reference is not listed");
+            check(java.util.Arrays.equals(paper, zipped.get("files/alpha2020/Paper.pdf")), "stored copy bytes round-trip");
+            check(java.util.Arrays.equals(paper, zipped.get("files/alpha2020/kept.pdf")), "linked original bytes round-trip");
+            check(!zipped.containsKey("files/beta2020/Other.pdf"), "the other reference's PDF is not in this zip");
+            String plain = new String(unzipZip(Export.toZip(alpha, "Topic")).get("README.txt"), java.nio.charset.StandardCharsets.UTF_8);
+            check(!plain.contains("\r\nPDFs\r\n"), "without the PDF option the zip stays bibliographic");
+            String none = new String(unzipZip(Export.toZip(alpha, "Topic", att.forExport(Arrays.asList("gamma")))).get("README.txt"), java.nio.charset.StandardCharsets.UTF_8);
+            check(none.contains("No PDFs are attached to these references."), "an explicit PDF export with none attached says so");
+
+            if (!java.awt.GraphicsEnvironment.isHeadless()) {
+                java.awt.Frame chooser = NativeDialog.chooserOwner();
+                try {
+                    check(chooser.isAlwaysOnTop() && chooser.isUndecorated(), "chooser owner is an always-on-top undecorated frame");
+                    check(chooser.getType() == java.awt.Window.Type.UTILITY, "chooser owner is a utility window");
+                    NativeDialog.raiseChooser(chooser);
+                    check(chooser.isVisible() && chooser.isFocusable(), "chooser owner is shown and can take focus");
+                } finally { chooser.dispose(); }
+            }
         } finally {
             try (java.util.stream.Stream<Path> walk = Files.walk(attDir)) {
                 walk.sorted(java.util.Comparator.reverseOrder()).forEach(p -> { try { Files.deleteIfExists(p); } catch (java.io.IOException e) { /* temp */ } });

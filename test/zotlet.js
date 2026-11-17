@@ -151,7 +151,7 @@ export async function tcpCommand(server, doc, command, choose) {
   return spec
 }
 
-export function unzip(buffer) {
+export function unzipRaw(buffer) {
   const files = {}
   const end = buffer.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]))
   let p = buffer.readUInt32LE(end + 16)
@@ -159,8 +159,12 @@ export function unzip(buffer) {
     const size = buffer.readUInt32LE(p + 20), nameLength = buffer.readUInt16LE(p + 28), extra = buffer.readUInt16LE(p + 30), comment = buffer.readUInt16LE(p + 32)
     const offset = buffer.readUInt32LE(p + 42), name = buffer.toString('utf8', p + 46, p + 46 + nameLength)
     const start = offset + 30 + buffer.readUInt16LE(offset + 26) + buffer.readUInt16LE(offset + 28)
-    files[name] = zlib.inflateRawSync(buffer.subarray(start, start + size)).toString('utf8')
+    files[name] = zlib.inflateRawSync(buffer.subarray(start, start + size))
     p += 46 + nameLength + extra + comment
   }
   return files
+}
+
+export function unzip(buffer) {
+  return Object.fromEntries(Object.entries(unzipRaw(buffer)).map(([name, data]) => [name, data.toString('utf8')]))
 }
