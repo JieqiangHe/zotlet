@@ -2,6 +2,16 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.11.1 — 2026-11-17
+
+- Dragging a topic onto **All references**, or onto another topic, shows “Moved … to top level” or
+  “Moved … under …” once the move is saved. In Chrome a real mouse drag highlighted All references
+  but never delivered the drop, so the topic stayed put and the notice never appeared.
+- A page left open from an older zotlet (or from before this one was restarted) shows a banner:
+  the server was restarted or updated, and the page needs to reload. Reload is one click, and it
+  happens on its own when you are not in the middle of editing. Requests from the old page are
+  still rejected.
+
 ## 0.11.0 — 2026-11-17
 
 - **Add to topic** opens next to its button, under the column header, and stays inside the window.

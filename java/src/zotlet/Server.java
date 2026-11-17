@@ -75,6 +75,8 @@ public final class Server {
     public final Citations citations;
     public final StyleRepo repository;
     public final String token;
+    /** Public id of this process, embedded in the page and returned by /api/ping. Not a credential. */
+    public final String session;
     public String url;
     public Integration integration;
     private ServerSocket socket;
@@ -90,6 +92,9 @@ public final class Server {
         byte[] t = new byte[24];
         new SecureRandom().nextBytes(t);
         this.token = hex(t);
+        byte[] sid = new byte[16];
+        new SecureRandom().nextBytes(sid);
+        this.session = hex(sid);
     }
 
     static String hex(byte[] b) {
@@ -307,7 +312,7 @@ public final class Server {
         int hash = pathname.indexOf('#');
         if (hash >= 0) pathname = pathname.substring(0, hash);
 
-        if (req.method.equals("GET") && pathname.equals("/api/ping")) return json(200, obj("app", "zotlet", "version", Version.current()));
+        if (req.method.equals("GET") && pathname.equals("/api/ping")) return json(200, obj("app", "zotlet", "version", Version.current(), "session", session));
         if (req.method.equals("GET") && STATIC.containsKey(pathname)) {
             String[] file = STATIC.get(pathname);
             Path source = options.home.pub.resolve(file[0]);
@@ -321,7 +326,7 @@ public final class Server {
                 return r;
             }
             String content = new String(Files.readAllBytes(source), StandardCharsets.UTF_8);
-            if (file[0].endsWith(".html")) content = content.replaceFirst("__ZOTLET_TOKEN__", token);
+            if (file[0].endsWith(".html")) content = content.replace("__ZOTLET_TOKEN__", token).replace("__ZOTLET_SESSION__", session);
             Reply r = new Reply();
             r.type = file[1];
             r.body = content.getBytes(StandardCharsets.UTF_8);

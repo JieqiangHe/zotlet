@@ -189,6 +189,10 @@ test('API: security checks and the static page', { skip }, async () => {
     assert.equal(host, 403, s.name)
     const html = await (await fetch(s.url)).text()
     assert.ok(html.includes(s.token))
+    const ping = await (await fetch(new URL('api/ping', s.url))).json()
+    assert.match(ping.session, /^[0-9a-f]{32}$/, 'ping advertises this process, not the page token')
+    assert.ok(html.includes(`name="zotlet-session" content="${ping.session}"`), 'the page and ping share a session id')
+    assert.notEqual(ping.session, s.token)
     for (const asset of ['app.js', 'style.css', 'theme.js', 'pick.html', 'pick.js']) {
       const res = await fetch(new URL(asset, s.url))
       assert.equal(res.status, 200, `${s.name} ${asset}`)

@@ -2,6 +2,7 @@
 
 const $ = (id) => document.getElementById(id)
 const TOKEN = document.querySelector('meta[name="zotlet-token"]').content
+const PAGE_SESSION = document.querySelector('meta[name="zotlet-session"]')?.content || ''
 const store = {
   get(key) { try { return localStorage.getItem(key) } catch { return null } },
   set(key, value) { try { localStorage.setItem(key, value) } catch { /* private mode */ } },
@@ -34,7 +35,11 @@ async function api(path, body) {
   let res
   try { res = await fetch(`/api/${path}`, init) } catch { throw new Error('Cannot reach zotlet. Is the server still running?') }
   const data = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`)
+  if (!res.ok) {
+    const message = data.error || `Request failed (${res.status})`
+    if (res.status === 403 && /out of date/i.test(message)) showStaleBanner()
+    throw new Error(message)
+  }
   return data
 }
 
@@ -131,7 +136,10 @@ function toast(message, kind = '') {
   clearTimeout(toastTimer)
   toastTimer = setTimeout(() => { t.hidden = true; try { t.hidePopover?.() } catch {} }, kind === 'error' ? 5000 : 2600)
 }
-const fail = (error) => toast(error.message || String(error), 'error')
+const fail = (error) => {
+  if (stale && /out of date/i.test(error.message || '')) return
+  toast(error.message || String(error), 'error')
+}
 
 function downloadBlob(blob, name) {
   const url = URL.createObjectURL(blob)
@@ -490,21 +498,37 @@ $('search-clear').addEventListener('click', () => { clearSearch(); $('search').f
 // Drag references onto a topic, or a topic onto a new parent / position.
 const DRAG_IDS = 'application/x-zotlet-ids'
 const DRAG_TOPIC = 'application/x-zotlet-topic'
+// Chrome's drag data store hides custom types from getData() until drop, and a real mouse
+// drag onto a non-draggable button (All references) never fires drop unless dragenter was
+// cancelled. The id is remembered here so both events can accept the drag, and dragend
+// finishes the move if the browser swallowed drop.
+let topicDrag = null
+let armedDrop = null
+let dragPoint = null
+let dropHandled = false
+let dragCancelled = false
+const eventElement = (node) => node && (node.nodeType === 1 ? node : node.parentElement)
 $('rows').addEventListener('dragstart', (e) => {
-  const row = e.target.closest('.row')
+  topicDrag = null
+  const row = eventElement(e.target)?.closest('.row')
   if (!row) return
   if (!state.selected.has(row.dataset.id)) select(row.dataset.id)
   e.dataTransfer.setData(DRAG_IDS, JSON.stringify([...state.selected]))
   e.dataTransfer.effectAllowed = 'copy'
 })
 $('project-list').addEventListener('dragstart', (e) => {
-  const t = e.target.closest('.nav-item')
+  const t = eventElement(e.target)?.closest('.nav-item')
   if (!t || !t.dataset.project) return
-  e.dataTransfer.setData(DRAG_TOPIC, t.dataset.project)
+  topicDrag = t.dataset.project
+  armedDrop = null
+  dragPoint = null
+  dropHandled = false
+  dragCancelled = false
+  e.dataTransfer.setData(DRAG_TOPIC, topicDrag)
   e.dataTransfer.effectAllowed = 'move'
 })
-const hasType = (e, type) => [...e.dataTransfer.types].includes(type)
-const navTarget = (e) => e.target.closest('.nav-item')
+const hasType = (e, type) => [...(e.dataTransfer?.types || [])].includes(type)
+const navTarget = (e) => eventElement(e.target)?.closest('.nav-item') || null
 function clearDropMarks() {
   for (const n of document.querySelectorAll('.nav-item.drop, .nav-item.drop-before, .nav-item.drop-after')) n.classList.remove('drop', 'drop-before', 'drop-after')
 }
@@ -532,40 +556,76 @@ function topicMove(dragged, target, where) {
   if (where === 'after') index += 1
   return { parentId, index }
 }
-document.querySelector('.nav').addEventListener('dragover', (e) => {
+function dragTopicId(e) {
+  if (topicDrag) return topicDrag
+  if (!hasType(e, DRAG_TOPIC)) return ''
+  return e.dataTransfer.getData(DRAG_TOPIC) || ''
+}
+/** A topic or reference drag the sidebar can accept, or null. */
+function acceptNavDrag(e) {
   const t = navTarget(e)
-  if (!t) return
-  const topicDrag = hasType(e, DRAG_TOPIC)
-  const refDrag = hasType(e, DRAG_IDS)
-  if (!topicDrag && !(refDrag && t.dataset.project)) return
-  if (topicDrag && !topicMove(e.dataTransfer.getData(DRAG_TOPIC) || 'pending', t, dropWhere(e, t)) && e.dataTransfer.getData(DRAG_TOPIC)) return
-  e.preventDefault()
-  e.dataTransfer.dropEffect = topicDrag ? 'move' : 'copy'
-  clearDropMarks()
-  if (topicDrag) {
+  if (!t) return null
+  const id = dragTopicId(e)
+  if (id) {
     const where = dropWhere(e, t)
-    t.classList.add(where === 'before' ? 'drop-before' : where === 'after' ? 'drop-after' : 'drop')
-  } else t.classList.add('drop')
-})
-document.querySelector('.nav').addEventListener('dragleave', (e) => {
+    const move = topicMove(id, t, where)
+    if (!move) return null
+    return { kind: 'topic', target: t, where, move, id }
+  }
+  if (hasType(e, DRAG_IDS) && t.dataset.project) return { kind: 'refs', target: t }
+  return null
+}
+function hoverNavDrag(e) {
+  const hit = acceptNavDrag(e)
+  if (!hit) return
+  e.preventDefault()
+  e.dataTransfer.dropEffect = hit.kind === 'topic' ? 'move' : 'copy'
+  dragPoint = { x: e.clientX, y: e.clientY }
+  clearDropMarks()
+  if (hit.kind === 'topic') {
+    armedDrop = hit
+    hit.target.classList.add(hit.where === 'before' ? 'drop-before' : hit.where === 'after' ? 'drop-after' : 'drop')
+  } else hit.target.classList.add('drop')
+}
+const nav = document.querySelector('.nav')
+nav.addEventListener('dragenter', hoverNavDrag)
+nav.addEventListener('dragover', hoverNavDrag)
+nav.addEventListener('dragleave', (e) => {
   const t = navTarget(e)
   if (t && !t.contains(e.relatedTarget)) t.classList.remove('drop', 'drop-before', 'drop-after')
 })
-document.querySelector('.nav').addEventListener('drop', (e) => {
+nav.addEventListener('drop', (e) => {
   const t = navTarget(e)
   if (!t) return
+  const hit = acceptNavDrag(e)
+  if (!hit) return
   e.preventDefault()
   clearDropMarks()
-  if (hasType(e, DRAG_TOPIC)) {
-    const move = topicMove(e.dataTransfer.getData(DRAG_TOPIC), t, dropWhere(e, t))
-    if (move) moveTopic(e.dataTransfer.getData(DRAG_TOPIC), move)
+  dropHandled = true
+  armedDrop = null
+  if (hit.kind === 'topic') {
+    const id = hit.id
+    topicDrag = null
+    moveTopic(id, hit.move)
     return
   }
-  if (!t.dataset.project || !hasType(e, DRAG_IDS)) return
   const ids = JSON.parse(e.dataTransfer.getData(DRAG_IDS) || '[]')
   addToProject(t.dataset.project, ids)
 })
-document.addEventListener('dragend', clearDropMarks)
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && topicDrag) dragCancelled = true }, true)
+document.addEventListener('dragend', (e) => {
+  const pending = !dropHandled && !dragCancelled ? armedDrop : null
+  const point = e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : dragPoint
+  const under = pending && point ? document.elementFromPoint(point.x, point.y) : null
+  const commit = pending && under && (pending.target === under || pending.target.contains(under)) ? pending : null
+  clearDropMarks()
+  topicDrag = null
+  armedDrop = null
+  dragPoint = null
+  dropHandled = false
+  dragCancelled = false
+  if (commit) moveTopic(commit.id, commit.move)
+})
 
 async function moveTopic(id, { parentId, index }) {
   const topic = state.projects.find((p) => p.id === id)
@@ -1713,7 +1773,46 @@ document.addEventListener('keydown', (e) => {
   }
 })
 
-// Pick up changes made elsewhere (CLI, another tab) when the window regains focus.
-window.addEventListener('focus', () => { if (!document.querySelector('dialog[open]')) refresh().catch(() => {}) })
+// A page left open across a restart still has the previous process's token. Ping compares the
+// session that served this page with the one running now; API calls keep rejecting the old token.
+let stale = false
+function unsavedEdit() { return !!document.querySelector('dialog[open]') }
+function serverLooksDifferent(ping) {
+  if (PAGE_SESSION && ping.session && ping.session !== PAGE_SESSION) return true
+  const shown = ($('app-version')?.textContent || '').replace(/^zotlet\s+/, '')
+  return !!(shown && ping.version && shown !== ping.version)
+}
+function showStaleBanner() {
+  const banner = $('stale-banner')
+  if (banner) banner.hidden = false
+  if (stale) return
+  stale = true
+  if (unsavedEdit()) return
+  const key = 'zotlet-stale-reload'
+  try {
+    if (sessionStorage.getItem(key) === PAGE_SESSION) return
+    sessionStorage.setItem(key, PAGE_SESSION)
+  } catch { /* private mode: reload once anyway */ }
+  location.reload()
+}
+async function checkSession() {
+  if (stale) return
+  let ping
+  try {
+    const res = await fetch('/api/ping')
+    if (!res.ok) return
+    ping = await res.json()
+  } catch { return }
+  if (serverLooksDifferent(ping)) showStaleBanner()
+}
+$('stale-reload')?.addEventListener('click', () => location.reload())
 
+// Pick up changes made elsewhere (CLI, another tab) when the window regains focus.
+window.addEventListener('focus', () => {
+  checkSession()
+  if (!document.querySelector('dialog[open]')) refresh().catch((error) => { if (!stale) fail(error) })
+})
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkSession() })
+
+checkSession()
 refresh().catch(fail)
