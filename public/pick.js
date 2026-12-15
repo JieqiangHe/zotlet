@@ -61,7 +61,8 @@ function richTitle(value) {
 const haystack = (item) => [item.id, plain(item.title), item['container-title'], item['container-title-short'], yearOf(item), item.DOI, item.PMID,
   ...(item.author || []).map((n) => `${n.given || ''} ${nameOf(n)}`), ...(item.editor || []).map(nameOf)].join(' ').toLowerCase()
 
-const state = { data: null, chosen: [], extras: {}, active: null, cursor: 0, visible: [], finished: false, locatorOpen: false }
+// kept: locator / label / prefix / suffix an existing citation already carries, handed back unchanged.
+const state = { data: null, chosen: [], kept: {}, cursor: 0, visible: [], finished: false }
 
 // ---------- citation mode ----------
 
@@ -121,15 +122,6 @@ function renderItems() {
   renderChosen()
 }
 
-function emptyExtra() { return { label: 'page', locator: '', prefix: '', suffix: '' } }
-
-function hasExtra(extra) { return Boolean(extra && (extra.locator || extra.prefix || extra.suffix)) }
-
-function ensureExtra(id) {
-  if (!state.extras[id]) state.extras[id] = emptyExtra()
-  return state.extras[id]
-}
-
 function renderChosen() {
   const box = $('pick-chosen')
   box.replaceChildren()
@@ -138,59 +130,19 @@ function renderChosen() {
   for (const id of state.chosen) {
     const item = byId.get(id)
     const label = `${authorsShort(item) || plain(item.title).slice(0, 30)} ${yearOf(item)}`.trim()
-    box.append(el('span', { class: `chip${id === state.active ? ' active' : ''}`, title: plain(item.title),
-      onclick: (e) => { if (e.target.closest('button')) return; state.active = id; renderChosen() } },
+    box.append(el('span', { class: 'chip', title: plain(item.title) },
       el('span', {}, label),
       el('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: (e) => { e.stopPropagation(); toggle(id) } }, '×')))
   }
   $('pick-ok').disabled = !state.chosen.length
-  const more = $('pick-more')
-  if (more) {
-    more.hidden = !state.chosen.length
-    more.setAttribute('aria-expanded', String(Boolean(state.chosen.length && state.locatorOpen)))
-  }
-  // The locator fields stay out of the way: they open with the “…” button next to Insert.
-  if ($('pick-locator')) $('pick-locator').hidden = !(state.chosen.length && state.locatorOpen)
-  syncLocator()
-}
-
-function toggleLocator() {
-  if (!state.chosen.length) return
-  state.locatorOpen = !state.locatorOpen
-  renderChosen()
-  if (state.locatorOpen) $('pick-page')?.focus()
-  else $('pick-search')?.focus()
-}
-
-function syncLocator() {
-  const bar = $('pick-locator')
-  if (!bar || bar.hidden) return
-  const on = Boolean(state.active && state.chosen.includes(state.active))
-  const extra = on ? ensureExtra(state.active) : emptyExtra()
-  const name = $('pick-locator-item')
-  if (name) {
-    const item = on ? state.data.items.find((i) => i.id === state.active) : null
-    name.textContent = item ? `${authorsShort(item) || plain(item.title).slice(0, 30)} ${yearOf(item)}`.trim() : ''
-  }
-  for (const [id, key] of [['pick-page', 'locator'], ['pick-prefix', 'prefix'], ['pick-suffix', 'suffix']]) {
-    const field = $(id)
-    if (!field) continue
-    field.disabled = !on
-    if (field.value !== extra[key]) field.value = extra[key]
-  }
 }
 
 function toggle(id) {
   const k = state.chosen.indexOf(id)
   if (k >= 0) {
     state.chosen.splice(k, 1)
-    delete state.extras[id]
-    if (state.active === id) state.active = state.chosen.at(-1) || null
-  } else {
-    state.chosen.push(id)
-    ensureExtra(id)
-    state.active = id
-  }
+    delete state.kept[id]
+  } else state.chosen.push(id)
   renderItems()
 }
 
@@ -234,9 +186,8 @@ async function submit() {
   try {
     const bookmarks = $('pick-bookmarks').hidden ? undefined : $('pick-bookmarks').querySelector('input').checked
     const citationItems = state.chosen.map((id) => {
-      const extra = state.extras[id] || emptyExtra()
-      const item = { id }
-      for (const k of ['locator', 'label', 'prefix', 'suffix']) if (extra[k]) item[k] = extra[k]
+      const item = { id, ...(state.kept[id] || {}) }
+      if (!item.locator) delete item.label
       return item
     })
     await api('pick/done', cite ? { id: ID, ids: state.chosen, citationItems, style: state.data.askStyle ? $('pick-style').value : undefined }
@@ -288,24 +239,9 @@ window.addEventListener('pagehide', () => {
   } catch { /* page is going away */ }
 })
 
-function bindLocator() {
-  const bar = $('pick-locator')
-  if (!bar) return
-  for (const [id, key] of [['pick-page', 'locator'], ['pick-prefix', 'prefix'], ['pick-suffix', 'suffix']]) {
-    const field = $(id)
-    if (!field) continue
-    field.addEventListener('input', () => {
-      if (!state.active) return
-      ensureExtra(state.active)[key] = field.value
-    })
-  }
-}
-
 async function init() {
   $('pick-cancel').addEventListener('click', cancel)
   $('pick-ok').addEventListener('click', submit)
-  $('pick-more')?.addEventListener('click', toggleLocator)
-  bindLocator()
   // Focus the search field immediately so the first keystroke is not lost while the request is in flight.
   $('pick-search')?.focus()
   try {
@@ -325,8 +261,6 @@ async function init() {
     $('pick-project').hidden = true
     $('pick-style').hidden = true
     $('pick-chosen').hidden = true
-    if ($('pick-locator')) $('pick-locator').hidden = true
-    if ($('pick-more')) $('pick-more').hidden = true
     $('pick-ok').textContent = 'Apply'
     if (typeof data.bookmarks === 'boolean') {
       const box = $('pick-bookmarks'), input = box.querySelector('input')
@@ -345,15 +279,13 @@ async function init() {
   // Newest additions first, like the library list.
   data.items.reverse()
   state.chosen = data.selected.filter((id) => data.items.some((i) => i.id === id))
+  // A citation being edited may already have a locator / prefix / suffix: keep them, the picker does not edit them.
   for (const item of (data.selectedItems || [])) {
     if (!item || !state.chosen.includes(item.id)) continue
-    state.extras[item.id] = { ...emptyExtra(), ...item }
+    const keep = {}
+    for (const k of ['locator', 'label', 'prefix', 'suffix']) if (item[k]) keep[k] = item[k]
+    state.kept[item.id] = keep
   }
-  for (const id of state.chosen) ensureExtra(id)
-  state.active = state.chosen.at(-1) || null
-  // The locator fields open with the “…” button next to Insert, or at once when a citation that already has a
-  // page, prefix or suffix is being edited.
-  state.locatorOpen = state.chosen.some((id) => hasExtra(state.extras[id]))
   if (state.chosen.length) $('pick-title').textContent = 'Edit citation'
   $('pick-ok').textContent = state.chosen.length ? 'Update' : 'Insert'
   $('pick-project').replaceChildren(el('option', { value: '' }, 'All references'),

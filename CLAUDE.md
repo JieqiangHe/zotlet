@@ -260,13 +260,14 @@ It runs Zotero's document session (`runSession`) for two clients:
   `setShape`), 600×380, 32px rows, 16px search line; **a click puts a reference into the citation or takes it
   out** (`Model.toggle`), a double click inserts, Enter as before. No bottom bar in citation mode (the user: "still ugly, the bottom").
   **0.13.0 layout (the user, screenshot of 0.12.0: "太丑…像把功能硬塞上去的")**: under the search line comes the
-  chips row (chosen references; tags, not buttons — the active one is a soft accent chip, only Insert is
-  accent-filled), then a details row: a small **…** button and the accent **Insert** pill at the right end; with
-  nothing chosen the row shows a muted "Choose references below" instead of the button (the chips row is then
-  empty), so the header is two clean lines. **0.14.0 (the user, screenshot: "这几个function的功能日常可以隐藏…放的位置在别的地方")**:
-  the quiet underline fields **Page / Prefix / Suffix** are no longer on the details row; the **…** button
-  next to Insert opens them in a row below it (again to close), and they open by themselves when the citation
-  being edited already has a locator, prefix or suffix (`QuickPick.Model.hasLocator`; pick.js the same). The style picker keeps a bottom bar with plain Cancel / Use style buttons + the checkbox. `QuickPick.warm()` (server start) reads the
+  chips row (chosen references; tags, not buttons — only Insert is accent-filled), then a details row with
+  the accent **Insert** pill at the right end; with nothing chosen the row shows a muted "Choose references
+  below" (the chips row is then empty), so the header is two clean lines. **0.14.0 (the user: "这个功能其实我感觉也不需要，不然删除了吧")**:
+  the quiet underline fields **Page / Prefix / Suffix** are gone from both pickers (Java's and the browser's),
+  together with the chip "active" state they edited. A citation being edited that already carries a
+  `locator` / `prefix` / `suffix` (from Zotero, Word or an older zotlet) keeps them: the picker hands those
+  values back unchanged (`QuickPick.Model.keepExisting` / `state.kept` in pick.js) and zotlet still formats
+  them; no new ones can be set from zotlet. The style picker keeps a bottom bar with plain Cancel / Use style buttons + the checkbox. `QuickPick.warm()` (server start) reads the
   system colours and the font list once, so the first pop-up opens at once (`dark()` re-reads in the background).
   `QuickPick.Model` holds the behaviour without AWT (UnitTest.java); `test/popup.test.js` opens the real
   window on Xvfb (`java/test/PickWindowTest.java`, screenshots with `ZOTLET_SCREENSHOTS`) and answers a

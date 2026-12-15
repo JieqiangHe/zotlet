@@ -112,6 +112,13 @@ public class UnitTest {
         check(m.highlighted() == null && m.result(null, null) == null, "nothing to insert");
         m.filter("4-mu"); m.move(5); m.move(-9);
         eq(m.result(null, null), Json.obj("ids", Json.arr("he2023"), "citationItems", Json.arr(Json.obj("id", "he2023"))), "Enter with nothing chosen takes the highlighted reference");
+        // A citation being edited keeps the page / prefix / suffix it already has (the picker no longer edits them).
+        QuickPick.Model keptModel = new QuickPick.Model(Json.obj("mode", "cite", "style", "nature", "askStyle", false, "items", items, "selected", Json.arr("he2023"),
+            "selectedItems", Json.arr(Json.obj("id", "he2023", "locator", "737", "label", "page", "prefix", "see", "suffix", "for details"))));
+        eq(Json.list(keptModel.result(null, null).get("citationItems")).get(0),
+            Json.obj("id", "he2023", "locator", "737", "label", "page", "prefix", "see", "suffix", "for details"), "existing locator / prefix / suffix are handed back unchanged");
+        QuickPick.Model plainModel = new QuickPick.Model(Json.obj("mode", "cite", "style", "nature", "askStyle", false, "items", items, "selected", Json.arr("he2023")));
+        eq(Json.list(plainModel.result(null, null).get("citationItems")).get(0), Json.obj("id", "he2023"), "a citation without them gets only its id");
         QuickPick.Model sm = new QuickPick.Model(Picker.nativeSpec(Json.obj("mode", "style", "style", "cell", "bookmarks", false), styles, null));
         check("cell".equals(sm.highlighted().get("id")), "the document's style is highlighted");
         sm.filter("nat");

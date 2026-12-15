@@ -332,26 +332,14 @@ test('citation picker (opened by Word / WPS): search, select, insert; style pick
   await picker.fill('#pick-search', 'rethinking')
   await until(async () => (await picker.locator('#pick-rows .row').count()) === 1)
   const picked = await picker.getAttribute('#pick-rows .row', 'data-id')
-  // The page / prefix / suffix line stays closed: the "…" button next to Insert opens it.
-  assert.ok(await picker.locator('#pick-locator').isHidden(), 'the locator line is hidden before anything is chosen')
-  assert.ok(await picker.locator('#pick-more').isHidden(), 'no … button before anything is chosen')
+  // The picker has no page / prefix / suffix fields any more (removed).
+  assert.equal(await picker.locator('#pick-locator').count(), 0, 'no locator line')
+  assert.equal(await picker.locator('#pick-more').count(), 0, 'no … button')
   await picker.click('#pick-rows .row')
-  assert.ok(await picker.locator('#pick-locator').isHidden(), 'choosing a reference keeps the locator line closed')
-  assert.ok(await picker.locator('#pick-more').isVisible(), 'the … button appears with the selection')
-  assert.equal(await picker.getAttribute('#pick-more', 'aria-expanded'), 'false')
   assert.equal(await picker.isDisabled('#pick-ok'), false)
   await picker.fill('#pick-search', '')
   await picker.selectOption('#pick-style', 'cell')
   if (SHOTS) await picker.screenshot({ path: path.join(SHOTS, '20-picker.png') })
-  await picker.click('#pick-more')
-  assert.ok(await picker.locator('#pick-locator').isVisible(), 'the … button opens the locator line')
-  assert.equal(await picker.getAttribute('#pick-more', 'aria-expanded'), 'true')
-  assert.equal(await picker.getAttribute('#pick-page', 'placeholder'), 'Page')
-  await picker.fill('#pick-page', '12')
-  if (SHOTS) await picker.screenshot({ path: path.join(SHOTS, '20b-picker-locator.png') })
-  await picker.click('#pick-more')
-  assert.ok(await picker.locator('#pick-locator').isHidden(), 'clicking … again closes it')
-  assert.equal(await picker.getAttribute('#pick-more', 'aria-expanded'), 'false')
   await picker.setViewportSize({ width: 700, height: 600 })
   assert.ok(await picker.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal overflow')
   if (SHOTS) await picker.screenshot({ path: path.join(SHOTS, '21-picker-narrow.png') })
@@ -360,25 +348,25 @@ test('citation picker (opened by Word / WPS): search, select, insert; style pick
   assert.equal(doc.fields.length, 1, 'the citation was inserted')
   const citeItems = JSON.parse(doc.fields[0].code.slice(doc.fields[0].code.indexOf('{'))).citationItems
   assert.deepEqual(citeItems.map((c) => c.id), [picked])
-  assert.equal(citeItems[0].locator, '12', 'a page typed while the line was open is kept when it is closed')
+  assert.equal(citeItems[0].locator, undefined, 'a new citation carries no locator')
   assert.match(doc.data, /styles\/cell/)
   await picker.waitForSelector('#pick-message:not([hidden])')
   await picker.close().catch(() => {})
 
-  // Editing a citation that already has a page: the locator line opens by itself.
+  // Editing a citation that already has a page keeps it: the picker no longer edits page / prefix / suffix.
   const editing = fakeDocument()
   editing.fields.push({ id: 'f1', code: `ITEM CSL_CITATION ${JSON.stringify({ citationID: 'abcd1234', properties: {}, citationItems: [
-    { id: picked, locator: '7', label: 'page', itemData: { id: picked, title: 'Statistical Rethinking', author: [{ family: 'McElreath', given: 'Richard' }], issued: { 'date-parts': [[2020]] } } }] })}`, text: '(McElreath, 2020, p. 7)' })
+    { id: picked, locator: '7', label: 'page', prefix: 'see', itemData: { id: picked, title: 'Statistical Rethinking', author: [{ family: 'McElreath', given: 'Richard' }], issued: { 'date-parts': [[2020]] } } }] })}`, text: '(McElreath, 2020, p. 7)' })
   editing.cursor = 'f1'
   const editDone = httpCommand(server, editing, 'addEditCitation')
   const editPage = await page.context().newPage()
   await editPage.goto(await nextPicker())
-  await editPage.waitForSelector('#pick-rows .row')
-  assert.ok(await editPage.locator('#pick-locator').isVisible(), 'a citation with a locator is edited with the line open')
-  assert.equal(await editPage.getAttribute('#pick-more', 'aria-expanded'), 'true')
-  assert.equal(await editPage.inputValue('#pick-page'), '7')
-  await editPage.click('#pick-cancel')
+  await editPage.waitForSelector('#pick-rows .row.selected')
+  assert.equal(await editPage.locator('#pick-locator').count(), 0)
+  await editPage.click('#pick-ok')
   await editDone
+  const editedItems = JSON.parse(editing.fields[0].code.slice(editing.fields[0].code.indexOf('{'))).citationItems
+  assert.deepEqual([editedItems[0].locator, editedItems[0].label, editedItems[0].prefix], ['7', 'page', 'see'], 'the page and prefix it already had are kept')
   await editPage.close().catch(() => {})
 
   const prefs = fakeDocument()

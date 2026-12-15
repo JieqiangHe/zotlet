@@ -93,10 +93,9 @@ public final class QuickPick {
         private final List<Map<String, Object>> all = new ArrayList<>();
         public List<Map<String, Object>> rows = new ArrayList<>();
         public final List<String> chosen = new ArrayList<>();
-        /** locator / label / prefix / suffix for each chosen id. */
-        public final Map<String, Map<String, String>> extras = new LinkedHashMap<>();
-        /** The chip whose page / prefix / suffix fields are being edited. */
-        public String active;
+        /** locator / label / prefix / suffix an existing citation already carries for a chosen id. The picker does
+         *  not edit them any more; it hands them back unchanged so editing a citation does not drop them. */
+        private final Map<String, Map<String, String>> extras = new LinkedHashMap<>();
         public int cursor = -1;
         /** "" is the whole library. Otherwise the topic whose references (and its sub-topics') are listed. */
         public String scope = "";
@@ -117,10 +116,7 @@ public final class QuickPick {
             if (cite && list(spec.get("selected")) != null) {
                 for (Object id : list(spec.get("selected"))) if (byId(Json.jsString(id)) != null && !chosen.contains(Json.jsString(id))) chosen.add(Json.jsString(id));
             }
-            if (cite) {
-                for (String id : chosen) ensureExtra(id);
-                if (!chosen.isEmpty()) active = chosen.get(chosen.size() - 1);
-            }
+            if (cite) for (String id : chosen) keepExisting(id);
             filter("");
             if (!cite) for (int i = 0; i < rows.size(); i++) if (rows.get(i).get("id").equals(spec.get("style"))) cursor = i;
         }
@@ -186,52 +182,16 @@ public final class QuickPick {
             return "No references match";
         }
 
-        void ensureExtra(String id) {
-            if (id == null || extras.containsKey(id)) return;
+        void keepExisting(String id) {
+            if (id == null || extras.containsKey(id) || !cite) return;
             Map<String, String> m = new LinkedHashMap<>();
-            m.put("label", "page");
-            m.put("locator", "");
-            m.put("prefix", "");
-            m.put("suffix", "");
             List<Object> selectedItems = list(spec.get("selectedItems"));
             if (selectedItems != null) for (Object o : selectedItems) {
                 Map<String, Object> it = map(o);
                 if (!id.equals(Json.jsString(it.get("id")))) continue;
-                for (String k : Picker.CITATION_FIELDS) {
-                    if (it.get(k) instanceof String) m.put(k, (String) it.get(k));
-                }
-                if (m.get("label") == null || m.get("label").isEmpty()) m.put("label", "page");
+                for (String k : Picker.CITATION_FIELDS) if (it.get(k) instanceof String) m.put(k, (String) it.get(k));
             }
             extras.put(id, m);
-        }
-
-        public void selectChip(String id) {
-            if (chosen.contains(id)) active = id;
-        }
-
-        /** True when a chosen reference already has a page, prefix or suffix (its locator fields open at once). */
-        public boolean hasLocator() {
-            for (String id : chosen) {
-                Map<String, String> extra = extras.get(id);
-                if (extra == null) continue;
-                for (String k : new String[]{"locator", "prefix", "suffix"}) {
-                    String v = extra.get(k);
-                    if (v != null && !Text.trim(v).isEmpty()) return true;
-                }
-            }
-            return false;
-        }
-
-        public void setExtra(String key, String value) {
-            if (active == null) return;
-            ensureExtra(active);
-            extras.get(active).put(key, value == null ? "" : value);
-        }
-
-        public String extra(String key) {
-            Map<String, String> m = active == null ? null : extras.get(active);
-            if (m == null || m.get(key) == null) return "";
-            return m.get(key);
         }
 
         private Map<String, Object> byId(String id) {
@@ -274,8 +234,7 @@ public final class QuickPick {
             if (h != null && !chosen.contains(h.get("id"))) {
                 String id = (String) h.get("id");
                 chosen.add(id);
-                ensureExtra(id);
-                active = id;
+                keepExisting(id);
             }
         }
 
@@ -287,12 +246,8 @@ public final class QuickPick {
             String id = (String) rows.get(row).get("id");
             if (!chosen.remove(id)) {
                 chosen.add(id);
-                ensureExtra(id);
-                active = id;
-            } else {
-                extras.remove(id);
-                if (id.equals(active)) active = chosen.isEmpty() ? null : chosen.get(chosen.size() - 1);
-            }
+                keepExisting(id);
+            } else extras.remove(id);
         }
 
         public boolean removeLast() {
@@ -331,7 +286,6 @@ public final class QuickPick {
         public void remove(String id) {
             chosen.remove(id);
             extras.remove(id);
-            if (id.equals(active)) active = chosen.isEmpty() ? null : chosen.get(chosen.size() - 1);
         }
 
         /** The answer (the shape Picker.parseResult checks), or null when there is nothing to answer yet. */
@@ -377,7 +331,7 @@ public final class QuickPick {
     /** The page's palette (public/style.css), light and dark. */
     static final class Theme {
         final boolean dark;
-        final Color card, bar, line, text, soft, muted, accent, accentHover, onAccent, ink, row, key, chip, under;
+        final Color card, bar, line, text, soft, muted, accent, accentHover, onAccent, row, key, chip, under;
 
         Theme(boolean dark) {
             this.dark = dark;
@@ -387,11 +341,10 @@ public final class QuickPick {
             text = new Color(dark ? 0xecebe6 : 0x1f1e1c);
             soft = new Color(dark ? 0xc3c1b8 : 0x57554f);
             muted = new Color(dark ? 0x8f8d85 : 0x78756c);
-            // The page's accent (svguest's blue): --accent, --accent-hover, --accent-ink, --chip-bg.
+            // The page's accent (svguest's blue): --accent, --accent-hover, --chip-bg.
             accent = new Color(dark ? 0x4c8df6 : 0x1a73e8);
             accentHover = new Color(dark ? 0x619bf7 : 0x1765cc);
             onAccent = new Color(dark ? 0x1f1e1d : 0xffffff);
-            ink = new Color(dark ? 0x8bb8ff : 0x1453b0);
             row = new Color(dark ? 0x32312e : 0xefece4);
             key = new Color(dark ? 0x3a3936 : 0xe9e5db);
             chip = new Color(dark ? 0x2a3a55 : 0xe8f0fe);
@@ -530,16 +483,10 @@ public final class QuickPick {
         final boolean glass;
         final int pad;
         JComponent head, chips, foot, note;
-        LocatorBar locator;
         InsertPill insertPill;
-        MorePill morePill;
-        JPanel locatorRow;
         JLabel hint;
         Hint primary, second;
         KeyEventDispatcher stealKeys;
-        String locatorShown;
-        /** The page / prefix / suffix fields are closed until “…” is clicked (or a citation with values is edited). */
-        boolean locatorOpen;
 
         Window(Model model, CompletableFuture<Map<String, Object>> answer, Theme theme) {
             this.model = model;
@@ -554,7 +501,6 @@ public final class QuickPick {
             pad = 0;
             field = new Search();
             list = new Rows();
-            locatorOpen = model.cite && model.hasLocator();
             build();
         }
 
@@ -597,9 +543,7 @@ public final class QuickPick {
             headPanel.setOpaque(false);
             headPanel.add(line, BorderLayout.NORTH);
             if (model.cite) {
-                locator = new LocatorBar();
                 insertPill = new InsertPill();
-                morePill = new MorePill();
                 JPanel chipsRow = new JPanel(new BorderLayout());
                 chipsRow.setOpaque(false);
                 chipsRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
@@ -612,22 +556,13 @@ public final class QuickPick {
                 hint = new JLabel("Choose references below");
                 hint.setFont(font(12, false));
                 hint.setForeground(t.muted);
-                hint.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
                 detail.add(hint);
-                // The page / prefix / suffix fields stay out of the way: this row is just “…” and Insert.
-                detail.add(morePill);
                 detail.add(Box.createHorizontalGlue());
                 detail.add(insertPill);
-                locatorRow = new JPanel(new BorderLayout());
-                locatorRow.setOpaque(false);
-                locatorRow.setBorder(BorderFactory.createEmptyBorder(0, 16, 6, 12));
-                locatorRow.add(locator, BorderLayout.WEST);
-                locatorRow.setVisible(false);
                 JPanel below = new JPanel(new BorderLayout());
                 below.setOpaque(false);
                 below.add(chipsRow, BorderLayout.NORTH);
-                below.add(detail, BorderLayout.CENTER);
-                below.add(locatorRow, BorderLayout.SOUTH);
+                below.add(detail, BorderLayout.SOUTH);
                 headPanel.add(below, BorderLayout.SOUTH);
             }
             head = headPanel;
@@ -767,32 +702,10 @@ public final class QuickPick {
             second.setVisible(false);
             boolean chosen = !model.chosen.isEmpty();
             if (insertPill != null) insertPill.setVisible(model.highlighted() != null || chosen);
-            if (morePill != null) { morePill.setVisible(chosen); morePill.setOpen(locatorOpen); }
             if (hint != null) hint.setVisible(!chosen);
-            boolean showLocator = chosen && locatorOpen;
-            if (locator != null) {
-                locator.setVisible(showLocator);
-                String sig = String.valueOf(model.active) + "/" + model.chosen;
-                if (showLocator && !sig.equals(locatorShown)) { locatorShown = sig; locator.load(); }
-                locator.revalidate();
-                locator.repaint();
-            }
-            if (locatorRow != null) { locatorRow.setVisible(showLocator); locatorRow.revalidate(); locatorRow.repaint(); }
-            for (JComponent c : new JComponent[]{primary, second, note, chips, hint, insertPill, morePill, locatorRow}) { if (c != null) { c.revalidate(); c.repaint(); } }
+            for (JComponent c : new JComponent[]{primary, second, note, chips, hint, insertPill}) { if (c != null) { c.revalidate(); c.repaint(); } }
             dialog.getContentPane().repaint();
         }
-
-        /** The “…” button next to Insert: show or hide the page / prefix / suffix row. */
-        public void toggleLocator() {
-            if (model.chosen.isEmpty()) return;
-            locatorOpen = !locatorOpen;
-            render();
-            if (locatorOpen) { locator.load(); locator.page.requestFocusInWindow(); }
-            else field.requestFocusInWindow();
-        }
-
-        /** Are the page / prefix / suffix fields showing? (For the window test.) */
-        public boolean locatorShowing() { return locatorRow != null && locatorRow.isVisible(); }
 
         void finish(boolean ok) {
             if (ok) {
@@ -866,7 +779,7 @@ public final class QuickPick {
             focusSearch();
         }
 
-        /** Focus the search field unless the user is already typing in a locator field. */
+        /** Focus the search field unless the user is already typing in it. */
         void focusSearch() {
             Component f = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
             if (f instanceof JTextComponent && f != field && SwingUtilities.isDescendingFrom(f, dialog)) return;
@@ -1035,22 +948,16 @@ public final class QuickPick {
             }
         }
 
-        /** The references chosen so far, as chips. Click selects one for page/prefix/suffix; × removes it. */
+        /** The references chosen so far, as chips. × removes one. */
         private final class Chips extends JComponent {
-            final List<Rectangle> boxes = new ArrayList<>();
             final List<Rectangle> closes = new ArrayList<>();
             final Font f = font(12, false);
 
             Chips() {
-                setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-                setToolTipText("Click a reference to edit its page, prefix or suffix; click × to remove it");
                 addMouseListener(new MouseAdapter() {
                     @Override public void mousePressed(MouseEvent e) {
                         for (int i = 0; i < closes.size(); i++) {
                             if (closes.get(i).contains(e.getPoint()) && i < model.chosen.size()) { model.remove(model.chosen.get(i)); render(); return; }
-                        }
-                        for (int i = 0; i < boxes.size(); i++) {
-                            if (boxes.get(i).contains(e.getPoint()) && i < model.chosen.size()) { model.selectChip(model.chosen.get(i)); render(); return; }
                         }
                     }
                 });
@@ -1061,7 +968,6 @@ public final class QuickPick {
 
             @Override protected void paintComponent(Graphics g0) {
                 Graphics2D g = smooth(g0.create());
-                boxes.clear();
                 closes.clear();
                 int y = (getHeight() - 24) / 2;
                 if (model.chosen.isEmpty()) {
@@ -1082,12 +988,10 @@ public final class QuickPick {
                         break;
                     }
                     Rectangle box = new Rectangle(x, y, width, 24);
-                    boxes.add(box);
                     // A chip is a tag, not a button: only Insert carries the accent.
-                    boolean on = id.equals(model.active);
-                    g.setColor(on ? t.chip : t.row);
+                    g.setColor(t.row);
                     g.fill(new RoundRectangle2D.Float(box.x, box.y, box.width, box.height, 24, 24));
-                    Color fg = on ? t.ink : t.soft;
+                    Color fg = t.soft;
                     drawText(g, label, f, fg, x + 10, box.y + (24 - fm.getHeight()) / 2 + fm.getAscent());
                     Rectangle close = new Rectangle(box.x + box.width - 18, box.y + 5, 14, 14);
                     closes.add(close);
@@ -1098,41 +1002,6 @@ public final class QuickPick {
                     g.drawLine(cx + 3, cy - 3, cx - 3, cy + 3);
                     x += width + 6;
                 }
-                g.dispose();
-            }
-        }
-
-        /** The “…” button next to Insert: opens the page / prefix / suffix fields on demand. */
-        private final class MorePill extends JComponent {
-            boolean hover, open;
-
-            MorePill() {
-                setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
-                setToolTipText("Page, prefix and suffix (page number, text before / after the citation)");
-                addMouseListener(new MouseAdapter() {
-                    @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
-                    @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
-                    @Override public void mousePressed(MouseEvent e) { toggleLocator(); }
-                });
-            }
-
-            void setOpen(boolean value) { if (open != value) { open = value; repaint(); } }
-
-            @Override public Dimension getPreferredSize() { return new Dimension(28, 24); }
-            @Override public Dimension getMinimumSize() { return getPreferredSize(); }
-            @Override public Dimension getMaximumSize() { return getPreferredSize(); }
-
-            @Override protected void paintComponent(Graphics g0) {
-                Graphics2D g = smooth(g0.create());
-                int w = getWidth(), h = getHeight();
-                Shape box = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1, h - 1, 8, 8);
-                g.setColor(open ? t.chip : hover ? t.row : t.card);
-                g.fill(box);
-                g.setColor(open ? t.accent : t.line.darker());
-                g.setStroke(new BasicStroke(1f));
-                g.draw(box);
-                g.setColor(open ? t.ink : t.soft);
-                for (int k = -1; k <= 1; k++) g.fillOval(w / 2 + k * 5 - 1, h / 2 - 1, 3, 3);
                 g.dispose();
             }
         }
@@ -1165,93 +1034,6 @@ public final class QuickPick {
                 g.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 24, 24));
                 drawText(g, "Insert", f, t.onAccent, (getWidth() - fm.stringWidth("Insert")) / 2, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
                 g.dispose();
-            }
-        }
-
-        /** Page (locator), prefix and suffix of the active reference: quiet underline fields
-         *  ("Page ___ Prefix ___ Suffix ___") that only turn accent while focused. Hidden until
-         *  something is chosen; they sit at the right end of the editor line, with Insert. */
-        private final class LocatorBar extends JPanel {
-            final JTextField page, prefix, suffix;
-            boolean syncing;
-
-            LocatorBar() {
-                setOpaque(false);
-                setLayout(new BoxLayout(this, BoxLayout.X_AXIS));
-                page = box("locator", "Page number or other locator", "Page", 4);
-                prefix = box("prefix", "Text before the citation", "Prefix", 8);
-                suffix = box("suffix", "Text after the citation", "Suffix", 8);
-                add(page);
-                add(Box.createHorizontalStrut(8));
-                add(prefix);
-                add(Box.createHorizontalStrut(8));
-                add(suffix);
-            }
-
-            @Override public Dimension getPreferredSize() {
-                Dimension d = super.getPreferredSize();
-                return new Dimension(d.width, 30);
-            }
-
-            @Override public Dimension getMaximumSize() { return getPreferredSize(); }
-
-            /** A quiet field: placeholder text at rest, an accent underline while focused. */
-            JTextField box(String key, String tip, String hint, int cols) {
-                JTextField f = new JTextField(cols) {
-                    String placeholder = hint;
-                    @Override public Dimension getMaximumSize() { return new Dimension(getPreferredSize().width, 30); }
-                    @Override protected void paintComponent(Graphics g0) {
-                        Graphics2D g = smooth(g0.create());
-                        boolean on = hasFocus() && isEnabled();
-                        g.setColor(on ? t.accent : t.under);
-                        g.fillRect(0, getHeight() - 2, getWidth(), on ? 2 : 1);
-                        g.dispose();
-                        super.paintComponent(g0);
-                        if (getText().isEmpty() && isEnabled()) {
-                            Graphics2D h = smooth(g0.create());
-                            FontMetrics fm = h.getFontMetrics(getFont());
-                            drawText(h, placeholder, getFont(), t.muted, 3, (getHeight() - 2 - fm.getHeight()) / 2 + fm.getAscent());
-                            h.dispose();
-                        }
-                    }
-                };
-                f.setToolTipText(tip);
-                f.setFont(font(12, false));
-                f.setForeground(t.text);
-                f.setCaretColor(t.accent);
-                f.setSelectionColor(t.chip);
-                f.setSelectedTextColor(t.text);
-                f.setOpaque(false);
-                f.setBorder(BorderFactory.createEmptyBorder(2, 3, 5, 3));
-                f.addFocusListener(new java.awt.event.FocusAdapter() {
-                    @Override public void focusGained(java.awt.event.FocusEvent e) { repaint(); }
-                    @Override public void focusLost(java.awt.event.FocusEvent e) { repaint(); }
-                });
-                f.getDocument().addDocumentListener(new DocumentListener() {
-                    void changed() { if (!syncing) model.setExtra(key, f.getText()); }
-                    @Override public void insertUpdate(javax.swing.event.DocumentEvent e) { changed(); }
-                    @Override public void removeUpdate(javax.swing.event.DocumentEvent e) { changed(); }
-                    @Override public void changedUpdate(javax.swing.event.DocumentEvent e) { changed(); }
-                });
-                f.addKeyListener(new KeyAdapter() {
-                    @Override public void keyPressed(KeyEvent e) {
-                        if (e.getKeyCode() == KeyEvent.VK_ENTER) { e.consume(); finish(true); }
-                        else if (e.getKeyCode() == KeyEvent.VK_ESCAPE) { e.consume(); finish(false); }
-                    }
-                });
-                return f;
-            }
-
-            void load() {
-                syncing = true;
-                boolean on = model.active != null;
-                page.setEnabled(on);
-                prefix.setEnabled(on);
-                suffix.setEnabled(on);
-                page.setText(on ? model.extra("locator") : "");
-                prefix.setText(on ? model.extra("prefix") : "");
-                suffix.setText(on ? model.extra("suffix") : "");
-                syncing = false;
             }
         }
 

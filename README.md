@@ -58,10 +58,9 @@ show the file chooser or launch a PDF reader.
 ## Citing
 
 Quit Zotero, keep zotlet running, and use the **Zotlet** tab / Zotero toolbar in your word processor. **Add/Edit Citation**
-opens a small pop-up: type to search, click references to choose them, then **Enter** or **Insert**. You can add a
-page number (or other locator), a prefix and a suffix for each cited item. The citation style is chosen with the
-first citation in a document, or later under **Document Preferences** — the pop-up does not offer a style menu when
-you edit an existing citation (same idea as Zotero).
+opens a small pop-up: type to search, click references to choose them, then **Enter** or **Insert**. The
+citation style is chosen with the first citation in a document, or later under **Document Preferences** — the
+pop-up does not offer a style menu when you edit an existing citation (same idea as Zotero).
 
 **Microsoft Word** gets Zotero's own tab (the Zotero template) from zotlet automatically; restart Word once, and on a Mac
 allow zotlet to control Word when asked.

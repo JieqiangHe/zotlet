@@ -496,9 +496,7 @@ body.pick .row.style-row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 
 }
 .pick-chosen .chip button:hover { background: var(--hover); color: var(--text); }
 .pick-foot .btn { flex: none; }
-.pick-foot .pick-more { width: 28px; padding: 0; font-weight: 600; }
-.pick-foot .pick-more[aria-expanded="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-ink); }
-body.pick.done .pick-foot, body.pick.done #pick-locator, body.pick.done .topbar > * { display: none; }
+body.pick.done .pick-foot, body.pick.done .topbar > * { display: none; }
 
 /* ---------- citation styles dialog ---------- */
 #styles-dialog { height: min(620px, calc(100vh - 48px)); }
@@ -550,22 +548,4 @@ body.pick.done .pick-foot, body.pick.done #pick-locator, body.pick.done .topbar 
   background: var(--panel);
   font-size: 11px;
 }
-#pick-locator {
-  display: flex; align-items: center; gap: 10px; flex-wrap: nowrap;
-  height: 36px; padding: 0 12px;
-  background: var(--panel); border-top: 1px solid var(--border);
-}
-#pick-locator[hidden] { display: none; }
-/* Quiet underline fields (like Java's pop-up): placeholder names them, accent only while focused. */
-#pick-locator input {
-  height: 26px; padding: 0 3px; flex: none;
-  border: 0; border-bottom: 1px solid var(--border); border-radius: 0;
-  background: transparent; color: var(--text);
-}
-#pick-locator #pick-page { width: 52px; }
-#pick-locator #pick-prefix, #pick-locator #pick-suffix { width: 92px; }
-#pick-locator input:focus { border-bottom: 2px solid var(--accent); outline: none; background: transparent; }
-#pick-locator input::placeholder { color: var(--muted); }
-#pick-locator .pick-locator-item { color: var(--muted); font-size: 12px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 2px; }
 .pick-chosen { min-height: 22px; }
-.pick-chosen .chip.active { outline: 1px solid var(--accent); }
