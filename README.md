@@ -27,7 +27,7 @@ Opening a topic shows its references and those of every topic under it. The numb
 counts all of them. Search and Export use that same set. Importing while a topic is open files the
 new references into that topic.
 
-A reference can belong to more than one topic. The library row shows those names as chips under the title. Drag references onto a
+A reference can belong to more than one topic. The library row shows those names as chips after the title, on the same line. Drag references onto a
 topic, or use **Add to topic** in the selection bar or the row menu. **Remove from topic** drops
 only that one membership; the reference stays in the library and in any other topic.
 

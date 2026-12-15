@@ -329,11 +329,12 @@ kbd {
 .rows .row.selected:hover { background: var(--accent-soft-strong); }
 .rows .row.selected .cell.title { color: var(--text); }
 .cell.title { color: var(--text); font-weight: 500; }
-.table .cell.title { display: flex; flex-direction: column; align-items: stretch; justify-content: center; gap: 2px; }
-.table .title-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
-.table .cell.title .title-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.table .row.has-topics { height: auto; min-height: 48px; padding-top: 4px; padding-bottom: 4px; }
-.topic-tags { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow: hidden; }
+.table .cell.title { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
+.table .title-line { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.table .cell.title .title-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.table .cell.title .pdf-mark { flex: none; }
+/* Topic chips sit on the same line as the title (after it), so every row stays one compact line. */
+.topic-tags { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow: hidden; flex: 0 0 auto; }
 .topic-chip {
   flex: 0 1 auto; min-width: 0; max-width: 11em; height: 18px; padding: 0 7px;
   border: 1px solid var(--chip-border); border-radius: 9px;

@@ -10,6 +10,9 @@ The release workflow publishes the section of the released version as its GitHub
   before.
 - In Java's pop-up **Insert** sits on the same row as the chosen references now (no separate line
   under them), and it is no longer squashed flat.
+- Library rows are one compact line again: the topic chips sit on the title's line right after the
+  title (with the PDF mark) instead of on a second line under it, so a reference with topics is
+  30px high like every other row.
 - The accent colour is svguest's blue now, in light (`#1a73e8`, hover `#1765cc`, ink `#1453b0`) and dark
   (`#4c8df6`, hover `#619bf7`, ink `#8bb8ff`), with the soft tints and chips in the same blue; the
   citation pop-up (Java) uses the same palette. The canvas and panels keep their warm neutrals.

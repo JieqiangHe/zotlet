@@ -621,7 +621,15 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   assert.equal(chipStyle.fontSize, '12px')
   assert.ok(chipStyle.weight >= 500, `chip weight ${chipStyle.weight}`)
   assert.notEqual(chipStyle.bg, 'rgba(0, 0, 0, 0)')
-  assert.equal(chipStyle.dir, 'column', 'tags sit on their own line under the title')
+  assert.equal(chipStyle.dir, 'row', 'tags sit on the same line as the title')
+  const lines = await tagRow.evaluate((n) => {
+    const title = n.querySelector('.title-text').getBoundingClientRect()
+    const chip = n.querySelector('.topic-chip').getBoundingClientRect()
+    const row = n.getBoundingClientRect()
+    return { sameLine: Math.abs((title.top + title.bottom) / 2 - (chip.top + chip.bottom) / 2) < 8, after: chip.left >= title.right, height: row.height }
+  })
+  assert.ok(lines.sameLine && lines.after, `topic chips are on the title line, after it: ${JSON.stringify(lines)}`)
+  assert.equal(lines.height, 30, 'a row with topics keeps the normal row height')
   assert.match(await page.getAttribute('#search', 'placeholder'), /Chapter/)
   await page.fill('#search', 'rethinking')
   await rowCount(1)
@@ -772,6 +780,8 @@ test('topic chips show two names and +N, with the full list on hover', { skip },
   const tags = page.locator('.rows .row:has-text("Statistical Rethinking") .topic-tags')
   await tags.waitFor()
   assert.deepEqual(await tags.locator('.topic-chip').allTextContents(), ['Alpha', 'Beta', '+1'])
+  const cut = await tags.locator('.topic-chip').evaluateAll((chips) => chips.map((c) => c.scrollWidth > c.clientWidth + 1))
+  assert.deepEqual(cut, [false, false, false], 'the chips keep their text: the title shrinks first')
   assert.equal(await tags.getAttribute('title'), 'Alpha, Beta, Gamma')
   assert.equal(await tags.locator('.more').getAttribute('title'), 'Alpha, Beta, Gamma')
   for (const name of ['Gamma', 'Beta', 'Alpha']) {

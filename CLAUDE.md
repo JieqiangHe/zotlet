@@ -505,6 +505,10 @@ the sandbox could not test it either), so references come in through what CNKI /
 
 ## UI conventions
 
+- Library rows are one compact line (30px): the PDF mark and the topic chips sit on the title's line, the chips
+  right after the title (`0.14.0`, the user: "文献和logo等其他信息都在一行，compact一些"; before, chips were a second
+  line under the title and a row with topics was 48px). `.cell.title` is a flex row; the title shrinks with an
+  ellipsis before the chips do.
 - Look: warm neutral canvas (`--bg`), warm off-white panels, blue accent (`--accent`, #1a73e8 light /
   #4c8df6 dark, matching svguest; `--accent-hover` #1765cc / #619bf7, `--accent-ink` #1453b0 / #8bb8ff for accent text
   on soft tints, `--accent-soft` #e8f0fe / #2a3a52, chips in the same blue), 1px borders, 4px radius (6px panels/menus), 12px base font, 28px controls, 30px rows,
