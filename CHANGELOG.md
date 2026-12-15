@@ -4,6 +4,10 @@ The release workflow publishes the section of the released version as its GitHub
 
 ## 0.14.0 — 2026-12-15
 
+- The citation picker's **Page / Prefix / Suffix** fields are out of the way now: a small **…** button
+  next to Insert opens them in a row below (and closes them again); when you edit a citation that
+  already has a locator, prefix or suffix they are open as before. The chips row and Insert are all
+  the header shows otherwise. Java's pop-up and the browser picker both.
 - The accent colour is svguest's blue now, in light (`#1a73e8`, hover `#1765cc`, ink `#1453b0`) and dark
   (`#4c8df6`, hover `#619bf7`, ink `#8bb8ff`), with the soft tints and chips in the same blue; the
   citation pop-up (Java) uses the same palette. The canvas and panels keep their warm neutrals.

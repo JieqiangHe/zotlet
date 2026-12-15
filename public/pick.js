@@ -61,7 +61,7 @@ function richTitle(value) {
 const haystack = (item) => [item.id, plain(item.title), item['container-title'], item['container-title-short'], yearOf(item), item.DOI, item.PMID,
   ...(item.author || []).map((n) => `${n.given || ''} ${nameOf(n)}`), ...(item.editor || []).map(nameOf)].join(' ').toLowerCase()
 
-const state = { data: null, chosen: [], extras: {}, active: null, cursor: 0, visible: [], finished: false }
+const state = { data: null, chosen: [], extras: {}, active: null, cursor: 0, visible: [], finished: false, locatorOpen: false }
 
 // ---------- citation mode ----------
 
@@ -123,6 +123,8 @@ function renderItems() {
 
 function emptyExtra() { return { label: 'page', locator: '', prefix: '', suffix: '' } }
 
+function hasExtra(extra) { return Boolean(extra && (extra.locator || extra.prefix || extra.suffix)) }
+
 function ensureExtra(id) {
   if (!state.extras[id]) state.extras[id] = emptyExtra()
   return state.extras[id]
@@ -142,8 +144,22 @@ function renderChosen() {
       el('button', { type: 'button', 'aria-label': `Remove ${label}`, onclick: (e) => { e.stopPropagation(); toggle(id) } }, '×')))
   }
   $('pick-ok').disabled = !state.chosen.length
-  if ($('pick-locator')) $('pick-locator').hidden = !state.chosen.length
+  const more = $('pick-more')
+  if (more) {
+    more.hidden = !state.chosen.length
+    more.setAttribute('aria-expanded', String(Boolean(state.chosen.length && state.locatorOpen)))
+  }
+  // The locator fields stay out of the way: they open with the “…” button next to Insert.
+  if ($('pick-locator')) $('pick-locator').hidden = !(state.chosen.length && state.locatorOpen)
   syncLocator()
+}
+
+function toggleLocator() {
+  if (!state.chosen.length) return
+  state.locatorOpen = !state.locatorOpen
+  renderChosen()
+  if (state.locatorOpen) $('pick-page')?.focus()
+  else $('pick-search')?.focus()
 }
 
 function syncLocator() {
@@ -288,6 +304,7 @@ function bindLocator() {
 async function init() {
   $('pick-cancel').addEventListener('click', cancel)
   $('pick-ok').addEventListener('click', submit)
+  $('pick-more')?.addEventListener('click', toggleLocator)
   bindLocator()
   // Focus the search field immediately so the first keystroke is not lost while the request is in flight.
   $('pick-search')?.focus()
@@ -309,6 +326,7 @@ async function init() {
     $('pick-style').hidden = true
     $('pick-chosen').hidden = true
     if ($('pick-locator')) $('pick-locator').hidden = true
+    if ($('pick-more')) $('pick-more').hidden = true
     $('pick-ok').textContent = 'Apply'
     if (typeof data.bookmarks === 'boolean') {
       const box = $('pick-bookmarks'), input = box.querySelector('input')
@@ -333,8 +351,9 @@ async function init() {
   }
   for (const id of state.chosen) ensureExtra(id)
   state.active = state.chosen.at(-1) || null
-  // The locator line appears only once something is chosen (it disappears again when the last chip is removed).
-  if ($('pick-locator')) $('pick-locator').hidden = !state.chosen.length
+  // The locator fields open with the “…” button next to Insert, or at once when a citation that already has a
+  // page, prefix or suffix is being edited.
+  state.locatorOpen = state.chosen.some((id) => hasExtra(state.extras[id]))
   if (state.chosen.length) $('pick-title').textContent = 'Edit citation'
   $('pick-ok').textContent = state.chosen.length ? 'Update' : 'Insert'
   $('pick-project').replaceChildren(el('option', { value: '' }, 'All references'),

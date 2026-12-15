@@ -209,6 +209,19 @@ public final class QuickPick {
             if (chosen.contains(id)) active = id;
         }
 
+        /** True when a chosen reference already has a page, prefix or suffix (its locator fields open at once). */
+        public boolean hasLocator() {
+            for (String id : chosen) {
+                Map<String, String> extra = extras.get(id);
+                if (extra == null) continue;
+                for (String k : new String[]{"locator", "prefix", "suffix"}) {
+                    String v = extra.get(k);
+                    if (v != null && !Text.trim(v).isEmpty()) return true;
+                }
+            }
+            return false;
+        }
+
         public void setExtra(String key, String value) {
             if (active == null) return;
             ensureExtra(active);
@@ -519,10 +532,14 @@ public final class QuickPick {
         JComponent head, chips, foot, note;
         LocatorBar locator;
         InsertPill insertPill;
+        MorePill morePill;
+        JPanel locatorRow;
         JLabel hint;
         Hint primary, second;
         KeyEventDispatcher stealKeys;
         String locatorShown;
+        /** The page / prefix / suffix fields are closed until “…” is clicked (or a citation with values is edited). */
+        boolean locatorOpen;
 
         Window(Model model, CompletableFuture<Map<String, Object>> answer, Theme theme) {
             this.model = model;
@@ -537,6 +554,7 @@ public final class QuickPick {
             pad = 0;
             field = new Search();
             list = new Rows();
+            locatorOpen = model.cite && model.hasLocator();
             build();
         }
 
@@ -581,6 +599,7 @@ public final class QuickPick {
             if (model.cite) {
                 locator = new LocatorBar();
                 insertPill = new InsertPill();
+                morePill = new MorePill();
                 JPanel chipsRow = new JPanel(new BorderLayout());
                 chipsRow.setOpaque(false);
                 chipsRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
@@ -593,15 +612,22 @@ public final class QuickPick {
                 hint = new JLabel("Choose references below");
                 hint.setFont(font(12, false));
                 hint.setForeground(t.muted);
+                hint.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 10));
                 detail.add(hint);
-                detail.add(Box.createHorizontalStrut(10));
-                detail.add(locator);
+                // The page / prefix / suffix fields stay out of the way: this row is just “…” and Insert.
+                detail.add(morePill);
                 detail.add(Box.createHorizontalGlue());
                 detail.add(insertPill);
+                locatorRow = new JPanel(new BorderLayout());
+                locatorRow.setOpaque(false);
+                locatorRow.setBorder(BorderFactory.createEmptyBorder(0, 16, 6, 12));
+                locatorRow.add(locator, BorderLayout.WEST);
+                locatorRow.setVisible(false);
                 JPanel below = new JPanel(new BorderLayout());
                 below.setOpaque(false);
                 below.add(chipsRow, BorderLayout.NORTH);
-                below.add(detail, BorderLayout.SOUTH);
+                below.add(detail, BorderLayout.CENTER);
+                below.add(locatorRow, BorderLayout.SOUTH);
                 headPanel.add(below, BorderLayout.SOUTH);
             }
             head = headPanel;
@@ -739,18 +765,34 @@ public final class QuickPick {
             primary.label = !model.cite ? "Use style" : "Insert";
             primary.setVisible(model.highlighted() != null || (model.cite && !model.chosen.isEmpty()));
             second.setVisible(false);
-            if (insertPill != null) insertPill.setVisible(model.highlighted() != null || !model.chosen.isEmpty());
-            if (hint != null) hint.setVisible(model.chosen.isEmpty());
+            boolean chosen = !model.chosen.isEmpty();
+            if (insertPill != null) insertPill.setVisible(model.highlighted() != null || chosen);
+            if (morePill != null) { morePill.setVisible(chosen); morePill.setOpen(locatorOpen); }
+            if (hint != null) hint.setVisible(!chosen);
+            boolean showLocator = chosen && locatorOpen;
             if (locator != null) {
-                locator.setVisible(!model.chosen.isEmpty());
+                locator.setVisible(showLocator);
                 String sig = String.valueOf(model.active) + "/" + model.chosen;
-                if (!sig.equals(locatorShown)) { locatorShown = sig; locator.load(); }
+                if (showLocator && !sig.equals(locatorShown)) { locatorShown = sig; locator.load(); }
                 locator.revalidate();
                 locator.repaint();
             }
-            for (JComponent c : new JComponent[]{primary, second, note, chips, hint, insertPill}) { if (c != null) { c.revalidate(); c.repaint(); } }
+            if (locatorRow != null) { locatorRow.setVisible(showLocator); locatorRow.revalidate(); locatorRow.repaint(); }
+            for (JComponent c : new JComponent[]{primary, second, note, chips, hint, insertPill, morePill, locatorRow}) { if (c != null) { c.revalidate(); c.repaint(); } }
             dialog.getContentPane().repaint();
         }
+
+        /** The “…” button next to Insert: show or hide the page / prefix / suffix row. */
+        public void toggleLocator() {
+            if (model.chosen.isEmpty()) return;
+            locatorOpen = !locatorOpen;
+            render();
+            if (locatorOpen) { locator.load(); locator.page.requestFocusInWindow(); }
+            else field.requestFocusInWindow();
+        }
+
+        /** Are the page / prefix / suffix fields showing? (For the window test.) */
+        public boolean locatorShowing() { return locatorRow != null && locatorRow.isVisible(); }
 
         void finish(boolean ok) {
             if (ok) {
@@ -1056,6 +1098,41 @@ public final class QuickPick {
                     g.drawLine(cx + 3, cy - 3, cx - 3, cy + 3);
                     x += width + 6;
                 }
+                g.dispose();
+            }
+        }
+
+        /** The “…” button next to Insert: opens the page / prefix / suffix fields on demand. */
+        private final class MorePill extends JComponent {
+            boolean hover, open;
+
+            MorePill() {
+                setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                setToolTipText("Page, prefix and suffix (page number, text before / after the citation)");
+                addMouseListener(new MouseAdapter() {
+                    @Override public void mouseEntered(MouseEvent e) { hover = true; repaint(); }
+                    @Override public void mouseExited(MouseEvent e) { hover = false; repaint(); }
+                    @Override public void mousePressed(MouseEvent e) { toggleLocator(); }
+                });
+            }
+
+            void setOpen(boolean value) { if (open != value) { open = value; repaint(); } }
+
+            @Override public Dimension getPreferredSize() { return new Dimension(28, 24); }
+            @Override public Dimension getMinimumSize() { return getPreferredSize(); }
+            @Override public Dimension getMaximumSize() { return getPreferredSize(); }
+
+            @Override protected void paintComponent(Graphics g0) {
+                Graphics2D g = smooth(g0.create());
+                int w = getWidth(), h = getHeight();
+                Shape box = new RoundRectangle2D.Float(0.5f, 0.5f, w - 1, h - 1, 8, 8);
+                g.setColor(open ? t.chip : hover ? t.row : t.card);
+                g.fill(box);
+                g.setColor(open ? t.accent : t.line.darker());
+                g.setStroke(new BasicStroke(1f));
+                g.draw(box);
+                g.setColor(open ? t.ink : t.soft);
+                for (int k = -1; k <= 1; k++) g.fillOval(w / 2 + k * 5 - 1, h / 2 - 1, 3, 3);
                 g.dispose();
             }
         }

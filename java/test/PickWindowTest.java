@@ -91,15 +91,32 @@ public class PickWindowTest {
             type(w, "苹果");
             addHighlighted(w);
             key(w, KeyEvent.VK_DOWN);
+            check(!w.locatorShowing(), "the page / prefix / suffix row starts closed once a reference is chosen");
             shot(w, "pick-two");
+            w.toggleLocator();
+            EventQueue.invokeAndWait(() -> {});
+            check(w.locatorShowing(), "the … button opens the page / prefix / suffix row");
+            shot(w, "pick-two-locator");
+            w.toggleLocator();
+            EventQueue.invokeAndWait(() -> {});
+            check(!w.locatorShowing(), "clicking … again closes it");
             key(w, KeyEvent.VK_ENTER);
         });
         check(Json.list(r.get("ids")).equals(Arrays.asList("zhi2025", "wang2024")) && "nature".equals(r.get("style")),
             "cite answer: " + Json.stringify(r));
         check(r.get("citationItems") instanceof List && Json.list(r.get("citationItems")).size() == 2, "cite answer includes citationItems");
 
+        // Editing a citation that already has a page: the locator row is open at once.
+        r = pick(Json.obj("mode", "cite", "style", "nature", "askStyle", false, "items", items, "selected", Json.arr("he2023"),
+            "selectedItems", Json.arr(Json.obj("id", "he2023", "locator", "12"))), styles, null, w -> {
+            check(w.locatorShowing(), "a citation with a locator starts with its page / prefix / suffix row open");
+            key(w, KeyEvent.VK_ESCAPE);
+        });
+        check(r == null, "Esc cancels");
+
         // Backspace removes, Esc cancels.
         r = pick(Json.obj("mode", "cite", "style", "nature", "askStyle", false, "items", items, "selected", Json.arr("he2023")), styles, null, w -> {
+            check(!w.locatorShowing(), "a citation without locator starts with the row closed");
             key(w, KeyEvent.VK_BACK_SPACE);
             check(w.model.chosen.isEmpty(), "backspace on an empty search removes the last reference");
             key(w, KeyEvent.VK_ESCAPE);
