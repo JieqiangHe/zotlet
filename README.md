@@ -1,4 +1,6 @@
-# zotlet
+<h1>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="logo/zotlet-lockup-dark.svg"><img src="logo/zotlet-lockup.svg" alt="zotlet" height="40"></picture>
+</h1>
 
 A tiny local reference manager, for when Zotero is more than you need: cite references while you write
 in **Microsoft Word** or **WPS Office**, and export them when you are done. Runs on the Java already on
