@@ -92,8 +92,8 @@ On a Mac or Windows machine with Word and/or WPS Office:
 1. Word: zotlet installs Zotero's template at start (log line `Word: installed the Zotero tab…`; on macOS 15
    Finder may open the template and Word's startup folder to drag it once). Restart Word, then use the
    Zotero tab. macOS asks once to allow controlling Microsoft Word. Problems: `~/.zotlet/word.log`.
-2. WPS: zotlet installs its add-in at start (log line `WPS: installed the Zotlet tab…`; `zotlet wps-install`
-   by hand). Restart WPS; the **Zotlet** tab has Add/Edit Citation, Add/Edit Bibliography, Refresh,
+2. WPS: zotlet installs its add-in at start (log line `WPS: installed the zotlet tab…`; `zotlet wps-install`
+   by hand). Restart WPS; the **zotlet** tab has Add/Edit Citation, Add/Edit Bibliography, Refresh,
    Document Preferences, Unlink Citations. The add-in is loaded from `http://127.0.0.1:23121/wps/`, so
    zotlet must be running. Check: the tab appears, the first citation opens the pop-up, the bibliography
    has its tab stop and hanging indent, and a document written in Word refreshes in WPS (and back).

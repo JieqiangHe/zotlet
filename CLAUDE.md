@@ -109,7 +109,7 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 - Dark mode toggle persists across reloads.
 - Double-clicking the launcher on a machine that already has a JDK starts the server and opens the browser
   (`start-java.command` on macOS, `start-java.bat` on Windows).
-- `java -jar lib/zotlet.jar wps-install` puts the Zotlet tab into WPS without touching other add-ins.
+- `java -jar lib/zotlet.jar wps-install` puts the zotlet tab into WPS without touching other add-ins.
 
 ## What zotlet is
 
@@ -130,7 +130,7 @@ user's request ("delete what is not needed"). Its behaviour is preserved in `tes
 ./start-java.sh                  # build (first time / after changes) and start: java -jar java/build/lib/zotlet.jar web --open
 sh scripts/build-java.sh         # java/build/lib/zotlet.jar (+ Rhino, citeproc-js)
 sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word files, WPS add-in, jar, launchers)
-java -jar java/build/lib/zotlet.jar wps-install    # put the Zotlet tab into WPS (office-install: Word + WPS)
+java -jar java/build/lib/zotlet.jar wps-install    # put the zotlet tab into WPS (office-install: Word + WPS)
 npm test                         # node:test (Node is a test tool only): end-to-end, unit and (if Playwright exists) browser tests
 # release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, then run
 #   the "release" workflow by hand (it creates the tag; this sandbox cannot push tags) — .github/workflows/release.yml
@@ -162,7 +162,7 @@ java/src/zotlet/   the app (Java 11, java.base + java.desktop only):
   Json.java, Text.java  JSON and string handling with JavaScript semantics; Home.java finds the app's files.
 java/word/         Microsoft Word: Zotero's templates (mac/, win/), word-mac.applescript and word-win.ps1, NOTICE.md;
                    Word.java routes the sessions; WordMac.java runs the Mac AppleScript.
-java/wps/          zotlet's WPS Office add-in (MIT): ribbon.xml (the Zotlet tab: five small text buttons),
+java/wps/          zotlet's WPS Office add-in (MIT): ribbon.xml (the zotlet tab: five small text buttons),
                    index.html, main.js (the buttons), wps.js (the document side of Zotero's HTTP citing protocol).
 java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.java; java/build/ is generated.
 .claude/skills/zotlet-package/  how to set up a machine, build, test, package and release (SKILL.md, check-env.sh).
@@ -352,7 +352,7 @@ How Zotero's Word plugins reach Zotero, read from zotero-word-for-mac-integratio
 
 ## WPS Office
 
-zotlet's own add-in (`java/wps/`, MIT, no third-party code) adds a **Zotlet** tab to WPS 文字 with five
+zotlet's own add-in (`java/wps/`, MIT, no third-party code) adds a **zotlet** tab to WPS 文字 with five
 text buttons (`ribbon.xml`, `size="normal"`: Add/Edit Citation, Add/Edit Bibliography, Refresh,
 Document Preferences, Unlink Citations; English labels, bilingual screentips and tips). `index.html` loads `wps.js` (the document
 side of Zotero's HTTP citing protocol) and `main.js` (the ribbon callbacks → `Zotlet.run(command)`).
@@ -419,7 +419,7 @@ real WPS yet (see the end of this section).
   **WPS → Word → WPS**: the fields and properties written in WPS go through a Word session
   (`test/fake-word.mjs`), back into WPS, and to Word again, with `fieldType` `Field` and XML
   `data-version="3"` throughout and the same numbering. **What real WPS showed** (the user, macOS, the sandboxed WPS, 15 Dec 2026): with that
-  `publish.xml` entry the Zotlet tab appears and every button works — citations, bibliography,
+  `publish.xml` entry the zotlet tab appears and every button works — citations, bibliography,
   refresh, Document Preferences, unlink — without a proxy. The ribbon shows **no images from the
   add-in at all** (neither `image="…svg"` nor `…png"`: the buttons came up with their labels only),
   and a `size="large"` button keeps an empty icon area above its label. So, by the user's choice,

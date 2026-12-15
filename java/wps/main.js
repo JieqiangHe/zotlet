@@ -1,4 +1,4 @@
-// The Zotlet tab in WPS Office (ribbon.xml): each button runs one command. wps.js talks to zotlet
+// The zotlet tab in WPS Office (ribbon.xml): each button runs one command. wps.js talks to zotlet
 // (127.0.0.1:23119, Zotero's HTTP citing protocol) and edits the document; a second click while a
 // command runs is ignored there.
 function onAddEditCitation() { return Zotlet.run('addEditCitation') }

@@ -100,7 +100,7 @@ test('zotlet serves its WPS add-in under /wps/ (nothing outside that folder; a C
 
 test('zotlet wps-install / office-install: the add-in goes into the jsaddons folder; other add-ins and their list are kept', { skip }, () => {
   const run = (command, env = {}) => spawnSync('java', [`-Duser.home=${tempDir()}`, '-jar', JAR, command], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', ZOTLET_WORD_MODE: '', ...env } })
-  assert.match(spawnSync('java', ['-jar', JAR, 'help'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }).stdout, /wps-install +put the Zotlet tab into WPS Office/)
+  assert.match(spawnSync('java', ['-jar', JAR, 'help'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }).stdout, /wps-install +put the zotlet tab into WPS Office/)
   const none = run('wps-install')
   assert.equal(none.status, 1, 'no WPS: nothing to do')
   assert.match(none.stdout, /WPS Office was not found/)
@@ -117,7 +117,7 @@ test('zotlet wps-install / office-install: the add-in goes into the jsaddons fol
 
   const first = run('wps-install', env)
   assert.equal(first.status, 0, first.stdout + first.stderr)
-  assert.match(first.stdout, /installed the Zotlet tab in WPS/)
+  assert.match(first.stdout, /installed the zotlet tab in WPS/)
   const installed = path.join(addons, `zotlet_${VERSION}`)
   for (const file of ['index.html', 'main.js', 'wps.js', 'ribbon.xml']) {
     assert.deepEqual(fs.readFileSync(path.join(installed, file)), fs.readFileSync(path.join(ROOT, 'java', 'wps', file)), file)
@@ -143,7 +143,7 @@ test('zotlet wps-install / office-install: the add-in goes into the jsaddons fol
   // A changed folder is written anew (and still one entry).
   fs.writeFileSync(path.join(installed, 'leftover.txt'), 'x')
   const renewed = run('wps-install', env)
-  assert.match(renewed.stdout, /installed the Zotlet tab/)
+  assert.match(renewed.stdout, /installed the zotlet tab/)
   assert.equal(fs.existsSync(path.join(installed, 'leftover.txt')), false, 'the folder is replaced, not merged')
   assert.equal(fs.readFileSync(path.join(addons, 'publish.xml'), 'utf8'), list)
 
@@ -185,7 +185,7 @@ test('at start zotlet installs the add-in with the port it runs on (ZOTLET_WPS_I
 
 // ---------- the add-in in an in-memory WPS ----------
 
-/** zotlet and a WPS with an empty document ("Intro", an empty paragraph, "After"); `click` presses a Zotlet-tab button. */
+/** zotlet and a WPS with an empty document ("Intro", an empty paragraph, "After"); `click` presses a zotlet-tab button. */
 async function inWps() {
   const server = await start()
   const wps = createWps({ text: 'Intro \r\rAfter\r' })

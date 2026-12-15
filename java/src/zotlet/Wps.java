@@ -13,7 +13,7 @@ import java.util.Locale;
 import java.util.stream.Stream;
 
 /**
- * WPS Office (文字), without Zotero: zotlet's own JS add-in (java/wps/) adds a Zotlet tab to WPS.
+ * WPS Office (文字), without Zotero: zotlet's own JS add-in (java/wps/) adds a zotlet tab to WPS.
  * The add-in speaks Zotero's HTTP citing protocol to zotlet (127.0.0.1:23119) and edits the document
  * exactly like Zotero's Word plugin does (ADDIN fields, ZOTERO_PREF_n custom document properties), so
  * a .docx round-trips between Word and WPS and opens in Zotero.
@@ -76,7 +76,7 @@ public final class Wps {
         try {
             if (Files.isDirectory(target) && sameTree(source, target) && listHas(dir.resolve("publish.xml"), entry)
                 && (!Files.isRegularFile(dir.resolve("jsplugins.xml")) || listHas(dir.resolve("jsplugins.xml"), entry))) {
-                return new Install(true, "the Zotlet tab is already installed in WPS (" + target + ")");
+                return new Install(true, "the zotlet tab is already installed in WPS (" + target + ")");
             }
             Files.createDirectories(dir);
             deleteTree(target);
@@ -86,7 +86,7 @@ public final class Wps {
             // Some WPS versions read jsplugins.xml as well; keep it in step only when it is there.
             if (Files.isRegularFile(dir.resolve("jsplugins.xml"))) writeList(dir.resolve("jsplugins.xml"), entry);
             if (MAC) Proc.spawn(java.util.Arrays.asList("/usr/bin/xattr", "-dr", "com.apple.quarantine", target.toString()));
-            return new Install(true, "installed the Zotlet tab in WPS (" + target + "). Restart WPS to see it.");
+            return new Install(true, "installed the zotlet tab in WPS (" + target + "). Restart WPS to see it.");
         } catch (IOException e) {
             return new Install(false, "could not install the WPS add-in into " + dir + " (" + e.getMessage() + ")");
         }

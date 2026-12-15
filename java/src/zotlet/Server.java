@@ -253,11 +253,11 @@ public final class Server {
         t.start();
     }
 
-    /** Put the Zotlet tab into WPS if it is not there (nothing is written when the same version is in place). */
+    /** Put the zotlet tab into WPS if it is not there (nothing is written when the same version is in place). */
     private void installWpsPlugin(Consumer<String> warn) {
         Thread t = new Thread(() -> {
             Wps.Install result = Wps.install(options.home, port(), false);
-            if (!options.quiet && !result.message.startsWith("the Zotlet tab is already")) warn.accept("WPS: " + result.message);
+            if (!options.quiet && !result.message.startsWith("the zotlet tab is already")) warn.accept("WPS: " + result.message);
         }, "zotlet-wps-install");
         t.setDaemon(true);
         t.start();

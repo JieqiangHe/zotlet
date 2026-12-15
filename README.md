@@ -57,7 +57,7 @@ show the file chooser or launch a PDF reader.
 
 ## Citing
 
-Quit Zotero, keep zotlet running, and use the **Zotlet** tab / Zotero toolbar in your word processor. **Add/Edit Citation**
+Quit Zotero, keep zotlet running, and use the **zotlet** tab / Zotero toolbar in your word processor. **Add/Edit Citation**
 opens a small pop-up: type to search, click references to choose them, then **Enter** or **Insert**. The
 citation style is chosen with the first citation in a document, or later under **Document Preferences** — the
 pop-up does not offer a style menu when you edit an existing citation (same idea as Zotero).
@@ -65,7 +65,7 @@ pop-up does not offer a style menu when you edit an existing citation (same idea
 **Microsoft Word** gets Zotero's own tab (the Zotero template) from zotlet automatically; restart Word once, and on a Mac
 allow zotlet to control Word when asked.
 
-**WPS Office** gets a **Zotlet** tab (five text buttons) from zotlet's own add-in, installed automatically when zotlet starts (or by hand:
+**WPS Office** gets a **zotlet** tab (five text buttons) from zotlet's own add-in, installed automatically when zotlet starts (or by hand:
 `java -jar lib/zotlet.jar wps-install`). Restart WPS once. The add-in talks to zotlet directly, without Zotero and
 without a proxy; if WPS says it cannot reach zotlet, start zotlet and keep it running. WPS loads the add-in from
 `http://127.0.0.1:23121/wps/`, so zotlet has to be running while you cite.

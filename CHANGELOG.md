@@ -17,7 +17,7 @@ The release workflow publishes the section of the released version as its GitHub
   `ZOTERO_PREF_n` document data — so a `.docx` goes Word → WPS → Word unchanged, and Zotero itself
   opens and refreshes it in Word. LibreOffice and GenOffice support, and the TBtools-II plugin, are
   gone (`zotlet.plugin` is no longer built).
-- **WPS Office**: a new Zotlet tab with five buttons (Add/Edit Citation, Add/Edit Bibliography,
+- **WPS Office**: a new zotlet tab with five buttons (Add/Edit Citation, Add/Edit Bibliography,
   Refresh, Document Preferences, Unlink Citations; bilingual tips). It is zotlet's own MIT code,
   needs no Zotero and no proxy: it talks to zotlet on 127.0.0.1:23119 directly (Zotero's HTTP citing
   protocol, allowed for a local WebView). The buttons are text only (this WPS shows no add-in
@@ -29,7 +29,7 @@ The release workflow publishes the section of the released version as its GitHub
 - **Windows launcher**: `start-java.bat` finds a JDK (JAVA_HOME, PATH, Adoptium, Java, Microsoft,
   Scoop, micromamba), checks that it runs zotlet, starts the server and keeps the window open.
   `start-java.sh` / `.command` also find a micromamba OpenJDK (`lib/jvm/bin/java`).
-- `zotlet office-install` puts the Zotero tab into Word and the Zotlet tab into WPS in one go.
+- `zotlet office-install` puts the Zotero tab into Word and the zotlet tab into WPS in one go.
   `--no-office` (or `ZOTLET_NO_OFFICE`) starts without the citation service; `--no-word` still works.
 - **Document Preferences** no longer offers the bookmarks option: new documents always use fields.
   A document that stores `fieldType="Bookmark"` keeps it (as Zotero does), and unchecking a stored

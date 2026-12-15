@@ -36,7 +36,7 @@ public final class Main {
             + "  zotlet add <DOI|PMID>...         import references from the command line\n"
             + "  zotlet ls [words]                list or search the library\n"
             + "  zotlet word-install              put the Zotero tab into Microsoft Word (macOS, Windows)\n"
-            + "  zotlet wps-install               put the Zotlet tab into WPS Office (macOS, Windows, Linux)\n"
+            + "  zotlet wps-install               put the zotlet tab into WPS Office (macOS, Windows, Linux)\n"
             + "  zotlet office-install            both of the above\n"
             + "  zotlet help                      show this message\n\n"
             + dim("Data folder: " + Store.dataDir());

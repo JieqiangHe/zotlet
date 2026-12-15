@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- The Zotlet tab in WPS 文字: five text buttons (size="normal"), nothing else. The functions live in main.js.
+<!-- The zotlet tab in WPS 文字: five text buttons (size="normal"), nothing else. The functions live in main.js.
      This WPS shows no ribbon images from an add-in (neither SVG nor PNG), and a large button would leave
      an empty icon area above its label, so the buttons are small: the text is the button. -->
 <customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
   <ribbon>
     <tabs>
-      <tab id="zotletTab" label="Zotlet">
-        <group id="zotletGroup" label="Zotlet">
+      <tab id="zotletTab" label="zotlet">
+        <group id="zotletGroup" label="zotlet">
           <button id="zotletAddEditCitation" label="Add/Edit Citation" size="normal" onAction="onAddEditCitation"
             screentip="Add/Edit Citation · 添加/编辑引文"
             supertip="Insert a citation from zotlet, or edit the citation the cursor is in. 从 zotlet 插入一条引用；光标在已有引用内时则编辑它。"/>
