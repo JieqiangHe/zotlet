@@ -4,6 +4,11 @@ The release workflow publishes the section of the released version as its GitHub
 
 ## 0.14.0 — 2026-12-15
 
+- **Built-in styles are Nature, Science, Cell and PNAS now.** The two bilingual GB/T 7714—2015 styles
+  (顺序编码 / 著者-出版年) were removed from the built-in set at the user's request; they can still be
+  installed under **Styles** (or from a `.csl` file) and zotlet renders Chinese references with 等 in them
+  as before. Documents that already use them keep their citations; if the style is missing zotlet says so
+  and asks for it under Styles (or Document Preferences).
 - **Page / Prefix / Suffix are gone from the citation picker** (Java's pop-up and the browser picker):
   a citation is just the references you chose. Citations that already carry a page locator, prefix or
   suffix (from Zotero, Word or an earlier zotlet) keep them when edited, and refresh renders them as

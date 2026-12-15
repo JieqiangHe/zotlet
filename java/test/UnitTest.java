@@ -181,7 +181,7 @@ public class UnitTest {
         check(!Json.truthy(noBibOpts.get("clearedBibliography")), "clearedBibliography is false when there was no bibliography");
         check(noBibCalls.isEmpty(), "no Field.setText when there is nothing to clear");
 
-        // Locator rendering for the five bundled styles, and Nature affix RTF as one superscript run.
+        // Locator rendering for the bundled styles (the GB/T ones: test fixtures, installed under Styles), and Nature affix RTF as one superscript run.
         Path root = Paths.get("").toAbsolutePath();
         check(Files.isDirectory(root.resolve("styles")), "unit tests run from the repository root");
         Home home = Home.at(root);
@@ -192,16 +192,20 @@ public class UnitTest {
         col.put("w1953", watson);
         List<Object> located = new ArrayList<>();
         located.add(Json.obj("citationID", "c1", "citationItems", Json.arr(Json.obj("id", "w1953", "locator", "737", "label", "page")), "properties", Json.obj("noteIndex", 0L)));
-        java.util.function.Function<String, String> textOf = (style) -> {
+        Path fixtureStyles = root.resolve("test/fixtures/styles");
+        java.util.function.Function<Path, String> textOf = (file) -> {
             try {
-                return Json.jsString(Json.map(citations.render(home.styles.resolve(style), col, located, "text").get(1).get(0)).get("c1"));
+                return Json.jsString(Json.map(citations.render(file, col, located, "text").get(1).get(0)).get("c1"));
             } catch (Exception e) { throw new RuntimeException(e); }
         };
-        eq(textOf.apply("nature.csl"), "1, p. 737", "Nature in-text locator");
-        eq(textOf.apply("cell.csl"), "1, p. 737", "Cell in-text locator");
-        eq(textOf.apply("science.csl"), "(1, p. 737)", "Science in-text locator stays inside the parentheses");
-        eq(textOf.apply("gb-t-7714-2015-numeric-bilingual.csl"), "[1]737", "GB/T numeric locator is a superscript page after the bracket");
-        eq(textOf.apply("gb-t-7714-2015-author-date-bilingual.csl"), "（Watson and Crick，1953）737", "GB/T author-year locator follows the closing parenthesis");
+        eq(textOf.apply(home.styles.resolve("nature.csl")), "1, p. 737", "Nature in-text locator");
+        eq(textOf.apply(home.styles.resolve("cell.csl")), "1, p. 737", "Cell in-text locator");
+        eq(textOf.apply(home.styles.resolve("science.csl")), "(1, p. 737)", "Science in-text locator stays inside the parentheses");
+        eq(textOf.apply(home.styles.resolve("pnas.csl")), "(1)", "PNAS is the official style: the citation number in parentheses, no in-text locator");
+        eq(textOf.apply(fixtureStyles.resolve("gb-t-7714-2015-numeric-bilingual.csl")), "[1]737", "GB/T numeric locator is a superscript page after the bracket");
+        eq(textOf.apply(fixtureStyles.resolve("gb-t-7714-2015-author-date-bilingual.csl")), "（Watson and Crick，1953）737", "GB/T author-year locator follows the closing parenthesis");
+        check(Files.isRegularFile(home.styles.resolve("pnas.csl")) && !Files.exists(home.styles.resolve("gb-t-7714-2015-numeric-bilingual.csl")),
+            "the bundled styles are nature, science, cell and pnas (the GB/T styles are no longer bundled)");
 
         List<Object> affixes = new ArrayList<>();
         affixes.add(Json.obj("citationID", "c1", "citationItems", Json.arr(Json.obj("id", "w1953", "prefix", "see", "suffix", "for details")), "properties", Json.obj("noteIndex", 0L)));

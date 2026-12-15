@@ -32,7 +32,7 @@ public final class Citations {
     }
 
     // Order of the style menu; anything else follows alphabetically.
-    private static final List<String> PREFERRED = Arrays.asList("nature", "science", "cell", "gb-t-7714-2015-numeric-bilingual", "gb-t-7714-2015-author-date-bilingual", "pnas", "the-lancet", "plos", "apa", "chicago-author-date",
+    private static final List<String> PREFERRED = Arrays.asList("nature", "science", "cell", "pnas", "the-lancet", "plos", "apa", "chicago-author-date",
         "harvard-cite-them-right", "elsevier-harvard", "american-medical-association", "nlm-citation-sequence", "ieee");
     private static final Map<String, String> LABELS = new HashMap<>();
     static {

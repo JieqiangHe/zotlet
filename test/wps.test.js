@@ -28,7 +28,10 @@ after(() => { for (const s of servers) s.close() })
 
 async function start(env = {}, items = ITEMS) {
   const dir = path.join(tempDir(), '.zotlet')
-  fs.mkdirSync(dir)
+  fs.mkdirSync(path.join(dir, 'styles'), { recursive: true })
+  for (const name of ['gb-t-7714-2015-numeric-bilingual.csl', 'gb-t-7714-2015-author-date-bilingual.csl']) {
+    fs.copyFileSync(new URL(`./fixtures/styles/${name}`, import.meta.url), path.join(dir, 'styles', name))
+  }
   fs.writeFileSync(path.join(dir, 'library.json'), JSON.stringify(items))
   const server = await javaServer(dir, { env })
   servers.push(server)
@@ -324,7 +327,7 @@ test('WPS: the bibliography takes Document.setBibliographyStyle (twips → point
   assert.equal(doc2.tempFields(), 0)
 })
 
-test('WPS: Document Preferences switches between Nature and the bilingual GB/T 7714—2015 styles; Refresh renumbers', { skip }, async () => {
+test('WPS: Document Preferences switches between Nature and the GB/T 7714—2015 styles (installed under Styles); Refresh renumbers', { skip }, async () => {
   const { doc, wps, click } = await inWps()
   wps.selection.Start = 6
   await click('addEditCitation', () => ({ ids: ['olsen2023'], style: 'nature' }))

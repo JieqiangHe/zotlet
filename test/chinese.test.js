@@ -1,7 +1,8 @@
 // Chinese literature without a plugin: references exported from CNKI (知网), Wanfang or VIP as
 // EndNote / RefWorks / NoteExpress files, RIS and BibTeX, and pasted GB/T 7714 reference text
 // (java/src/zotlet/Refs.java); Chinese names, the language field, citation keys in pinyin; and
-// the built-in bilingual GB/T 7714 styles (等 for Chinese references, et al. for English ones).
+// the bilingual GB/T 7714 styles (installed under Styles: 等 for Chinese references, et al. for
+// English ones) — they are no longer bundled; the built-in styles are Nature, Science, Cell and PNAS.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -20,7 +21,15 @@ const post = async (route, body) => {
 const library = async () => (await (await fetch(new URL('/api/state', server.url), { headers: { 'X-Zotlet-Token': server.token } })).json()).items
 const byId = async (id) => (await library()).find((i) => i.id === id)
 
-before(async () => { if (!skip) server = await javaServer(path.join(tempDir(), '.zotlet')) })
+before(async () => {
+  if (skip) return
+  const dir = path.join(tempDir(), '.zotlet')
+  fs.mkdirSync(path.join(dir, 'styles'), { recursive: true })
+  for (const name of ['gb-t-7714-2015-numeric-bilingual.csl', 'gb-t-7714-2015-author-date-bilingual.csl']) {
+    fs.copyFileSync(new URL(`./fixtures/styles/${name}`, import.meta.url), path.join(dir, 'styles', name))
+  }
+  server = await javaServer(dir)
+})
 after(() => server?.close())
 
 test('pasted GB/T 7714 reference text (as CNKI shows it) is imported', { skip }, async () => {
@@ -84,9 +93,10 @@ test('a thesis exported from CNKI keeps its degree and school', { skip }, async 
   assert.deepEqual([thesis.id, thesis.type, thesis.genre, thesis.publisher], ['liu2019a', 'thesis', '博士学位论文', '西北农林科技大学'])
 })
 
-test('GB/T 7714 is built in: 等 for Chinese references, et al. for English ones', { skip }, async () => {
+test('GB/T 7714 styles (installed under Styles): 等 for Chinese references, et al. for English ones; built-ins are Nature, Science, Cell, PNAS', { skip }, async () => {
   const { styles } = await (await fetch(new URL('/api/state', server.url), { headers: { 'X-Zotlet-Token': server.token } })).json()
-  assert.deepEqual(styles.filter((s) => s.builtin).map((s) => s.id), ['nature', 'science', 'cell', 'gb-t-7714-2015-numeric-bilingual', 'gb-t-7714-2015-author-date-bilingual'])
+  assert.deepEqual(styles.filter((s) => s.builtin).map((s) => s.id), ['nature', 'science', 'cell', 'pnas'])
+  assert.deepEqual(styles.filter((s) => s.id.startsWith('gb-t-7714')).map((s) => s.builtin), [false, false], 'the GB/T styles are user styles here')
   let r = await post('cite', { ids: ['zhang2020', 'wang2021', 'he2023', 'liu2019'], style: 'gb-t-7714-2015-numeric-bilingual' })
   assert.deepEqual(r.bibliography.text.split('\n'), [
     '[1] 张三，李四，欧阳小明. 苹果抗旱性的分子机制研究进展[J/OL]. 园艺学报，2020，47（3）：12-18. DOI:10.16420/j.issn.0513-353x.2019-0001.',

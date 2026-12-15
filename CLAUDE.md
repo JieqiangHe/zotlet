@@ -27,8 +27,10 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 
 - **Citations**:
   Generate in-text citations and bibliographies using citeproc-js.
-  Built in: Nature, Science and Cell, plus the two bilingual GB/T 7714—2015 styles (13 Nov 2026, for Chinese
-  literature). Every other style is downloaded under Styles.
+  Built in: Nature, Science, Cell and PNAS (official CSL styles). Every other style is downloaded under
+  Styles. The two bilingual GB/T 7714—2015 styles were built in from 13 Nov 2026 (for Chinese literature)
+  until 0.14.0, when the user asked to remove them (they can still be installed under Styles / from a .csl
+  file, and zotlet still renders Chinese items with 等 in them).
 
 - **Word processor citations** (focused in 2026-12, the user's request):
   Insert and refresh live citations and bibliographies in **Microsoft Word** (macOS, Windows, through
@@ -168,8 +170,8 @@ java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.j
 .claude/skills/zotlet-package/  how to set up a machine, build, test, package and release (SKILL.md, check-env.sh).
 public/            index.html, app.js (single ES module), style.css, theme.js (pre-paint theme),
                    pick.html + pick.js (citation/style picker opened by the word processor integration).
-styles/            the built-in styles: nature, science, cell (official CSL repo) and gb-t-7714-2015-{numeric,author-date}-bilingual
-                   (zotero-chinese/styles, unchanged); all CC BY-SA 3.0.
+styles/            the built-in styles: nature, science, cell and pnas (official CSL repo; pnas added 0.14.0),
+                   all CC BY-SA 3.0. The GB/T 7714 styles moved to test/fixtures/styles/ (no longer bundled).
 locales/           locales-en-US.xml (every style is rendered with en-US) and locales-zh-CN.xml (for styles with
                    default-locale="zh-CN").
 test/              app.test.js (end to end against golden.json), ui.test.js (Playwright), unit.test.js,
@@ -284,7 +286,7 @@ It runs Zotero's document session (`runSession`) for two clients:
   `Picker.openPicker` shows as a Chromium `--app` window when possible, else a tab.
   `ZOTLET_PICKER=web` forces the browser picker. Before picking, `frontApp()` records the app in front
   (`lsappinfo`, no permission prompt); `activateApp()` brings it back (`open -b`) afterwards.
-- A document whose style is not installed (e.g. APA after the built-in set shrank to three) is never
+- A document whose style is not installed (e.g. APA or a GB/T 7714 style, after the built-in set changed) is never
   silently switched: `ctx.installStyle(uri)` downloads it from the style repository; if that fails
   the user gets an alert and the document is left unchanged (Document Preferences still works).
 - A busy port (Zotero running) only prints a warning; the web app still starts.
@@ -419,7 +421,7 @@ real WPS yet (see the end of this section).
   moves with the text), runs the real `wps.js` against the real jar: the CORS rules, `/wps/`, the
   installer, a first citation (style choice, locator / prefix / suffix, one superscript run), editing
   inside and right after a citation, the bibliography layout in points and the paragraph after it,
-  Nature ↔ GB/T 7714—2015, a citation in a footnote, a bookmark document, cancel and unlink, and
+  Nature ↔ GB/T 7714—2015 (fixture styles in the test's styles folder), a citation in a footnote, a bookmark document, cancel and unlink, and
   **WPS → Word → WPS**: the fields and properties written in WPS go through a Word session
   (`test/fake-word.mjs`), back into WPS, and to Word again, with `fieldType` `Field` and XML
   `data-version="3"` throughout and the same numbering. **What real WPS showed** (the user, macOS, the sandboxed WPS, 15 Dec 2026): with that
@@ -458,7 +460,8 @@ the sandbox could not test it either), so references come in through what CNKI /
 - Citation keys / ids: `Metadata.surnamePinyin` (a table of common surnames) → `zhang2020`; unknown → `ref2020`.
 - Styles: a style with `default-locale="zh-CN"` is built with `locales-zh-CN.xml` (`zlNew` in engine.js);
   every other style still gets en-US whatever its default-locale (the recorded answers depend on that).
-  The built-in GB/T 7714 styles are CSL-M (`<layout locale="en">` next to the default layout), which
+  The GB/T 7714 styles (no longer bundled since 0.14.0; test fixtures in test/fixtures/styles/, installed
+  under Styles by the tests) are CSL-M (`<layout locale="en">` next to the default layout), which
   citeproc-js handles: English items get et al., Chinese ones 等. Their ids in documents are their
   zotero-chinese.com URIs, so Zotero with the same style installed opens the document.
 
@@ -574,7 +577,9 @@ the sandbox could not test it either), so references come in through what CNKI /
   - `test/word.test.js`: Microsoft Word (see that section).
   - `test/wps.test.js`: WPS Office (see that section).
   - `test/popup.test.js`: Java's own citation pop-up on a virtual screen (skipped without Xvfb).
-  - `test/chinese.test.js`: CNKI-style files and GB/T 7714 text in, names / language / ids, the GB/T 7714 styles out.
+  - `test/chinese.test.js`: CNKI-style files and GB/T 7714 text in, names / language / ids, the GB/T 7714
+    styles out (copied from test/fixtures/styles/ into the test's ~/.zotlet/styles; built-in list asserted as
+    nature, science, cell, pnas).
 - Packaging and releasing, step by step for people and agents: `.claude/skills/zotlet-package/SKILL.md`.
 - The sandbox has no route to doi.org / Crossref / NCBI / zotero.org: zotlet reads `ZOTLET_FETCH_BASE`
   (https://host/path → <base>/host/path) and the tests serve a fake internet there (`startInternet` +

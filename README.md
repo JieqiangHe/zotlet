@@ -7,7 +7,8 @@ opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is up
 - Import by DOI or PMID, by dropping PDFs, from CNKI / Wanfang / VIP exports, or from Zotero (CSL JSON)
 - Live citations in **Microsoft Word** (macOS, Windows) and **WPS Office 文字** (macOS, Windows, Linux),
   without Zotero installed; the documents stay Zotero documents and read the same in Word and WPS
-- Nature, Science, Cell and GB/T 7714—2015 built in; thousands more under **Styles**
+- Nature, Science, Cell and PNAS built in; thousands more under **Styles** (the GB/T 7714—2015 styles are
+  no longer bundled; install them under **Styles** or from a `.csl` file)
 - Export the references on screen (or the selection) as RIS, BibTeX and CSL JSON, with an option to include PDFs
 - Topics: a nestable research-topic tree (子仓库). A reference can sit in several topics
 - PDFs: store a copy or link the original file, and open the primary PDF from the library list
