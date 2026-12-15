@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The Zotlet tab in WPS 文字: five buttons, nothing else. The functions live in main.js. -->
+<customUI xmlns="http://schemas.microsoft.com/office/2009/07/customui">
+  <ribbon>
+    <tabs>
+      <tab id="zotletTab" label="Zotlet">
+        <group id="zotletGroup" label="Zotlet">
+          <button id="zotletAddEditCitation" label="Add/Edit Citation" size="large" image="images/addEditCitation.svg" onAction="onAddEditCitation"
+            screentip="Add/Edit Citation · 添加/编辑引文"
+            supertip="Insert a citation from zotlet, or edit the citation the cursor is in. 从 zotlet 插入一条引用；光标在已有引用内时则编辑它。"/>
+          <button id="zotletAddEditBibliography" label="Add/Edit Bibliography" size="large" image="images/addEditBib.svg" onAction="onAddEditBibliography"
+            screentip="Add/Edit Bibliography · 插入/更新参考文献表"
+            supertip="Insert the bibliography at the cursor, or update the existing one. 在光标处插入参考文献表；已有则更新。"/>
+          <button id="zotletRefresh" label="Refresh" size="large" image="images/refresh.svg" onAction="onRefresh"
+            screentip="Refresh · 刷新引用"
+            supertip="Update all citations and the bibliography from the zotlet library. 按 zotlet 文献库刷新全文引用和参考文献表。"/>
+          <button id="zotletPreferences" label="Document Preferences" size="large" image="images/pref.svg" onAction="onDocumentPreferences"
+            screentip="Document Preferences · 文档设置"
+            supertip="Choose the citation style of this document. 选择本文档使用的引用样式。"/>
+          <button id="zotletUnlink" label="Unlink Citations" size="large" image="images/unlink.svg" onAction="onUnlinkCitations"
+            screentip="Unlink Citations · 取消关联"
+            supertip="Turn all citations into plain text; they can no longer be refreshed. 把所有引用变成纯文本，之后不能再刷新。"/>
+        </group>
+      </tab>
+    </tabs>
+  </ribbon>
+</customUI>

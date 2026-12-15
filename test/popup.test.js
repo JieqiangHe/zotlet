@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import fs from 'node:fs'
 import { spawn, spawnSync } from 'node:child_process'
-import { ROOT, buildOrSkip, javaServer, fakeDocument, tcpCommand } from './zotlet.js'
+import { ROOT, buildOrSkip, javaServer, fakeDocument, httpCommand } from './zotlet.js'
 import { tempDir } from './helpers.js'
 
 const hasXvfb = spawnSync('sh', ['-c', 'command -v Xvfb']).status === 0
@@ -34,7 +34,7 @@ test('the pop-up window: search, add, remove, insert, cancel, style list', { ski
   assert.match(r.stdout, /^ok$/m)
 })
 
-test('a citation asked for by LibreOffice / GenOffice is picked in the pop-up, not in the browser', { skip }, async () => {
+test('a citation asked for by Word / WPS is picked in the pop-up, not in the browser', { skip }, async () => {
   const dir = path.join(tempDir(), '.zotlet')
   const server = await javaServer(dir, { env: { DISPLAY: display, ZOTLET_PICKER: 'window', ZOTLET_PICK_KEYS: 'type:cold stress;enter;enter' } })
   try {
@@ -44,7 +44,7 @@ test('a citation asked for by LibreOffice / GenOffice is picked in the pop-up, n
     const res = await fetch(new URL('/api/import-csl', server.url), { method: 'POST', headers, body: JSON.stringify({ items }) })
     assert.equal(res.status, 200)
     const doc = fakeDocument()
-    await tcpCommand(server, doc, 'addEditCitation')
+    await httpCommand(server, doc, 'addEditCitation')
     assert.equal(server.opened.length, 0, 'no browser picker was opened')
     assert.equal(doc.fields.length, 1, server.state())
     const code = JSON.parse(doc.fields[0].code.replace(/^ITEM CSL_CITATION /, ''))
@@ -62,7 +62,7 @@ test('without a screen the browser picker is still there', { skip: buildOrSkip()
     const headers = { 'Content-Type': 'application/json', 'X-Zotlet-Token': server.token }
     await fetch(new URL('/api/import-csl', server.url), { method: 'POST', headers, body: JSON.stringify({ items: [{ type: 'book', title: 'One book' }] }) })
     const doc = fakeDocument()
-    await tcpCommand(server, doc, 'addEditCitation', () => null)
+    await httpCommand(server, doc, 'addEditCitation', () => null)
     assert.equal(doc.fields.length, 0)
   } finally {
     server.close()

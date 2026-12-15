@@ -1,8 +1,5 @@
 package zotlet;
 
-import java.io.ByteArrayOutputStream;
-import java.io.DataInputStream;
-import java.io.EOFException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -10,14 +7,8 @@ import java.math.BigInteger;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.DirectoryStream;
-import java.nio.file.Files;
-import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
-import java.nio.file.Paths;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -28,16 +19,13 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -50,14 +38,17 @@ import static zotlet.Json.obj;
 /**
  * Word processor integration (port of src/integration.js): speaks the protocol of Zotero's
  * word-processor plugins, so "Add/Edit Citation", "Add/Edit Bibliography", "Refresh",
- * "Document Preferences" and "Unlink Citations" in LibreOffice and GenOffice work against the
- * zotlet library, and the documents stay usable with Zotero (in Word too).
+ * "Document Preferences" and "Unlink Citations" work against the zotlet library from Microsoft
+ * Word (through Zotero's own Word template, see Word.java) and from WPS Office (through zotlet's
+ * own add-in, java/wps/), and the documents stay usable with Zotero in Word and in both word
+ * processors: the same ADDIN fields, the same ZOTERO_PREF_n document properties.
  *
- * TCP 23116  — the LibreOffice plugin protocol (8-byte header + JSON), used by LibreOffice and GenOffice.
- * HTTP 23119 — the "HTTP citing protocol" (/connector/document/*).
+ * HTTP 23119 — the "HTTP citing protocol" (/connector/document/*): zotlet's WPS add-in drives it
+ * (fetch from WPS's local WebView, so the CORS rules allow a local Origin), any other HTTP client
+ * gets Zotero's "Http" field type. Word for Mac reaches this port too (/integration/macWordCommand).
  */
 public final class Integration {
-    public static final int TCP_PORT = 23116, HTTP_PORT = 23119;
+    public static final int HTTP_PORT = 23119;
     public static final String SCHEMA = "https://github.com/citation-style-language/schema/raw/master/csl-citation.json";
     public static final String COMPAT_VERSION = "6.0.0";
     private static final String DEFAULT_STYLE = "nature";
@@ -318,7 +309,11 @@ public final class Integration {
             call.call("Field.setCode", arr(doc, id, "ITEM CSL_CITATION " + Json.stringify(j)));
         }
         for (Object id : bibs) {
-            if (bib != null && Json.truthy(options.get("setBibliographyStyle")) && !Json.truthy(options.get("bibliographyStyleSet"))) {
+            // Zotero sets the bibliography paragraph style once per document (bibliographyStyleHasBeenSet).
+            // A client that asks for it (alwaysSetBibliographyStyle, WPS) gets it on every refresh: the
+            // first refresh of a document written in Word may run before the settings could take effect.
+            if (bib != null && Json.truthy(options.get("setBibliographyStyle"))
+                && (Json.truthy(options.get("alwaysSetBibliographyStyle")) || !Json.truthy(options.get("bibliographyStyleSet")))) {
                 List<Object> args = arr(doc);
                 args.addAll(bibliographyStyle(bib));
                 call.call("Document.setBibliographyStyle", args);
@@ -437,9 +432,11 @@ public final class Integration {
         List<Citations.Style> styles = ctx.styles();
         List<Object> active = list(call0.call("Application.getActiveDocument", arr(3L)));
         Object doc = active != null && active.size() > 1 ? active.get(1) : null;
-        Map<String, Object> options = obj("fieldType", "ReferenceMark", "outputFormat", "rtf", "supportedNotes", new ArrayList<>());
+        Map<String, Object> options = obj("fieldType", "Field", "outputFormat", "rtf", "supportedNotes", new ArrayList<>());
         options.putAll(sessionOptions);
         if (active != null && active.size() > 2 && map(active.get(2)) != null) options.putAll(map(active.get(2)));
+        // The type new fields get when the document stores none, and the fallback in Document Preferences.
+        options.put("defaultFieldType", options.get("fieldType"));
         Session s = new Session(options, doc, ctx);
         s.styles = styles;
         boolean[] mutated = {false};
@@ -486,7 +483,8 @@ public final class Integration {
                 }
             }
             // The field type stored in the document must survive: Zotero refuses a document whose type
-            // does not match the word processor (Word: Field/Bookmark, LibreOffice: ReferenceMark/Bookmark).
+            // does not match the word processor (Word and WPS: Field/Bookmark). A document written with
+            // bookmarks keeps them (nativeFieldTypes); new documents get the session's main type (Field).
             Map<String, Object> prefsData = s.data == null ? null : map(s.data.get("prefs"));
             Object docFieldType = prefsData != null && Json.truthy(prefsData.get("fieldType")) ? prefsData.get("fieldType") : group(FIELD_TYPE_PREF, raw);
             options.put("storedFieldType", Json.truthy(docFieldType) ? docFieldType : options.get("fieldType"));
@@ -502,8 +500,9 @@ public final class Integration {
             serializable = true;
 
             if (cmd.equals("setDocPrefs")) {
-                // Bookmarks open in both Word and LibreOffice/GenOffice with Zotero. Existing citations
-                // cannot be converted, so the type can only be chosen while the document has none.
+                // Zotero's "store citations as bookmarks" option (off by default: Word and WPS both use
+                // fields). Existing citations cannot be converted, so it is only offered while the
+                // document has none.
                 List<Object> fieldIds = list(list(call.call("Document.getFields", arr(doc, options.get("fieldType")))).get(0));
                 Map<String, Object> spec = obj("mode", "style", "style", s.style);
                 if (Json.truthy(options.get("bookmarks"))) spec.put("bookmarks", "Bookmark".equals(options.get("storedFieldType")));
@@ -511,8 +510,10 @@ public final class Integration {
                 Map<String, Object> r = ctx.pick(spec);
                 if (r == null || !Json.truthy(r.get("style")) || !s.hasStyle(r.get("style"))) { note = "cancelled"; ret = note; }
                 else {
+                    // Unchecking bookmarks goes back to the session's main field type (Field in Word and
+                    // WPS), never to a type this word processor does not have.
                     Object wanted = Json.truthy(options.get("bookmarks")) && fieldIds.isEmpty() && r.get("bookmarks") instanceof Boolean
-                        ? ((Boolean) r.get("bookmarks") ? "Bookmark" : "ReferenceMark") : options.get("storedFieldType");
+                        ? ((Boolean) r.get("bookmarks") ? "Bookmark" : options.get("defaultFieldType")) : options.get("storedFieldType");
                     if (!wanted.equals(options.get("storedFieldType"))) {
                         options.put("storedFieldType", wanted);
                         options.put("fieldType", wanted);
@@ -641,250 +642,6 @@ public final class Integration {
         return ret != null ? ret : note;
     }
 
-    // ---------- TCP transport (LibreOffice, GenOffice) ----------
-
-    private static final Set<String> OFFICE_NAMES = new HashSet<>(Arrays.asList("soffice", "soffice.bin", "libreoffice", "libreofficedev", "uno", "uno.bin"));
-    static String bareHost(String value) { return value.replaceAll("^\\[|\\]$", "").replaceFirst("(?i)^::ffff:", ""); }
-    static boolean isOffice(String name) { return OFFICE_NAMES.contains(Text.lower(name)); }
-
-    static Map<String, Object> libreOfficeSession() {
-        return obj("modernData", true, "nativeFieldTypes", arr("ReferenceMark", "Bookmark"), "bookmarks", true,
-            "setBibliographyStyle", true, "finalCommit", true, "supportedNotes", arr("footnote", "endnote"), "version", COMPAT_VERSION);
-    }
-
-    /** A process at the other end of a socket. */
-    public static final class Owner {
-        public final long pid;
-        public final String command;
-        public Owner(long pid, String command) { this.pid = pid; this.command = command; }
-    }
-
-    /** The ends of a TCP connection, as Node reports them. */
-    public static final class Ends {
-        final String remoteAddress, localAddress;
-        final int remotePort, localPort;
-        public Ends(String remoteAddress, int remotePort, String localAddress, int localPort) {
-            this.remoteAddress = remoteAddress; this.remotePort = remotePort; this.localAddress = localAddress; this.localPort = localPort;
-        }
-        static Ends of(Socket s) {
-            return new Ends(s.getInetAddress().getHostAddress(), s.getPort(), s.getLocalAddress().getHostAddress(), s.getLocalPort());
-        }
-    }
-
-    private static final Pattern LSOF_PEER = Pattern.compile("^(\\[[^\\]]+\\]|[^:]+):(\\d+)->(\\[[^\\]]+\\]|[^:]+):(\\d+)(?:\\s|$)");
-
-    /** Find the process owning the client end of `socket` in `lsof -Fpcn` output. */
-    public static Owner lsofClient(String output, Ends socket) {
-        long pid = 0;
-        String command = "";
-        Map<Long, Owner> owners = new LinkedHashMap<>();
-        for (String line : output.split("\n")) {
-            if (line.isEmpty()) continue;
-            char c = line.charAt(0);
-            if (c == 'p') { try { pid = Long.parseLong(line.substring(1)); } catch (NumberFormatException e) { pid = -1; } command = ""; }
-            else if (c == 'c') command = line.substring(1);
-            else if (c == 'n') {
-                Matcher peer = LSOF_PEER.matcher(line.substring(1));
-                if (peer.find() && bareHost(peer.group(1)).equals(bareHost(socket.remoteAddress)) && Integer.parseInt(peer.group(2)) == socket.remotePort
-                    && bareHost(peer.group(3)).equals(bareHost(socket.localAddress)) && Integer.parseInt(peer.group(4)) == socket.localPort && pid > 0) owners.put(pid, new Owner(pid, command));
-            }
-        }
-        if (owners.size() != 1) throw new IllegalStateException("TCP peer has no unique process owner");
-        return owners.values().iterator().next();
-    }
-
-    private static String[] procEndpoint(String value) {
-        String[] parts = value.split(":");
-        byte[] bytes = new byte[parts[0].length() / 2];
-        for (int k = 0; k < bytes.length; k++) bytes[k] = (byte) Integer.parseInt(parts[0].substring(2 * k, 2 * k + 2), 16);
-        if (ByteOrder.nativeOrder() == ByteOrder.LITTLE_ENDIAN) {
-            for (int i = 0; i + 4 <= bytes.length; i += 4) {
-                byte t = bytes[i]; bytes[i] = bytes[i + 3]; bytes[i + 3] = t;
-                t = bytes[i + 1]; bytes[i + 1] = bytes[i + 2]; bytes[i + 2] = t;
-            }
-        }
-        boolean mapped = bytes.length == 16;
-        for (int k = 0; mapped && k < 12; k++) mapped = bytes[k] == (k < 10 ? 0 : (byte) 0xff);
-        String address;
-        if (bytes.length == 4 || mapped) {
-            int o = bytes.length - 4;
-            address = (bytes[o] & 0xff) + "." + (bytes[o + 1] & 0xff) + "." + (bytes[o + 2] & 0xff) + "." + (bytes[o + 3] & 0xff);
-        } else {
-            StringBuilder b = new StringBuilder();
-            for (byte x : bytes) b.append(String.format("%02x", x & 0xff));
-            address = b.toString();
-        }
-        return new String[]{address, String.valueOf(Integer.parseInt(parts[1], 16))};
-    }
-
-    private static Owner linuxClient(Ends socket) throws IOException {
-        Set<String> inodes = new HashSet<>();
-        for (String file : new String[]{"/proc/net/tcp", "/proc/net/tcp6"}) {
-            List<String> lines;
-            try { lines = Files.readAllLines(Paths.get(file), StandardCharsets.UTF_8); } catch (NoSuchFileException e) { continue; }
-            for (String line : lines) {
-                String[] columns = Text.trim(line).split("\\s+");
-                if (columns.length < 10 || !columns[3].equals("01")) continue;
-                String[] local, remote;
-                try { local = procEndpoint(columns[1]); remote = procEndpoint(columns[2]); } catch (RuntimeException e) { continue; }
-                if (local[0].equals(bareHost(socket.remoteAddress)) && Integer.parseInt(local[1]) == socket.remotePort
-                    && remote[0].equals(bareHost(socket.localAddress)) && Integer.parseInt(remote[1]) == socket.localPort && !columns[9].equals("0")) inodes.add(columns[9]);
-            }
-        }
-        if (inodes.isEmpty()) return null;
-        try (DirectoryStream<Path> procs = Files.newDirectoryStream(Paths.get("/proc"))) {
-            for (Path proc : procs) {
-                String pid = proc.getFileName().toString();
-                if (!pid.matches("^\\d+$")) continue;
-                try {
-                    String command = Text.trim(new String(Files.readAllBytes(proc.resolve("comm")), StandardCharsets.UTF_8));
-                    if (!isOffice(command)) continue;
-                    try (DirectoryStream<Path> fds = Files.newDirectoryStream(proc.resolve("fd"))) {
-                        for (Path fd : fds) {
-                            String target;
-                            try { target = Files.readSymbolicLink(fd).toString(); } catch (IOException e) { continue; }
-                            Matcher m = Pattern.compile("^socket:\\[(\\d+)\\]$").matcher(target);
-                            if (m.find() && inodes.contains(m.group(1))) return new Owner(Long.parseLong(pid), command);
-                        }
-                    }
-                } catch (IOException | SecurityException e) { /* gone or not ours */ }
-            }
-        }
-        return null;
-    }
-
-    private static final String OS = System.getProperty("os.name", "").toLowerCase(Locale.ROOT);
-    static final boolean MAC = OS.startsWith("mac"), LINUX = OS.startsWith("linux"), WINDOWS = OS.startsWith("windows");
-
-    /** LibreOffice speaks a newer dialect over the same socket; detect it from the peer process. */
-    public static Owner libreOfficeClient(Ends socket) throws Exception {
-        if (LINUX) return linuxClient(socket);
-        if (MAC) {
-            String out = Proc.run(Arrays.asList("/usr/sbin/lsof", "-nP", "-a", "-iTCP:" + socket.localPort, "-sTCP:ESTABLISHED", "-Fpcn"), 3000);
-            Owner owner = lsofClient(out, socket);
-            return isOffice(owner.command) ? owner : null;
-        }
-        return null;
-    }
-
-    public interface Detector { Owner detect(Ends socket) throws Exception; }
-
-    private static void writeFrame(OutputStream out, int id, byte[] body) throws IOException {
-        // One write per frame (with TCP_NODELAY): a separate small header write waits for the
-        // peer's delayed ACK, about 40 ms per document RPC.
-        ByteBuffer frame = ByteBuffer.allocate(8 + body.length).order(ByteOrder.BIG_ENDIAN);
-        frame.putInt(id).putInt(body.length).put(body);
-        synchronized (out) {
-            out.write(frame.array());
-            out.flush();
-        }
-    }
-
-    /** One TCP connection from a word processor. */
-    private static final class TcpClient {
-        final Socket sock;
-        final OutputStream out;
-        final Ctx ctx;
-        final Consumer<String> log;
-        final CompletableFuture<Map<String, Object>> profile;
-        final Map<Integer, CompletableFuture<Object>> waiting = new ConcurrentHashMap<>();
-        final ExecutorService commands = Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "zotlet-tcp-command"); t.setDaemon(true); return t; });
-        final AtomicInteger tx = new AtomicInteger();
-        volatile boolean closed;
-
-        TcpClient(Socket sock, Ctx ctx, Consumer<String> log, Detector detect) throws IOException {
-            this.sock = sock;
-            sock.setTcpNoDelay(true);
-            this.out = sock.getOutputStream();
-            this.ctx = ctx;
-            this.log = log;
-            Ends ends = Ends.of(sock);
-            this.profile = CompletableFuture.supplyAsync(() -> {
-                try {
-                    Owner owner = detect.detect(ends);
-                    if (owner != null) log.accept("TCP client " + owner.command + " (PID " + owner.pid + "): LibreOffice mode");
-                    return owner != null ? libreOfficeSession() : obj("bookmarks", true);
-                } catch (Throwable e) { return obj("bookmarks", true); }
-            });
-        }
-
-        Object call(String method, List<Object> args) throws Exception {
-            if (closed || sock.isClosed() || sock.isOutputShutdown()) throw new IOException("The word processor closed the connection");
-            int id = tx.incrementAndGet();
-            CompletableFuture<Object> f = new CompletableFuture<>();
-            waiting.put(id, f);
-            writeFrame(out, id, Json.stringify(arr(method, args)).getBytes(StandardCharsets.UTF_8));
-            try { return f.get(); }
-            catch (ExecutionException e) { throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e; }
-        }
-
-        void read() {
-            try (DataInputStream in = new DataInputStream(sock.getInputStream())) {
-                for (;;) {
-                    int id, length;
-                    try { id = in.readInt(); length = in.readInt(); } catch (EOFException e) { break; }
-                    if (length < 0 || length > 100_000_000) break;
-                    byte[] body = new byte[length];
-                    in.readFully(body);
-                    String payload = new String(body, StandardCharsets.UTF_8);
-                    if (id == 0) {
-                        String command;
-                        try { command = (String) map(Json.parse(payload)).get("command"); if (command == null) throw new IllegalArgumentException(); }
-                        catch (RuntimeException e) { sock.close(); return; }
-                        commands.submit(() -> runCommand(command));
-                        continue;
-                    }
-                    CompletableFuture<Object> pending = waiting.remove(id);
-                    if (pending == null) continue;
-                    if (payload.startsWith("ERR:")) pending.completeExceptionally(new IOException(payload.substring(4)));
-                    else {
-                        try { pending.complete(Json.parse(payload)); } catch (Json.ParseException e) { pending.completeExceptionally(e); }
-                    }
-                }
-            } catch (IOException e) {
-                /* connection gone */
-            } finally {
-                closed = true;
-                for (CompletableFuture<Object> f : waiting.values()) f.completeExceptionally(new IOException("The word processor closed the connection"));
-                waiting.clear();
-                commands.shutdown();
-                try { sock.close(); } catch (IOException e) { /* ignore */ }
-            }
-        }
-
-        void runCommand(String command) {
-            try {
-                Map<String, Object> session = profile.get();
-                boolean nativeTypes = session.containsKey("nativeFieldTypes");
-                Rpc invoke = (method, args) -> {
-                    Object value = call(method.replaceFirst("\\.", "_"), args);
-                    // LibreOffice needs RTF text set again after a code change to keep italics etc.
-                    if (nativeTypes && method.equals("Field.setCode")) {
-                        String code = Json.jsString(args.get(2));
-                        int start = code.indexOf('{');
-                        if (start != -1) {
-                            Map<String, Object> j = map(Json.parse(code.substring(start, code.lastIndexOf('}') + 1)));
-                            Map<String, Object> props = j == null ? null : map(j.get("properties"));
-                            Object text = props == null ? null : props.get("formattedCitation");
-                            if (text instanceof String && ((String) text).contains("\\")) {
-                                String t = (String) text;
-                                call("Field_setText", arr(args.get(0), args.get(1), t.startsWith("{\\rtf") ? t : "{\\rtf " + t + "}", true));
-                            }
-                        }
-                    }
-                    return value;
-                };
-                try {
-                    log.accept(Text.padEnd(command, 20) + " " + runSession(command, invoke, session, ctx));
-                } finally {
-                    if (!nativeTypes) { try { sock.shutdownOutput(); } catch (IOException e) { /* closed */ } }
-                }
-            } catch (Throwable e) {
-                log.accept("error: " + message(e));
-            }
-        }
-    }
-
     // ---------- HTTP citing protocol ----------
 
     private static final String BOOKMARKLET_ORIGIN = "https://www.zotero.org";
@@ -895,6 +652,56 @@ public final class Integration {
         PATHS.put("/connector/document/execCommand", new String[][]{{"POST"}, {"application/json"}});
         PATHS.put("/connector/document/respond", new String[][]{{"POST"}, {"application/json"}});
         PATHS.put("/connector/sendToBack", new String[][]{{"GET", "POST"}, {"application/json"}});
+    }
+
+    // ---------- CORS for zotlet's WPS add-in ----------
+
+    // WPS loads the add-in (java/wps/) in a local WebView whose Origin is "null", a file:// URL or
+    // http://127.0.0.1:<port>; the add-in talks to this port directly with fetch, so its preflight and
+    // its answers carry these headers. Only a local Origin is allowed: a page from another site would
+    // have to send one of the headers below (which it can), but its Origin is then not echoed.
+    static final List<String> WPS_MARKERS = Arrays.asList("x-zotlet-wps", "x-zotero-connector-api-version", "zotero-allowed-request");
+    private static final String WPS_ALLOW_HEADERS = "Content-Type, X-Zotero-Connector-API-Version, X-Zotero-Version, Zotero-Allowed-Request, X-Zotlet-WPS";
+    private static final Pattern LOCAL_ORIGIN = Pattern.compile("^(?:null|file://.*|https?://(?:127\\.0\\.0\\.1|\\[::1\\]|localhost)(?::[0-9]+)?)$", Pattern.CASE_INSENSITIVE);
+
+    /** True when `name` is one of the headers that mark a request as coming from the WPS add-in. */
+    private static boolean wpsMarker(String name) { return name != null && WPS_MARKERS.contains(Text.lower(Text.trim(name))); }
+
+    /**
+     * The Access-Control-* headers for a request of the WPS add-in (identified by one of its headers, or
+     * by the headers its preflight asks for), else null. Any local Origin is echoed; "null" gets `*`.
+     */
+    static String wpsCors(HttpLite.Request request) {
+        String host = request.header("host");
+        if (host == null || !LOCAL_HOST.matcher(host).matches()) return null;
+        boolean wps = false;
+        for (String name : request.headers.keySet()) if (wpsMarker(name)) wps = true;
+        String asked = request.header("access-control-request-headers");
+        if (!wps && asked != null) for (String token : asked.split(",")) if (wpsMarker(token)) wps = true;
+        if (!wps) return null;
+        String origin = request.header("origin");
+        boolean local = origin == null || LOCAL_ORIGIN.matcher(Text.trim(origin)).matches();
+        if (!local) return null;
+        return "Access-Control-Allow-Origin: " + (origin == null || Text.trim(origin).isEmpty() || "null".equalsIgnoreCase(Text.trim(origin)) ? "*" : Text.trim(origin))
+            + "\r\nAccess-Control-Allow-Methods: POST, GET, OPTIONS\r\nAccess-Control-Allow-Headers: " + WPS_ALLOW_HEADERS
+            + "\r\nAccess-Control-Allow-Private-Network: true\r\n";
+    }
+
+    /** Is this the processorName of zotlet's WPS add-in? */
+    static boolean isWps(Object processorName) {
+        return processorName instanceof String && "wps".equals(Text.lower(Text.trim((String) processorName)));
+    }
+
+    /**
+     * The session options for WPS Office: Word fields (ADDIN), Word's document data (XML, data-version 3,
+     * ZOTERO_PREF_n), the bibliography paragraph style on every refresh. A .docx written by zotlet in WPS
+     * is therefore the same as one written in Word, and Zotero opens both. Text is HTML (the add-in
+     * applies italic, bold, super/subscript itself).
+     */
+    static Map<String, Object> wpsSessionOptions() {
+        return obj("fieldType", "Field", "nativeFieldTypes", arr("Field", "Bookmark"), "outputFormat", "html",
+            "modernData", false, "setBibliographyStyle", true, "trackBibliographyStyle", true, "alwaysSetBibliographyStyle", true,
+            "finalCommit", true, "supportedNotes", arr("footnotes"), "version", COMPAT_VERSION);
     }
 
     /** Sends one close-delimited HTTP/1.0 response on a connection (the upstream protocol's style). */
@@ -908,7 +715,9 @@ public final class Integration {
                 done[0] = true;
             }
             StringBuilder header = new StringBuilder("HTTP/1.0 " + status + " " + HttpLite.reason(status) + "\r\nX-Zotero-Version: " + COMPAT_VERSION + "\r\nX-Zotero-Connector-API-Version: 3\r\n");
-            if (BOOKMARKLET_ORIGIN.equals(request.header("origin")) && LOCAL_HOST.matcher(request.header("host") == null ? "" : request.header("host")).matches()) {
+            String wps = wpsCors(request);
+            if (wps != null) header.append(wps);
+            else if (BOOKMARKLET_ORIGIN.equals(request.header("origin")) && LOCAL_HOST.matcher(request.header("host") == null ? "" : request.header("host")).matches()) {
                 header.append("Access-Control-Allow-Origin: ").append(BOOKMARKLET_ORIGIN).append("\r\nAccess-Control-Allow-Methods: POST, GET, OPTIONS\r\n")
                     .append("Access-Control-Allow-Headers: Content-Type,X-Zotero-Connector-API-Version,X-Zotero-Version\r\n");
             }
@@ -1058,6 +867,7 @@ public final class Integration {
                 Map<String, Object> d = map(data);
                 if (d == null || !(d.get("command") instanceof String)) { send.send(400, "text/plain", "Missing command\n"); return; }
                 String command = (String) d.get("command");
+                boolean[] wps = {isWps(d == null ? null : d.get("processorName"))};
                 Transaction current;
                 synchronized (this) {
                     if (transaction != null) { send.send(503, "text/plain", "Integration transaction is already in progress"); return; }
@@ -1081,8 +891,9 @@ public final class Integration {
                     catch (ExecutionException e) { throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e; }
                     if (rpc.equals("Application.getActiveDocument")) {
                         Map<String, Object> v = map(value);
-                        current.processorName = v != null && Json.truthy(v.get("processorName")) ? Json.jsString(v.get("processorName")) : "HTTP integration";
-                        return arr(3L, v == null ? null : v.get("documentID"), obj(
+                        if (isWps(v == null ? null : v.get("processorName"))) wps[0] = true;
+                        current.processorName = wps[0] ? "WPS" : v != null && Json.truthy(v.get("processorName")) ? Json.jsString(v.get("processorName")) : "HTTP integration";
+                        return arr(3L, v == null ? null : v.get("documentID"), wps[0] ? wpsSessionOptions() : obj(
                             "outputFormat", v != null && Json.truthy(v.get("outputFormat")) ? v.get("outputFormat") : "html",
                             "supportedNotes", v != null && Json.truthy(v.get("supportedNotes")) ? v.get("supportedNotes") : arr("footnotes")));
                     }
@@ -1137,19 +948,19 @@ public final class Integration {
 
     // ---------- listeners ----------
 
-    public final ServerSocket tcp, http;
+    public final ServerSocket http;
     private final ExecutorService pool = Executors.newCachedThreadPool(r -> { Thread t = new Thread(r, "zotlet-integration"); t.setDaemon(true); return t; });
 
-    private Integration(ServerSocket tcp, ServerSocket http) { this.tcp = tcp; this.http = http; }
+    private Integration(ServerSocket http) { this.http = http; }
 
     private static ServerSocket listen(String host, int port, Consumer<String> warn) {
         try {
             ServerSocket s = new ServerSocket();
-            s.setReuseAddress(!WINDOWS);
+            s.setReuseAddress(!Picker.WINDOWS);
             s.bind(new java.net.InetSocketAddress(InetAddress.getByName(host), port));
             return s;
         } catch (java.net.BindException e) {
-            warn.accept("Port " + port + " is in use (is Zotero running?). Quit it to cite from LibreOffice/GenOffice with zotlet.");
+            warn.accept("Port " + port + " is in use (is Zotero running?). Quit it to cite from Word or WPS with zotlet.");
         } catch (IOException e) {
             warn.accept("Cannot listen on port " + port + ": " + e.getMessage());
         }
@@ -1157,21 +968,16 @@ public final class Integration {
     }
 
     /**
-     * Start both listeners. A port that is taken (usually by Zotero itself) is skipped with a
+     * Start the listener. A port that is taken (usually by Zotero itself) is skipped with a
      * message instead of failing the whole app.
      */
-    public static Integration start(Ctx ctx, String host, int tcpPort, int httpPort, Consumer<String> log, Consumer<String> warn, Detector detect) {
-        return start(ctx, host, tcpPort, httpPort, log, warn, detect, null, null);
+    public static Integration start(Ctx ctx, String host, int httpPort, Consumer<String> log, Consumer<String> warn) {
+        return start(ctx, host, httpPort, log, warn, null, null);
     }
 
     /** As above; with `wordDir` (zotlet's word/ folder) Microsoft Word can cite too (see Word.java). */
-    public static Integration start(Ctx ctx, String host, int tcpPort, int httpPort, Consumer<String> log, Consumer<String> warn, Detector detect,
-                                    Path wordDir, Path dataDir) {
-        Integration in = new Integration(listen(host, tcpPort, warn), listen(host, httpPort, warn));
-        Detector detector = detect != null ? detect : Integration::libreOfficeClient;
-        if (in.tcp != null) in.accept(in.tcp, socket -> {
-            try { new TcpClient(socket, ctx, log, detector).read(); } catch (IOException e) { /* gone */ }
-        });
+    public static Integration start(Ctx ctx, String host, int httpPort, Consumer<String> log, Consumer<String> warn, Path wordDir, Path dataDir) {
+        Integration in = new Integration(listen(host, httpPort, warn));
         HttpIntegration web = new HttpIntegration(ctx, log);
         if (wordDir != null && Word.mode().equals("mac")) { web.wordDir = wordDir; web.dataDir = dataDir; }
         if (in.http != null) in.accept(in.http, web::handle);
@@ -1201,7 +1007,7 @@ public final class Integration {
 
     public void close() {
         if (wordHelper != null) wordHelper.close();
-        for (ServerSocket s : new ServerSocket[]{tcp, http}) if (s != null) try { s.close(); } catch (IOException e) { /* ignore */ }
+        if (http != null) try { http.close(); } catch (IOException e) { /* ignore */ }
         pool.shutdownNow();
         try { pool.awaitTermination(1, TimeUnit.SECONDS); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }

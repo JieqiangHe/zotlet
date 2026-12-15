@@ -6,12 +6,12 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * Where zotlet's own files are: the web page, the built-in styles, the locale, citeproc-js and the
- * native picker script. In a release (and in the TBtools plugin) they sit next to lib/zotlet.jar;
- * in the source tree they are in the repository (citeproc in java/build, downloaded by scripts/build-java.sh).
+ * Where zotlet's own files are: the web page, the built-in styles, the locale, citeproc-js, the
+ * Word templates and the WPS add-in. In a release they sit next to lib/zotlet.jar; in the source tree
+ * they are in the repository (citeproc in java/build, downloaded by scripts/build-java.sh).
  */
 public final class Home {
-    public final Path root, pub, styles, locale, citeproc, quickformat, word;
+    public final Path root, pub, styles, locale, citeproc, word, wps;
 
     private Home(Path root) {
         this.root = root;
@@ -20,8 +20,8 @@ public final class Home {
         this.locale = root.resolve("locales").resolve("locales-en-US.xml");
         this.citeproc = first(root.resolve("citeproc").resolve("citeproc_commonjs.js"),
             root.resolve("java").resolve("build").resolve("citeproc").resolve("citeproc_commonjs.js"));
-        this.quickformat = first(root.resolve("quickformat.jxa.js"), root.resolve("java").resolve("quickformat.jxa.js"));
         this.word = Files.isDirectory(root.resolve("word")) ? root.resolve("word") : root.resolve("java").resolve("word");
+        this.wps = Files.isDirectory(root.resolve("wps")) ? root.resolve("wps") : root.resolve("java").resolve("wps");
     }
 
     private static Path first(Path... options) {

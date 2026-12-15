@@ -77,8 +77,7 @@ import static zotlet.Json.obj;
 /**
  * The citation / style pop-up drawn by Java itself (Swing), for Windows and Linux and as the
  * second choice on macOS: a launcher-style card over the word processor (rounded, a large search
- * line, a result list, a bar with the keys; light or dark like the system), with the same
- * request, answer and keys as the macOS one (java/quickformat.jxa.js).
+ * line, a result list, a bar with the keys; light or dark like the system).
  *
  * Keys: type to search · ↑↓ move · click to add or remove · Enter inserts the chosen
  * references (the highlighted row if none are chosen yet) · double-click inserts ·

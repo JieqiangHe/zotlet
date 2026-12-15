@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
 import { fixture, fakeFetch, tempDir, makePdf } from './helpers.js'
-import { buildOrSkip, startInternet, javaServer, fakeDocument, tcpCommand, unzip, unzipRaw } from './zotlet.js'
+import { buildOrSkip, startInternet, javaServer, fakeDocument, httpCommand, unzip, unzipRaw } from './zotlet.js'
 
 let playwright = null
 try { playwright = createRequire(import.meta.url)('playwright') } catch { /* optional */ }
@@ -319,11 +319,11 @@ const nextPicker = async () => {
   return server.opened.shift()
 }
 
-test('citation picker (opened by GenOffice / LibreOffice): search, select, insert; style picker', { skip }, async () => {
+test('citation picker (opened by Word / WPS): search, select, insert; style picker', { skip }, async () => {
   const { items } = await snapshot()
-  // A word processor asks for a citation over TCP 23116; zotlet opens the browser picker (ZOTLET_PICKER=web).
+  // A word processor asks for a citation over the HTTP citing protocol (23119); zotlet opens the browser picker (ZOTLET_PICKER=web).
   const doc = fakeDocument()
-  const done = tcpCommand(server, doc, 'addEditCitation')
+  const done = httpCommand(server, doc, 'addEditCitation')
   const picker = await page.context().newPage()
   picker.on('pageerror', (e) => page.errors.push(e))
   await picker.goto(await nextPicker())
@@ -353,22 +353,20 @@ test('citation picker (opened by GenOffice / LibreOffice): search, select, inser
   await picker.close().catch(() => {})
 
   const prefs = fakeDocument()
-  const styleDone = tcpCommand(server, prefs, 'setDocPrefs')
+  const styleDone = httpCommand(server, prefs, 'setDocPrefs')
   const stylePage = await page.context().newPage()
   await stylePage.goto(await nextPicker())
   await stylePage.waitForSelector('#pick-rows .row.selected')
   await stylePage.click('#pick-rows .row:nth-child(2)')
   if (SHOTS) await stylePage.screenshot({ path: path.join(SHOTS, '22-style-picker.png') })
-  await stylePage.check('#pick-bookmarks input')
   await stylePage.click('#pick-ok')
   await styleDone
   assert.match(prefs.data, /styles\/science/)
-  assert.match(prefs.data, /<pref name="fieldType" value="Bookmark"\/>/)
   await stylePage.close().catch(() => {})
 
   // Closing the tab without answering cancels the request.
   const untouched = fakeDocument()
-  const closed = tcpCommand(server, untouched, 'addEditCitation')
+  const closed = httpCommand(server, untouched, 'addEditCitation')
   const gone = await page.context().newPage()
   await gone.goto(await nextPicker())
   await gone.waitForSelector('#pick-rows .row')
@@ -683,7 +681,7 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   const topicId = (await snapshot()).projects.find((p) => p.name === 'Published work').id
   await until(async () => (await snapshot()).activeTopic === topicId)
   const doc = fakeDocument()
-  const done = tcpCommand(server, doc, 'addEditCitation')
+  const done = httpCommand(server, doc, 'addEditCitation')
   const picker = await page.context().newPage()
   picker.on('pageerror', (e) => page.errors.push(e))
   await picker.goto(await nextPicker())

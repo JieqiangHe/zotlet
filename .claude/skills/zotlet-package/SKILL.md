@@ -1,20 +1,22 @@
 ---
 name: zotlet-package
-description: Set up the tools, build, test, package and distribute zotlet — the stand-alone Java app (zotlet-java-X.Y.Z.zip), the TBtools-II plugin (zotlet.plugin) and the Word integration files — and publish a GitHub release. Use whenever the user asks to build, package, rebuild the plugin, make a TBtools plugin, test the plugin, release, publish, ship or distribute zotlet, or to set up a machine or agent to do so — even without saying "package".
+description: Set up the tools, build, test, package and distribute zotlet — the stand-alone Java app (zotlet-X.Y.Z.zip) with the Word integration files and the WPS Office add-in — and publish a GitHub release. Use whenever the user asks to build, package, test, release, publish, ship or distribute zotlet, or to set up a machine or agent to do so — even without saying "package".
 ---
 
 # Packaging and distributing zotlet
 
-zotlet is a Java 11 app (`java/src/zotlet/`) with a static page (`public/`). It is distributed three
-ways, all built by one script:
+zotlet is a Java 11 app (`java/src/zotlet/`) with a static page (`public/`), Zotero's Word templates
+(`java/word/`) and zotlet's own WPS Office add-in (`java/wps/`). It is distributed one way, built by
+one script:
 
 | What | File | Who uses it |
 |---|---|---|
-| Stand-alone app | `dist/zotlet-java-X.Y.Z.zip` (also: a plain copy of the repository) | anyone with Java 11+: double-click `start-java.command` / run `start-java.sh` |
-| TBtools-II plugin | `dist/zotlet-X.Y.Z.plugin`, copied to `./zotlet.plugin` (committed, linked from the README) | TBtools users: *Install Plugin* |
-| Word integration | inside both: `word/` (Zotero's templates + zotlet's helpers) | installed into Word by zotlet itself |
+| Stand-alone app | `dist/zotlet-X.Y.Z.zip` (also: a plain copy of the repository) | anyone with Java 11+: double-click `start-java.command` (macOS) / `start-java.bat` (Windows) or run `start-java.sh` |
 
-Nothing bundles a Java runtime. Node is only a test tool.
+The zip holds `public/`, `styles/`, `locales/`, `word/`, `wps/`, `lib/zotlet.jar` + `lib/rhino-*.jar`,
+`citeproc/`, the three launchers, `README.md`, `LICENSE`, `THIRD-PARTY.txt` and `VERSION`, under one
+folder `zotlet-X.Y.Z/`. Nothing bundles a Java runtime. Node is only a test tool. There is no TBtools
+plugin any more (removed in 0.14.0).
 
 ## 1. Set up the machine (once per machine or agent)
 
@@ -26,44 +28,43 @@ It lists what is missing and how to get it. Needed: a **JDK 11+** (`javac`, `jar
 enough), `curl`, `zip`, `unzip`. For the tests: **Node 18+**; Playwright with Chromium is optional
 (browser tests skip themselves without it). Examples:
 
-- macOS: `brew install openjdk node` (or a micromamba env with `openjdk`; then put its `bin` first on `PATH`).
+- macOS: `brew install openjdk node`, or a micromamba env (`micromamba create -n jdk openjdk nodejs`;
+  the JDK is then in `envs/jdk/lib/jvm/bin` on macOS, `envs/jdk/bin` on Linux — put it first on `PATH`).
 - Debian/Ubuntu: `sudo apt install openjdk-21-jdk zip unzip nodejs`.
 - Cloud sandboxes usually have a JDK and Node already; Rhino and citeproc-js come from Maven Central
   and the npm registry, which package-registry network policies allow.
 
-Optional: TBtools' main jar, to compile the plugin against the real TBtools class instead of the stub
-(`java/plugin-stub/`; the bytecode is the same, it only calls `WebGuiJPanel(String, boolean)` and one
-static method by reflection). On macOS it is
-`/Applications/TBtools-II.app/Contents/java/app/TBtools_JRE1.6.jar`; export it as `TBTOOLS_JAR`.
+Playwright installed elsewhere (e.g. in a micromamba env) is found by the browser tests when its
+`node_modules` is on `NODE_PATH`:
+`NODE_PATH=~/micromamba/envs/playwright/lib/node_modules npm test`.
 
 ## 2. Build and test
 
 ```bash
 sh scripts/build-java.sh      # java/build/lib/zotlet.jar + rhino jar + java/build/citeproc/ (SHA-256 pinned downloads)
-npm test                      # everything below; about 3 minutes
+npm test                      # everything below; about a minute
 ```
 
 `npm test` runs, against the real jar:
 
-- `test/app.test.js` — API, exports, PDFs, styles, GenOffice / LibreOffice / HTTP / Zotero-Word document
-  sessions, compared with `test/fixtures/golden.json` (recorded from the original implementation).
+- `test/app.test.js` — API, exports, PDFs, styles, and word-processor sessions over the HTTP citing
+  protocol (a WPS session on a Word document, a document whose style is missing, the plain protocol),
+  compared with `test/fixtures/golden.json` (recorded from the original implementation).
 - `test/word.test.js` — Microsoft Word: the Mac template's HTTP call and the Windows window event through
   `test/fake-word.mjs`; the real Mac adapter/process route through `test/fake-osascript.mjs`; parsing,
   document/selection binding, fields/bookmarks and error recovery in `java/test/WordMacTest.java`;
   `zotlet word-install`. The stand-ins do not validate real Word or the native clipboard.
-- `test/plugin.test.js` — **packages the plugin** (`package-java.sh --no-repo-copy`), unpacks it like
-  *Install Plugin*, and loads it as TBtools does (`java/test/VerifyPlugin.java` with stand-ins for
-  TBtools in `java/test/tbtools/`): one top-level jar; zotlet starts and keeps working after TBtools
-  closes the plugin's class loader; a citation is formatted; a second tab reuses the server;
-  reinstalling while TBtools runs takes over; the Intel-build licence work-around; the fallback panel.
-  With `TBTOOLS_JAR` set it also loads the plugin through TBtools' own loader.
+- `test/wps.test.js` — WPS Office: the CORS rules for the add-in, `/wps/`, `zotlet wps-install` /
+  `office-install`, and the real add-in (`java/wps/wps.js`) in an in-memory WPS (`test/fakewps.js`)
+  against the jar, including a WPS → Word → WPS round trip. Real WPS is not validated here.
 - `test/ui.test.js` — the page in Chromium (skipped without Playwright).
-- `test/unit.test.js` — `java/test/UnitTest.java` and syntax checks.
+- `test/unit.test.js` — `java/test/UnitTest.java` (picker request/answer, the WPS installer,
+  document-data pieces) and syntax checks of the add-in.
+- `test/popup.test.js` — Java's citation pop-up on Xvfb (skipped without Xvfb).
 - `test/applescript.test.js` — handler/variable binding checks, plus the range-binding probe in the
   real AppleScript interpreter on macOS. The release workflow runs it on a Mac before publishing;
   it does not exercise actual Word or the clipboard.
 
-Run the plugin checks alone, several times when touching the plugin: `node --test test/plugin.test.js`.
 All tests must pass before packaging for release. The Mac AppleScript (`java/word/word-mac.applescript`)
 and COM (`java/word/word-win.ps1`) parts only run with Word: on a machine with PowerShell 7
 (`dotnet tool install -g PowerShell`), the parse + C# compile check in "Word helpers" below still applies.
@@ -71,67 +72,62 @@ and COM (`java/word/word-win.ps1`) parts only run with Word: on a machine with P
 ## 3. Package
 
 ```bash
-TBTOOLS_JAR=/path/to/TBtools_JRE1.6.jar sh scripts/package-java.sh   # or without TBTOOLS_JAR (stub)
+sh scripts/package-java.sh
 ```
 
-Outputs `dist/zotlet-X.Y.Z.plugin`, `dist/zotlet-java-X.Y.Z.zip`, and replaces `./zotlet.plugin`
-(the version comes from `package.json`). Check before committing:
+Outputs `dist/zotlet-X.Y.Z.zip` (the version comes from `package.json`; `ZOTLET_SKIP_BUILD=1` keeps the
+jar the tests built). Check before committing:
 
 ```bash
-unzip -Z1 zotlet.plugin | grep -E '^zotlet/[^/]+\.jar$'   # exactly zotlet/zotlet-plugin.jar
-unzip -Z1 zotlet.plugin | grep -c '^zotlet/word/'         # the Word files are inside
+unzip -Z1 dist/zotlet-X.Y.Z.zip | grep -E '^zotlet-[^/]+/(word|wps|lib)/' | head   # the Word files, the WPS add-in, the jars
+unzip -Z1 dist/zotlet-X.Y.Z.zip | grep -E 'start-java\.(command|bat|sh)$'          # the three launchers
 ```
 
-Commit `zotlet.plugin` whenever `java/`, `public/`, `styles/` or `locales/` changed; never commit `dist/`
-or `java/build/`.
-
-Plugin layout (what TBtools sees): `zotlet/zotlet-plugin.jar` (the shell, `java/plugin/Plugin/PluginInject.java`
-— TBtools loads the first top-level jar and may close its class loader after `generatePanel()`),
-`zotlet/lib/` (zotlet + Rhino, loaded by the shell in a class loader of its own), `public/`, `styles/`,
-`locales/`, `citeproc/`, `word/`, `quickformat.jxa.js`, `LICENSE`, `THIRD-PARTY.txt`.
+Never commit `dist/` or `java/build/`.
 
 ## 4. Try it by hand (the parts tests cannot reach)
 
-On a Mac or Windows machine with TBtools-II and Word / GenOffice:
+On a Mac or Windows machine with Word and/or WPS Office:
 
-1. TBtools: *Plugin › Manage Plugins* › remove the old zotlet; *Install Plugin* › `zotlet.plugin`; open it.
-   The tab shows the zotlet page (or a note + "Open zotlet in the web browser" if TBtools' browser fails;
-   TBtools' debug log has lines starting with `zotlet:`).
-2. Export downloads with a Save dialog; *Styles › Add .csl file* opens a file dialog.
-3. GenOffice / LibreOffice (Zotero closed): Add/Edit Citation, Bibliography, Refresh, Document Preferences.
-4. Word: zotlet installs Zotero's template at start (log line `Word: installed the Zotero tab…`; on macOS 15
+1. Word: zotlet installs Zotero's template at start (log line `Word: installed the Zotero tab…`; on macOS 15
    Finder may open the template and Word's startup folder to drag it once). Restart Word, then use the
    Zotero tab. macOS asks once to allow controlling Microsoft Word. Problems: `~/.zotlet/word.log`.
-5. Stand-alone: unzip `zotlet-java-X.Y.Z.zip`, double-click `start-java.command`.
+2. WPS: zotlet installs its add-in at start (log line `WPS: installed the Zotlet tab…`; `zotlet wps-install`
+   by hand). Restart WPS; the **Zotlet** tab has Add/Edit Citation, Add/Edit Bibliography, Refresh,
+   Document Preferences, Unlink Citations. The add-in is loaded from `http://127.0.0.1:23121/wps/`, so
+   zotlet must be running. Check: the tab appears, the first citation opens the pop-up, the bibliography
+   has its tab stop and hanging indent, and a document written in Word refreshes in WPS (and back).
+   If WPS does not show the tab, look at `jsaddons/publish.xml` in WPS's folder (see CLAUDE.md › WPS Office).
+3. Export downloads with a Save dialog; *Styles › Add .csl file* opens a file dialog.
+4. Stand-alone: unzip `zotlet-X.Y.Z.zip`, double-click `start-java.command` (macOS) or
+   `start-java.bat` (Windows), or run `./start-java.sh`.
 
 ## 5. Release
 
-Versions: bug fixes → patch, new features → minor. The version is only in `package.json` (+ lock file).
+Versions: bug fixes → patch, new features → minor. The version is in `package.json` (+ lock file).
 
 ```bash
 new=X.Y.Z
 sed -i "s/\"version\": \"[0-9.]*\"/\"version\": \"$new\"/" package.json   # macOS: sed -i ''
-npm install --package-lock-only
+sed -i "s/\"version\": \"[0-9.]*\"/\"version\": \"$new\"/g" package-lock.json
 ```
 
 Write the `## X.Y.Z — YYYY-MM-DD` section of `CHANGELOG.md` (it becomes the release notes; user terms,
-claims matching the app). Rebuild `zotlet.plugin` (step 3), run `npm test`, commit, push `main`.
+claims matching the app). Run `npm test`, commit (no AI attribution), push `main`.
 
 Then publish with the **release** GitHub Actions workflow (`.github/workflows/release.yml`): it checks out
-`main`, runs `npm test` with Java 17, runs `package-java.sh`, and creates the GitHub release `vX.Y.Z` with
-`zotlet-X.Y.Z.plugin` and `zotlet-java-X.Y.Z.zip`, notes from the CHANGELOG section. Start it by pushing
-the tag, or by hand (it creates the tag):
+`main`, runs the AppleScript test on a Mac, `npm test` with Java 17 on Ubuntu, runs `package-java.sh`,
+and creates the GitHub release `vX.Y.Z` with `zotlet-X.Y.Z.zip`, notes from the CHANGELOG section. Start
+it by pushing the tag, or by hand (it creates the tag):
 
 ```bash
 git tag vX.Y.Z && git push origin vX.Y.Z                    # or:
 gh workflow run release.yml --ref main                       # or the GitHub MCP tool actions_run_trigger (run_workflow)
-gh release view vX.Y.Z                                       # assets: the .plugin and the java zip
+gh release view vX.Y.Z                                       # assets: the zip
 ```
 
 Some cloud sandboxes cannot push tags (the git proxy refuses): use the workflow by hand. Rerunning the
-workflow for an existing version only updates the notes. The plugin in the release is built against the
-stub (CI has no TBtools jar); the committed `./zotlet.plugin` may be built against the real jar — both
-behave the same.
+workflow for an existing version only updates the notes.
 
 ## Word helpers
 
@@ -151,6 +147,8 @@ pwsh -NoProfile -Command '$t=$null;$e=$null;$a=[System.Management.Automation.Lan
 - `javac not found`: a JRE is installed, not a JDK. Install a JDK.
 - `Checksum mismatch` in build-java.sh: a proxy changed the download; retry, or fetch the jar/tgz by hand
   and compare with the SHA-256 in the script. Never change a checksum without checking the file.
-- TBtools says "no plugin menu could be registered": see CLAUDE.md › Java version and TBtools plugin
-  (JxBrowser licence on the Intel build; the plugin now works around it).
-- After reinstalling a plugin built before 0.2.1, restart TBtools once (older plugins cannot hand over).
+- The browser tests are skipped (`Playwright is not installed`): `npm i -g playwright && npx playwright install chromium`,
+  or point `NODE_PATH` at an existing Playwright (`node_modules` folder) as shown in step 1.
+- The WPS tab does not appear: is zotlet running (the add-in is loaded from its port)? Does WPS's
+  `jsaddons/publish.xml` contain the `name="zotlet"` entry (see CLAUDE.md › WPS Office for the folder)?
+  Restart WPS after the install.

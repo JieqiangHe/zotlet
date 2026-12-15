@@ -30,12 +30,12 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   Built in: Nature, Science and Cell, plus the two bilingual GB/T 7714—2015 styles (13 Nov 2026, for Chinese
   literature). Every other style is downloaded under Styles.
 
-- **Word processor citations**:
-  Insert and refresh live citations and bibliographies in GenOffice and LibreOffice through the
-  Zotero word-processor plugin protocol (TCP 23116, HTTP 23119), and in Microsoft Word on macOS and
-  Windows through Zotero's Word template, without Zotero installed (2026-11, the user's request).
-  Documents must stay usable with Zotero itself, in Word and in GenOffice (Zotero field codes,
-  embedded item data, field type kept).
+- **Word processor citations** (focused in 2026-12, the user's request):
+  Insert and refresh live citations and bibliographies in **Microsoft Word** (macOS, Windows, through
+  Zotero's Word template) and in **WPS Office 文字** (macOS, Windows, Linux, through zotlet's own
+  add-in), without Zotero installed. LibreOffice and GenOffice are no longer supported. Documents use
+  Zotero's field codes, embedded item data and document properties, so they stay usable with Zotero
+  itself in Word, and a `.docx` goes Word → WPS → Word unchanged (field type `Field` kept).
 
 - **Export**:
   One click downloads the current selection (or project / whole library) as a zip with
@@ -74,12 +74,12 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 ### Technical Constraints
 
 - **Runtime** (changed 2026-11, the user's request): a Java 11+ server + static frontend. No Node.
-  Do **not** bundle a Java runtime: the user's own `java` runs it, or TBtools' Java when zotlet is
-  installed as a TBtools plugin (one way to run it, like the user's svguest).
+  Do **not** bundle a Java runtime: the user's own `java` runs it. zotlet is not a TBtools plugin any
+  more (removed in 0.14.0).
 
 - **Packaging**:
-  A plain zip with the application + a simple launcher script (`start-java.command` / `start-java.sh`),
-  and `zotlet.plugin` for TBtools-II. The launcher calls the system `java` and opens the browser.
+  A plain zip, `zotlet-<version>.zip`, with the application + launcher scripts (`start-java.command` /
+  `start-java.sh` / `start-java.bat`). The launcher calls the system `java` and opens the browser.
 
 - **Platform**: macOS ARM is the primary target, but the package itself should be architecture-agnostic
   (no prebuilt runtime).
@@ -102,19 +102,22 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 
 - DOI `10.1016/j.plaphy.2026.111729` (and similar Elsevier DOIs) imports without author-validation errors.
 - Creating, renaming, and deleting a project works from the left-pane buttons.
-- Citing from GenOffice/LibreOffice and the zip export work for both the whole library and a single project.
+- Citing from Word and from WPS Office, and the zip export, work for both the whole library and a single project.
+- A document written in WPS opens in Word with zotlet (and with Zotero) and the other way round: the same
+  fields, the same `ZOTERO_PREF_n` data, `fieldType` stays `Field`.
 - Dark mode toggle persists across reloads.
-- Double-clicking the launcher on a machine that already has a JDK starts the server and opens the browser.
-- Installing `zotlet.plugin` in TBtools-II opens zotlet as a TBtools tab.
+- Double-clicking the launcher on a machine that already has a JDK starts the server and opens the browser
+  (`start-java.command` on macOS, `start-java.bat` on Windows).
+- `java -jar lib/zotlet.jar wps-install` puts the Zotlet tab into WPS without touching other add-ins.
 
 ## What zotlet is
 
-A minimal, personal reference manager: projects on the left, one reference list in the center
+A minimal, personal reference manager: topics on the left, one reference list in the center
 (no right-hand detail pane), DOI/PMID import, citeproc-js citations, CSL JSON / BibTeX / RIS export,
-and live citations in GenOffice / LibreOffice through the Zotero plugin protocol (documents stay usable in Zotero + Word).
-It is a Java 11 app (`java/src/zotlet/`) + a static frontend (`public/`); citeproc-js runs inside it on
-Rhino. Its only dependencies are Rhino and citeproc-js, downloaded by `scripts/build-java.sh`. No
-framework, no bundled runtime. TBtools-II users can run it as a plugin (`zotlet.plugin`).
+and live citations in Microsoft Word and WPS Office (documents stay usable in Zotero + Word).
+It is a Java 11 app (`java/src/zotlet/`) + a static frontend (`public/`) + a WPS add-in (`java/wps/`);
+citeproc-js runs inside it on Rhino. Its only dependencies are Rhino and citeproc-js, downloaded by
+`scripts/build-java.sh`. No framework, no bundled runtime.
 
 Until 0.2.0 zotlet was a Node app (`zotlet.js`, `src/*.js`); it was ported to Java and then removed at the
 user's request ("delete what is not needed"). Its behaviour is preserved in `test/fixtures/golden.json`
@@ -125,7 +128,8 @@ user's request ("delete what is not needed"). Its behaviour is preserved in `tes
 ```bash
 ./start-java.sh                  # build (first time / after changes) and start: java -jar java/build/lib/zotlet.jar web --open
 sh scripts/build-java.sh         # java/build/lib/zotlet.jar (+ Rhino, citeproc-js)
-sh scripts/package-java.sh       # dist/zotlet-<version>.plugin (TBtools, also copied to ./zotlet.plugin) + dist/zotlet-java-<version>.zip
+sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word files, WPS add-in, jar, launchers)
+java -jar java/build/lib/zotlet.jar wps-install    # put the Zotlet tab into WPS (office-install: Word + WPS)
 npm test                         # node:test (Node is a test tool only): end-to-end, unit and (if Playwright exists) browser tests
 # release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, then run
 #   the "release" workflow by hand (it creates the tag; this sandbox cannot push tags) — .github/workflows/release.yml
@@ -139,27 +143,27 @@ Use a throwaway data folder when running the app by hand:
 
 ```text
 java/src/zotlet/   the app (Java 11, java.base + java.desktop only):
-  Main.java          CLI: web | add | ls | help; `web` detects an already-running zotlet; startEmbedded() for TBtools.
+  Main.java          CLI: web | add | ls | word-install | wps-install | office-install | help; `web` detects an already-running zotlet.
   Server.java        http server on 127.0.0.1 (own HTTP parsing, HttpLite.java): public/ + JSON API under /api/.
   Store.java         library.json + web-state.json persistence (atomic, serialized, re-read per write).
   Metadata.java      identifier parsing, doi.org / Crossref / PubMed lookup (Net.java), CSL normalization, citation keys.
   Citations.java     style discovery (styles/ + ~/.zotlet/styles) and citeproc formatting (Js.java + engine.js on Rhino).
   Export.java        CSL JSON, BibTeX, RIS writers and the zip.
-  Integration.java   GenOffice/LibreOffice: Zotero plugin protocol on TCP 23116 + HTTP 23119, document session.
+  Integration.java   Zotero's document session (runSession); HTTP 23119 (/connector/document/*): the WPS add-in, and Word for Mac's template call.
   StyleRepo.java     "Get more styles": Zotero's style index, download/install, add .csl file, remove.
   Refs.java          reference files and text → CSL records: EndNote, RefWorks, NoteExpress (CNKI exports), RIS, BibTeX, GB/T 7714 text.
   Pdf.java           extractDOI(): the article DOI from PDF bytes (for PDFs dropped on the list).
   Attachments.java   attachments.json + files/<item-id>/: copy or link PDFs. Not part of the CSL item.
   NativeDialog.java  system file chooser and Desktop.open. Headless sessions get an error, not a hang.
-  Picker.java        native macOS picker (runs java/quickformat.jxa.js), browser-picker window, frontApp/activateApp.
-  QuickPick.java     the pop-up drawn by Java (Swing): Windows, Linux, and macOS when the native one fails.
+  Picker.java        which picker (Java's window, else the browser picker), the picker request/answer, frontApp/activateApp.
+  QuickPick.java     the citation / style pop-up drawn by Java (Swing) on every system.
+  Wps.java           installs the WPS add-in into WPS's jsaddons folder (publish.xml kept intact).
   Json.java, Text.java  JSON and string handling with JavaScript semantics; Home.java finds the app's files.
-java/quickformat.jxa.js  the native macOS citation picker (Zotero-style quick format bar), run by osascript.
 java/word/         Microsoft Word: Zotero's templates (mac/, win/), word-mac.applescript and word-win.ps1, NOTICE.md;
                    Word.java routes the sessions; WordMac.java runs the Mac AppleScript.
-java/plugin/       the TBtools plugin shell (Plugin/PluginInject.java); java/plugin-stub/ a compile stub of
-                   TBtools' WebGuiJPanel; java/test/UnitTest.java unit checks, VerifyPlugin.java + tbtools/
-                   (TBtools stand-ins) for the plugin test; java/build/ is generated.
+java/wps/          zotlet's WPS Office add-in (MIT): ribbon.xml (the Zotlet tab), index.html, main.js (the
+                   buttons), wps.js (the document side of Zotero's HTTP citing protocol), images/ (5 SVG icons).
+java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.java; java/build/ is generated.
 .claude/skills/zotlet-package/  how to set up a machine, build, test, package and release (SKILL.md, check-env.sh).
 public/            index.html, app.js (single ES module), style.css, theme.js (pre-paint theme),
                    pick.html + pick.js (citation/style picker opened by the word processor integration).
@@ -168,11 +172,11 @@ styles/            the built-in styles: nature, science, cell (official CSL repo
 locales/           locales-en-US.xml (every style is rendered with en-US) and locales-zh-CN.xml (for styles with
                    default-locale="zh-CN").
 test/              app.test.js (end to end against golden.json), ui.test.js (Playwright), unit.test.js,
-                   word.test.js + fake-word.mjs, plugin.test.js, zotlet.js (starts the jar, fake internet,
-                   fake word processor), helpers.js, fixtures/.
+                   word.test.js + fake-word.mjs, wps.test.js + fakewps.js (an in-memory WPS), popup.test.js,
+                   chinese.test.js, topics.test.js, applescript.test.js, zotlet.js (starts the jar, fake internet,
+                   fake word processor document), helpers.js, fixtures/.
 scripts/           build-java.sh, package-java.sh.
-start-java.sh      the launcher; start-java.command just execs it (macOS double-click).
-zotlet.plugin      the TBtools plugin, committed (README links to it).
+start-java.sh      the launcher; start-java.command just execs it (macOS double-click); start-java.bat is the Windows one.
 package.json       version (read by the scripts and the release workflow) and the test script only.
 CHANGELOG.md       release notes, one "## <version>" section per release.
 LICENSE            MIT (styles/ and locales/ keep their CSL license, CC BY-SA 3.0).
@@ -203,42 +207,47 @@ LICENSE            MIT (styles/ and locales/ keep their CSL license, CC BY-SA 3.
 
 ## Word processor integration
 
-`zotlet web` starts `Integration.java` next to the web app (`--no-word` or `ZOTLET_NO_WORD=1` turns it
-off; `--tcp-port` / `--http-port` change the ports, tests pass 0). It is the protocol of Zotero's
-plugins, ported from the pre-rebuild `session.js` / `tcp.js` / `http.js`, which the user relies on:
+`zotlet web` starts `Integration.java` next to the web app (`--no-office` or `ZOTLET_NO_OFFICE=1` turns it
+off; the older `--no-word` / `ZOTLET_NO_WORD` still work; `--http-port` changes the port, tests pass 0).
+It runs Zotero's document session (`runSession`) for two clients:
 
-- **TCP 23116** is Zotero's *LibreOffice* plugin protocol (checked against
-  zotero-libreoffice-integration: primaryFieldType ReferenceMark, secondary Bookmark, RTF): used by
-  LibreOffice and GenOffice. 8-byte header (transaction id, length) + JSON; a command arrives as id 0,
-  then zotlet issues `Document_getFields`-style RPCs. LibreOffice is detected from the peer process
-  (`/proc` on Linux, `lsof` on macOS) and gets the newer data format; other clients (GenOffice) get
-  the older one that worked for the user. Microsoft Word is served differently (see "Microsoft Word").
-- **HTTP 23119** (`/connector/document/execCommand` + `respond`): each response carries the next RPC.
+- **HTTP 23119** (`/connector/document/execCommand` + `respond`, Zotero's "HTTP citing protocol"):
+  zotlet's WPS add-in (`java/wps/`, see "WPS Office") drives it; each response carries the next RPC.
+  The add-in runs in WPS's local WebView (`Origin` null, `file://` or `http://127.0.0.1:*`), so the
+  integration answers its preflight and its requests with `Access-Control-Allow-*` headers for exactly
+  those origins when one of `X-Zotlet-WPS`, `X-Zotero-Connector-API-Version`, `Zotero-Allowed-Request`
+  is present (`Integration.wpsCors`; also `Access-Control-Allow-Private-Network: true` for Chromium's
+  private-network check); any other origin gets no CORS headers. Zotero's own rule stays: a request
+  with an `Origin` must carry a connector header. A client that says `processorName: "WPS"` (in the
+  execCommand body or in its `Application.getActiveDocument` answer) gets Word's session
+  (`Integration.wpsSessionOptions`): `fieldType: Field`, `nativeFieldTypes: [Field, Bookmark]`,
+  `outputFormat: html`, `modernData: false` (XML `data-version="3"` with
+  `<pref name="fieldType" value="Field"/>`; never JSON v4 or `Http`), `setBibliographyStyle` +
+  `alwaysSetBibliographyStyle` (the bibliography paragraph settings go with every refresh, so a
+  document first written in Word shows its indents in WPS from the first refresh),
+  `trackBibliographyStyle`, `finalCommit`, footnotes. Any other HTTP client keeps Zotero's `Http`
+  field type and JSON data, as before.
+- **Microsoft Word**: macOS through `/integration/macWordCommand` on the same port, Windows through the
+  helper's `ZoteroMessageWindow` (see "Microsoft Word").
 - Commands: `addEditCitation`, `addEditBibliography`, `refresh`, `setDocPrefs`, `removeCodes`.
   Field codes are Zotero's (`ITEM CSL_CITATION {…}`, `BIBL … CSL_BIBLIOGRAPHY`) with full `itemData`,
   so Zotero refreshes zotlet documents from the embedded data. `itemURI()` must not change.
 - Zotero round trip (checked against zotero/xpcom/integration.js): Zotero rejects a document whose
-  stored `fieldType` is not the app's primary/secondary type (Word: Field/Bookmark; LibreOffice:
-  ReferenceMark/Bookmark; HTTP: Http). So zotlet **never rewrites the stored fieldType** (and keeps
-  other prefs). New documents default to ReferenceMark; Document Preferences offers Bookmark
-  ("Also open in Microsoft Word with Zotero") until the first citation exists (no conversion).
+  stored `fieldType` is not the app's primary/secondary type (Word and WPS: Field/Bookmark). So zotlet
+  **never rewrites the stored fieldType** (and keeps other prefs). New documents default to `Field`;
+  a document Zotero wrote with bookmarks keeps `Bookmark` (it is in `nativeFieldTypes`). Document
+  Preferences no longer offers the bookmarks choice (`Word.sessionOptions` has no `bookmarks`); in a
+  session that still has that option, unchecking it falls back to the session's main type
+  (`defaultFieldType`, `Field`) — never to LibreOffice's ReferenceMark, which no word processor here has.
   Citation items not in the library by id are matched by DOI; their existing URIs (Zotero's) stay
   first and the zotlet URI is appended, so both Zotero and zotlet find the item.
 - The picker shows the style menu only for the first citation of a new document (like Zotero);
   later the style is changed through Document Preferences.
 - Picking: the user wants a **native pop-up like Zotero's quick format bar, not the browser**.
-  `Server.pick(spec)` on macOS runs `java/quickformat.jxa.js` with `/usr/bin/osascript -l JavaScript`
-  (Cocoa via the JXA bridge, nothing to install): a floating panel over the word processor with a
-  search field and a result list; Enter adds the highlighted reference, Enter on an empty search
-  (or ⌘Enter) inserts, ⌫ on an empty search removes the last one, Esc cancels; a style menu only for
-  a new document's first citation; style mode lists styles (+ the bookmarks checkbox). The request /
-  answer is JSON (`Picker.nativeSpec`, `Picker.parseResult`, both in java/test/UnitTest.java); the Cocoa part can
-  only be run on a Mac (tests syntax-check it).
-  **Since 13 Nov 2026 (evening) Java's pop-up is the default everywhere, macOS included**: on the user's Mac the
-  Cocoa one never appeared (zotlet fell back to Java's every time, after a failed osascript start that made
-  each citation slow); `ZOTLET_PICKER=cocoa` still tries the Cocoa one first.
+  `ZOTLET_PICKER` is `auto` (the default) or `web`; the osascript/Cocoa picker of earlier versions
+  (`java/quickformat.jxa.js`) was removed in 0.14.0.
   **Java's pop-up** (13 Nov 2026, the user: "a real pop-up, not back to
-  the browser", in Word, LibreOffice and GenOffice): `QuickPick.java`, a Swing window in zotlet's own JVM
+  the browser", in Word and WPS): `QuickPick.java`, a Swing window in zotlet's own JVM
   (undecorated, always on top, same request / answer / keys; `Picker.windowPick`). Its look (the user:
   "prettier, like Raycast"): a rounded card, a large search line without a box, chips for the chosen
   references (click removes), rows with a rounded highlight (mark, title, journal, authors + year), a bottom
@@ -255,11 +264,10 @@ plugins, ported from the pre-rebuild `session.js` / `tcp.js` / `http.js`, which 
   underlines, accent only while focused) followed by the accent **Insert** pill at the right end; with nothing
   chosen the row shows a muted "Choose references below" instead of the fields (the chips row is then empty),
   so the header is two clean lines. The style picker keeps a bottom bar with plain Cancel / Use style buttons + the checkbox. `QuickPick.warm()` (server start) reads the
-  system colours and the font list once, so the first pop-up opens at once (`dark()` re-reads in the background). The macOS Cocoa pop-up was
-  not restyled (it cannot be run here). `QuickPick.Model` holds
-  the behaviour without AWT (UnitTest.java); `test/popup.test.js` opens the real window on Xvfb
-  (`java/test/PickWindowTest.java`, screenshots with `ZOTLET_SCREENSHOTS`) and answers a TCP citation
-  through it (`ZOTLET_PICK_KEYS="type:…;enter;enter"` presses keys in the window). It has only run on
+  system colours and the font list once, so the first pop-up opens at once (`dark()` re-reads in the background).
+  `QuickPick.Model` holds the behaviour without AWT (UnitTest.java); `test/popup.test.js` opens the real
+  window on Xvfb (`java/test/PickWindowTest.java`, screenshots with `ZOTLET_SCREENSHOTS`) and answers a
+  WPS (HTTP) citation through it (`ZOTLET_PICK_KEYS="type:…;enter;enter"` presses keys in the window). It has only run on
   Linux/Xvfb: keyboard focus on Windows (a background program may be refused it; a WScript `AppActivate`
   is tried once) and on macOS (`Desktop.requestForeground`; `apple.awt.UIElement` keeps the stand-alone
   JVM out of the Dock) was confirmed by the user's screenshot (the pop-up had the keyboard).
@@ -287,8 +295,8 @@ How Zotero's Word plugins reach Zotero, read from zotero-word-for-mac-integratio
   HTTP integration port (`Integration.HttpIntegration`). Since 0.5.0, `WordMac.java` handles the
   document RPCs in Java and runs `java/word/word-mac.applescript` handlers with ordinary
   `osascript -l AppleScript -s s` (source on stdin). The JXA helper was removed after the user's Mac
-  reported exit 139 before it wrote anything. No Foundation/AppKit bridge is used in the Word path;
-  the optional Cocoa picker is separate and remains opt-in. AppleScript variables start with `z`
+  reported exit 139 before it wrote anything. No Foundation/AppKit bridge is used in the Word path.
+  AppleScript variables start with `z`
   so they never clash with Word's terms. The operations follow Zotero's `build/src/*.m`: fields are
   PRINTDATE fields re-found by position, codes ` ADDIN ZOTERO_<code> `, rich text pasted from the
   clipboard (Word is sandboxed), clipboard restored, document data in custom properties `ZOTERO_PREF_n`
@@ -324,23 +332,93 @@ How Zotero's Word plugins reach Zotero, read from zotero-word-for-mac-integratio
   button presses run one at a time, and `install()`: copy the template (and the Mac script) unless a
   `Zotero.dotm` is already there; on macOS 15 the copy into Office's container may be refused, then
   (once, marker `~/.zotlet/.word-install-asked`) Finder shows the file and the folder to drag.
-  `zotlet word-install` runs it by hand; the server runs it at start (`ZOTLET_WORD_INSTALL=0` turns it off).
+  `zotlet word-install` runs it by hand; the server runs it at start (`ZOTLET_WORD_INSTALL=0` turns it off);
+  `zotlet office-install` does Word and WPS together (exit 1 only when both fail).
 - Unsupported buttons (Add Note, annotations, citation explorer) get an alert.
-- **Word on a Mac from the TBtools plugin** (the user, Intel Mac, 13 Nov 2026: the Zotero tab is there, Add
-  Citation shows nothing). Not reproduced (no Mac here); the likely cause: macOS attributes the helper's
-  Apple events to the application zotlet was started from, and refuses them without asking (-1743) when
-  that application's Info.plist has no `NSAppleEventsUsageDescription` (TBtools; Terminal has one). Errors
-  of a Mac Word session used to go to the log only, so nothing was seen. Now `Word.runMac` shows
-  `Picker.alert` (osascript's own `display alert`, no permission needed) with `Word.failure(...)`: inside
-  TBtools (`Main.isEmbedded()`) it says to quit TBtools and start zotlet with start-java.command (the plugin
-  tab then reuses that zotlet); the error also goes to `~/.zotlet/word.log`. If the user's word.log shows
-  another error, this diagnosis was wrong. Not tried: running the helper outside TBtools' responsibility
-  (a launchd job or an osacompile'd applet).
+- **A Mac Word session that fails** shows `Picker.alert` (osascript's own `display alert`, no permission
+  needed) with `Word.failure(...)`: when macOS refused Automation (-1743, "not authorized") it says
+  what to allow; otherwise the error text and where `word.log` is. The error also goes to
+  `~/.zotlet/word.log`. (Until 0.13.0 this alert had a branch for zotlet running inside TBtools, whose
+  Info.plist lacks `NSAppleEventsUsageDescription`; the plugin is gone.)
 - Tests: `test/word.test.js` drives the whole path with `test/fake-word.mjs` standing in for the helper
   (`ZOTLET_WORD_HELPER`, `ZOTLET_WORD_MODE=mac|windows`). The AppleScript and COM parts are checked
   only on real machines: PowerShell 7 parses the script and compiles its C#, and its JSON shapes were
   checked with fake COM objects; nothing here has run against Word yet. `~/.zotlet/word.log`
   (`ZOTLET_WORD_LOG`) records the Mac helper's AppleScript errors with the failing snippet.
+
+## WPS Office
+
+zotlet's own add-in (`java/wps/`, MIT, no third-party code) adds a **Zotlet** tab to WPS 文字 with five
+buttons (`ribbon.xml`: Add/Edit Citation, Add/Edit Bibliography, Refresh, Document Preferences, Unlink
+Citations; English labels, bilingual screentips and tips). `index.html` loads `wps.js` (the document
+side of Zotero's HTTP citing protocol) and `main.js` (the ribbon callbacks → `Zotlet.run(command)`).
+It uses WPS's object model with the same names as Word's (`Application`, `Documents`, `Fields.Add`,
+`Range.Duplicate`, `CustomDocumentProperties`, `Font`, `ParagraphFormat`); nothing here has run in a
+real WPS yet (see the end of this section).
+
+- **Connection**: `fetch` to `http://127.0.0.1:23119/connector/document/execCommand`, then
+  `/respond` per RPC, with `Content-Type: application/json`, `X-Zotero-Connector-API-Version: 3`,
+  `X-Zotlet-WPS: 1` and `processorName: "WPS"` (`ZotletConfig.port` overrides the port, for tests).
+  One command at a time (a second click while one runs is ignored); every request resolves the
+  document again through `Application.Documents` (by full path or name) and nothing of the object
+  model is kept across the `await`; a closed document, a lost connection or an error ends cleanly,
+  and a bilingual alert says to start zotlet and keep it running when zotlet does not answer.
+- **Fields, as Zotero's Word plugin writes them**: `wdFieldAddin` (81) fields whose code is
+  ` ADDIN ZOTERO_ITEM CSL_CITATION {…} ` / ` ADDIN ZOTERO_BIBL {…} CSL_BIBLIOGRAPHY ` (one space at
+  each end). A new field starts as ` ADDIN ZOTERO_TEMP ` showing `{Updating}` (so it cannot vanish
+  while the picker is open) and is removed when the picker is cancelled or anything fails
+  (`finally`, and stale ones at the start of the next command). Fields are read from the text and
+  from every footnote (`Footnote.Range.Fields`) and sorted by position (a footnote's where its
+  reference mark stands); ids come from the citation id in the code (`F0:I<citationID>`, `F2:<n>:I…`
+  in a footnote, `F0:B` for the bibliography), so they survive other fields being unlinked.
+  `Document.cursorInField` matches a selection that overlaps the field or sits right after it.
+  `Document.convert` moves a citation between the text and a footnote (zotlet does not call it yet).
+- **Document data**: `CustomDocumentProperties` `ZOTERO_PREF_1`, `_2`, … — old pieces removed
+  last-first, new ones of at most 255 UTF-16 units, never splitting a surrogate pair
+  (`chunks()` in wps.js; `Wps.propertyChunks` in Java is the reference, `UnitTest.java` checks it).
+  Documents Zotero wrote with "store citations as bookmarks" keep working: a `ZOTERO_BREF_*`
+  bookmark whose code is in a property of the same name, read, refreshed and unlinked as such
+  (the same convention as the Word backends).
+- **Rich text**: citeproc's HTML is parsed in the add-in (`htmlToSegments`: i/em, b/strong, sup, sub,
+  u, `font-variant:small-caps`; `csl-entry` divs become paragraphs, a `csl-left-margin` is followed by
+  a tab) and applied with `Font` properties. The result is written behind a leading sentinel
+  (`\uE000`) so the range cannot collapse, all six flags are reset on it (a citation takes
+  citeproc's formatting, never the cursor's), the runs are formatted, then the sentinel is deleted.
+- **Bibliography layout**: `Document.setBibliographyStyle` (twips) is stored and applied to every
+  paragraph of the bibliography field on each refresh (`alwaysSetBibliographyStyle`): first-line and
+  left indent, line spacing (exactly), space after, tab stops — twips / 20 = points; the paragraph
+  style `Bibliography` when WPS has it. The paragraph after the field is made its own first (a
+  paragraph mark is inserted when text follows the field directly), so the body text never takes the
+  bibliography's indents.
+- **Installing** (`Wps.java`): copies `java/wps/` to `<jsaddons>/zotlet_<version>/` (older `zotlet_*`
+  folders go) and registers `<jsplugin name="zotlet" type="wps" url="http://127.0.0.1:<port>/wps/"
+  version="<version>" enable="enable_dev" install="null"/>` in `publish.xml` (and in `jsplugins.xml`
+  when that file exists). An existing file keeps every other add-in byte for byte — only zotlet's own
+  entry (self-closing or with a closing tag) is replaced — and a file that is not a WPS add-in list is
+  left alone (the install fails with a message). Nothing is written when the same version is already
+  in place. The jsaddons folder: macOS
+  `~/Library/Containers/com.kingsoft.wpsoffice.mac/Data/.kingsoft/wps/jsaddons` or `~/.kingsoft/wps/jsaddons`,
+  Windows `%APPDATA%\kingsoft\wps\jsaddons`, Linux `~/.local/share/Kingsoft/wps/jsaddons`
+  (`ZOTLET_WPS_ADDONS_DIR` overrides it, for tests); on macOS the quarantine attribute is removed
+  from the copy. The server runs it at start with its real port (`ZOTLET_WPS_INSTALL=0` turns it
+  off); by hand: `zotlet wps-install`, or `zotlet office-install` for Word and WPS together. The
+  add-in is served by the web app under `/wps/` (read-only, nothing outside `java/wps/`); only that
+  path gets the CSP that allows inline script and `connect-src` to 127.0.0.1:*, for WPS's WebView —
+  the app's own page keeps its strict CSP.
+- Tests: `test/wps.test.js` with `test/fakewps.js`, an in-memory WPS with Word's text-stream semantics
+  (field markers take positions and are hidden in `Range.Text`, per-character font flags,
+  per-paragraph formats, one shared footnote story, bookmarks, document properties, a cursor that
+  moves with the text), runs the real `wps.js` against the real jar: the CORS rules, `/wps/`, the
+  installer, a first citation (style choice, locator / prefix / suffix, one superscript run), editing
+  inside and right after a citation, the bibliography layout in points and the paragraph after it,
+  Nature ↔ GB/T 7714—2015, a citation in a footnote, a bookmark document, cancel and unlink, and
+  **WPS → Word → WPS**: the fields and properties written in WPS go through a Word session
+  (`test/fake-word.mjs`), back into WPS, and to Word again, with `fieldType` `Field` and XML
+  `data-version="3"` throughout and the same numbering. **Real WPS is still to be validated**: where
+  WPS's object model differs from Word's, the add-in's `safe()` wrappers keep one failed call from
+  breaking a command, and the terminal and `~/.zotlet/word.log` say what happened. The ribbon image
+  format (SVG) and the `publish.xml` entry (`enable="enable_dev"`) follow WPS's jsaddons conventions
+  as known in 2026-12; check them against a real WPS first.
 
 ## Chinese literature
 
@@ -464,22 +542,22 @@ the sandbox could not test it either), so references come in through what CNKI /
 
 - Node (and Playwright) are test tools only. `npm test` builds the jar and runs:
   - `test/app.test.js`: API requests, every export format, PDFs, style installs and word-processor sessions
-    (GenOffice TCP, LibreOffice TCP, HTTP 23119, Word documents written by Zotero, a document whose style
-    is missing) against a real zotlet process; every answer and document, after normalizing random ids,
-    times and paths, must equal `test/fixtures/golden.json`. That file was recorded from the Node
-    implementation the user had used with GenOffice, before it was removed. When behaviour changes on
+    over the HTTP citing protocol (a WPS session on a document Zotero wrote for Word, a document whose
+    style is missing, and the plain HTTP protocol) against a real zotlet process; every answer and
+    document, after normalizing random ids, times and paths, must equal `test/fixtures/golden.json`.
+    That file was recorded from the Node implementation the user had used with GenOffice, before it was
+    removed (0.14.0 re-recorded the five WPS-session entries and dropped the TCP ones). When behaviour changes on
     purpose, update the golden entries by hand (or record them again from the jar: `ZOTLET_RECORD=1 node --test
     test/app.test.js`, then read `git diff test/fixtures/golden.json`) and say so in the commit.
     It also checks data-file invariants and the PubMed fallback directly.
-  - `test/ui.test.js`: the page in Chromium against the jar (pickers are opened through a TCP command).
-  - `test/unit.test.js`: `java/test/UnitTest.java` (picker request/answer, lsof parsing, JSON numbers)
-    and a syntax check of `java/quickformat.jxa.js`.
+  - `test/ui.test.js`: the page in Chromium against the jar (pickers are opened through an HTTP command,
+    as the WPS add-in does; Playwright is found through `NODE_PATH` when it is installed elsewhere).
+  - `test/unit.test.js`: `java/test/UnitTest.java` (picker request/answer, the WPS installer and the
+    document-data pieces, JSON numbers) and syntax checks of the add-in.
   - `test/word.test.js`: Microsoft Word (see that section).
+  - `test/wps.test.js`: WPS Office (see that section).
   - `test/popup.test.js`: Java's own citation pop-up on a virtual screen (skipped without Xvfb).
   - `test/chinese.test.js`: CNKI-style files and GB/T 7714 text in, names / language / ids, the GB/T 7714 styles out.
-  - `test/plugin.test.js`: packages the plugin and loads it as TBtools does (`java/test/VerifyPlugin.java`,
-    TBtools stand-ins in `java/test/tbtools/`): start, closed class loader, second tab, reinstall, the
-    Intel-build licence work-around, the fallback panel; with `TBTOOLS_JAR`, TBtools' own loader too.
 - Packaging and releasing, step by step for people and agents: `.claude/skills/zotlet-package/SKILL.md`.
 - The sandbox has no route to doi.org / Crossref / NCBI / zotero.org: zotlet reads `ZOTLET_FETCH_BASE`
   (https://host/path → <base>/host/path) and the tests serve a fake internet there (`startInternet` +
@@ -492,13 +570,14 @@ the sandbox could not test it either), so references come in through what CNKI /
 - After any UI change, run the browser tests with `ZOTLET_SCREENSHOTS` and look at the PNGs (light, dark,
   dialogs, 700px-wide window). The narrow test asserts there is no horizontal overflow.
 
-## Java version and TBtools plugin (2026-11)
+## Java version (2026-11)
 
-The user asked for zotlet without Node, as a TBtools-II plugin like their svguest (TBtools ships Java and
-JxBrowser, no Node). `java/src/zotlet/` was ported line by line from the Node app to Java 11
-(`--release 11`, java.base + java.desktop only: no `java.net.http`, no `jdk.httpserver`, in case TBtools'
-runtime lacks them), checked against it request by request, and then the Node app was removed
-(its answers live on in `test/fixtures/golden.json`).
+The user asked for zotlet without Node. `java/src/zotlet/` was ported line by line from the Node app to
+Java 11 (`--release 11`, java.base + java.desktop only: no `java.net.http`, no `jdk.httpserver`, so it
+runs on any Java 11+ runtime), checked against it request by request, and then the Node app was removed
+(its answers live on in `test/fixtures/golden.json`). Until 0.13.0 zotlet could also run as a TBtools-II
+plugin; that was removed in 0.14.0 together with the LibreOffice/GenOffice support — zotlet is a Java
+app that starts with the user's own Java, and cites in Word and WPS.
 
 - `Json.java` writes exactly like `JSON.stringify` (key order, number format, 2-space pretty print);
   `Text.java` has JavaScript's `\s`, `trim`, `encodeURIComponent` / `decodeURIComponent` (Java's differ).
@@ -508,46 +587,17 @@ runtime lacks them), checked against it request by request, and then the Node ap
   (+ mtime/size) and reused; `engine.js` also short-cuts citeproc's macro lookup (a full-tree walk per
   macro). Two citeproc instances (`Citations.js` and `plainJs`) render the formatted and the plain-text
   pass of a refresh at the same time. `Citations.warm()` prepares Nature and the two newest user styles at start.
-- TCP frames are written in one `write` with `TCP_NODELAY`: a separate header write cost ~40 ms per
-  document RPC (Nagle + delayed ACK; an 80-citation refresh took 9 s instead of 2 s).
 - Test hooks (env): `ZOTLET_FETCH_BASE` (https://host/path → <base>/host/path, a local mock),
-  `ZOTLET_OPEN_LOG=stdout` (print picker URLs), `ZOTLET_TEST_CLIENT=soffice` (treat TCP clients as
-  LibreOffice), `--tcp-port` / `--http-port`.
+  `ZOTLET_OPEN_LOG=stdout` (print picker URLs and alerts), `ZOTLET_WPS_ADDONS_DIR` (where the WPS
+  installer puts the add-in), `ZOTLET_WORD_HELPER` / `ZOTLET_WORD_MODE` (a stand-in for Word),
+  `--http-port` (0 = any port).
 - Build: `scripts/build-java.sh` (javac, Rhino from Maven Central and citeproc from the npm registry,
-  both SHA-256 pinned) → `java/build/lib/`. `scripts/package-java.sh` → `dist/zotlet-<v>.plugin`
-  and `dist/zotlet-java-<v>.zip` (+ `start-java.command` / `start-java.sh`, which find a JDK incl. Homebrew,
-  SDKMAN and micromamba envs). Set `TBTOOLS_JAR` to compile the plugin against TBtools' real jar
-  (`/Applications/TBtools-II.app/Contents/java/app/TBtools_JRE1.6.jar`); otherwise a stub of `WebGuiJPanel` is used.
-- **Plugin** (`java/plugin/Plugin/PluginInject.java`, adapted from svguest's `jh-html-to-tbtools-plugin`
-  skill): TBtools loads the first top-level `*.jar` (`zotlet-plugin.jar`) and may close its class loader
-  after `generatePanel()`, so zotlet runs from `lib/` in its own never-closed `URLClassLoader` (parent: the
-  platform loader). `Main.startEmbedded(home)` starts the server once per JVM on 23121 with the
-  integration on (or reuses a zotlet already answering there); later tabs reuse it via the system
-  property `zotlet.plugin.url`. The tab is `WebGuiJPanel(url, false)`; the JxBrowser hooks give native
-  Open/Save dialogs (file input, downloads) and the macOS full-width punctuation fix. Checked here only by
-  loading the plugin through its own class loader with a stub panel (no JxBrowser in the sandbox);
-  drag-and-drop of files onto the list inside JxBrowser is unverified.
-- **Positioning (the user, 12 Nov 2026): zotlet is a Java app; TBtools is just one way to run it, as a
-  plugin.** The README is written for the Java version: start it with your own Java
-  (`start-java.command` / `start-java.sh`, which builds `java/build/lib/zotlet.jar` on first start or when
-  `java/src` changed); TBtools-II users can also use `zotlet.plugin` (repository root; releases attach
-  `zotlet-<v>.plugin`), where the whole workflow happens inside TBtools.
-- **Plugin removed or reinstalled while TBtools runs** (seen 12 Nov 2026: the old in-TBtools server kept
-  port 23121 and answered `{"error":"…/.Plugin/zotlet/public/index.html"}`, and start-java opened that
-  broken page). Now the plugin remembers its folder and class loader in system properties and, when
-  opened from a different or emptied folder, calls `Main.stopEmbedded()` on the old one and starts
-  again; the server answers a clear text when its files are gone; and `zotlet web` refuses to reuse a
-  zotlet on its port whose page does not load (`Main.pageWorks`), telling the user to quit TBtools.
-- First run in TBtools-II 2.568 **Intel build on a Mac** (12 Nov 2026): `new WebGuiJPanel(...)` threw
-  JxBrowser's `InvalidLicenseException` and TBtools said "no plugin menu could be registered". Decompiled
-  (classes the user sent): `WebGuiJPanel(url, b)` sets `jxbrowser.license.key` from
-  `toolsKit.LicenseHub.GetLicense.getJxBroswerLicense()`, which returns the key of JxBrowser 7.22 (the
-  Apple-silicon build) whenever `os.name` contains "mac", whatever the build; `getEngine()` keeps one
-  static Engine and checks the license when creating it. So `browserPanel()` on a license error asks
-  GetLicense for its other key (with `os.name` briefly set to Linux), creates the shared engine with it
-  through `WebGuiJPanel.getEngine()`, and builds the panel again; TBtools' keys are never copied into
-  zotlet. If the browser still fails, `fallbackPanel()` registers the plugin anyway (URL + button, page in
-  the system browser; the server and the word-processor ports keep running inside TBtools).
+  both SHA-256 pinned) → `java/build/lib/`. `scripts/package-java.sh` → `dist/zotlet-<v>.zip`
+  (`public/`, `styles/`, `locales/`, `word/`, `wps/`, `lib/`, `citeproc/`, `start-java.command` /
+  `start-java.sh` / `start-java.bat`, README, LICENSE, THIRD-PARTY.txt, VERSION; the launchers find a JDK
+  incl. Homebrew, SDKMAN and micromamba envs, on Windows also Adoptium, Java, Microsoft and Scoop).
+- The release workflow (`.github/workflows/release.yml`) runs `test/applescript.test.js` on a Mac,
+  then `npm test` and the packaging on Ubuntu, and attaches `dist/zotlet-<v>.zip` to the GitHub release.
 
 ## History: the 2026-11 rebuild
 
@@ -570,15 +620,19 @@ subsystems and was unreliable. What was found and what was done:
   `\textit{}` for italics, CRLF RIS), and tests (unit, API, browser).
 - Existing user data is read as-is: same paths (`~/.zotlet/library.json`, `web-state.json`), same
   env vars (`ZOTLET_HOME`, `ZOTLET_LIB`), and same project shape.
+- **2026-12 (0.14.0), the user's decision**: zotlet focuses on Microsoft Word and WPS Office. The
+  TBtools-II plugin (`java/plugin/`, `zotlet.plugin`, `test/plugin.test.js`), the LibreOffice /
+  GenOffice TCP transport (port 23116, `ReferenceMark` fields, RTF output) and the osascript/Cocoa
+  picker were removed; zotlet's own WPS add-in (`java/wps/`, `Wps.java`), the CORS rules for it on
+  23119, `start-java.bat` and `zotlet wps-install` / `office-install` were added. `public/` was not
+  touched except one toast string.
 
 ## Working style for future changes
 
 - Keep it small: no frameworks, no bundler, no new runtime dependencies without a strong reason.
 - Put behavior in `java/src/zotlet/` where it is testable; keep `public/app.js` to UI wiring.
 - Add or update a test with every fix; run `npm test` before committing.
-- Don't commit `dist/`, `java/build/`, `node_modules/` or anything from a real `~/.zotlet`. The exception is
-  `zotlet.plugin` at the top of the repository (the user's request, like svguest.plugin): after changing
-  `java/`, `public/`, `styles/` or `locales/`, rebuild it with
-  `TBTOOLS_JAR=<TBtools main jar or its classes> sh scripts/package-java.sh` and commit it.
+- Don't commit `dist/`, `java/build/`, `node_modules/` or anything from a real `~/.zotlet`.
+- Commits carry no AI attribution (no `Co-Authored-By` trailers).
 - When a change is done and `npm test` passes, push it straight to `main` (the user's standing
   request); a working branch, if any, is kept in sync with `main`.

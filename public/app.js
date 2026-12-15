@@ -1188,7 +1188,7 @@ function renderStyleResults({ total, results }, query) {
         r.installed = true
         install.replaceWith(el('span', { class: 'badge' }, 'Installed'))
         const parent = res.installed.parent && res.styles.find((x) => x.id === res.installed.parent)
-        toast(`Installed “${res.installed.title}”${parent ? ` (based on ${parent.label})` : ''} · choose it in Word/GenOffice under Document Preferences`)
+        toast(`Installed “${res.installed.title}”${parent ? ` (based on ${parent.label})` : ''} · choose it in Word / WPS under Document Preferences`)
       } catch (error) {
         install.disabled = false
         install.textContent = 'Install'

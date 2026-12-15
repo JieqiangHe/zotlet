@@ -4,8 +4,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Citeproc emits superscript as {@code \\super ...\\nosupersub{}}. LibreOffice's official Zotero
- * Integration inserts that RTF, then resets the paragraph style and re-applies CharEscapement on
+ * Citeproc emits superscript as {@code \\super ...\\nosupersub{}}. A word processor's Zotero
+ * integration inserts that RTF, then resets the paragraph style and re-applies CharEscapement on
  * the whole field. The ungrouped form (and the empty {@code {}} after {@code \\nosupersub}) can
  * leave mixed character runs when the citation contains spaces — typically a prefix/suffix — so
  * after a document reload and Refresh the last word is left at baseline. A single {@code {\\super

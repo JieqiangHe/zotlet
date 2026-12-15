@@ -1,12 +1,8 @@
 package zotlet;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.nio.file.attribute.PosixFilePermissions;
-import java.security.SecureRandom;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -22,9 +18,8 @@ import static zotlet.Json.map;
 import static zotlet.Json.obj;
 
 /**
- * The citation / style picker outside the page: the native macOS pop-up (java/quickformat.jxa.js,
- * like Zotero's quick format bar), Java's own pop-up window for Windows and Linux (QuickPick.java),
- * and, when no window can be shown, the browser picker.
+ * The citation / style picker outside the page: Java's own pop-up window (QuickPick.java) on every
+ * system and, when no window can be shown, the browser picker.
  */
 public final class Picker {
     private Picker() {}
@@ -190,15 +185,13 @@ public final class Picker {
     }
 
     /**
-     * Which picker to use, from ZOTLET_PICKER: "auto" (Java's own pop-up window, QuickPick, on every
-     * system; the browser only when no window can be shown), "cocoa" (the osascript pop-up on a Mac,
-     * java/quickformat.jxa.js, falling back to Java's) or "web" (always the browser picker).
-     * Java's pop-up is the default on a Mac too since 13 Nov 2026: the osascript one failed on the
-     * user's Mac, and trying it first made every citation slow.
+     * Which picker to use, from ZOTLET_PICKER: "auto" (the default: Java's own pop-up window,
+     * QuickPick, on every system; the browser only when no window can be shown) or "web" (always the
+     * browser picker).
      */
     public static String mode() {
         String m = System.getenv("ZOTLET_PICKER");
-        return "web".equals(m) ? "web" : "cocoa".equals(m) || "native".equals(m) ? "cocoa" : "auto";
+        return "web".equals(m) ? "web" : "auto";
     }
 
     /** Java's own pop-up window (QuickPick). The choice, or null if cancelled; throws if no window can be shown. */
@@ -208,27 +201,6 @@ public final class Picker {
         List<String> ids = new ArrayList<>();
         for (Citations.Style s : styles) ids.add(s.id);
         return parseResult(Json.stringify(answer), spec, ids);
-    }
-
-    private static final SecureRandom RANDOM = new SecureRandom();
-
-    /** Show the native picker. The choice, or null if cancelled; throws if it cannot run. */
-    public static Map<String, Object> nativePick(Path script, Map<String, Object> spec, List<Citations.Style> styles, List<Object> projects) throws Exception {
-        byte[] r = new byte[8];
-        RANDOM.nextBytes(r);
-        StringBuilder hex = new StringBuilder();
-        for (byte b : r) hex.append(String.format("%02x", b & 0xff));
-        Path file = Paths.get(System.getProperty("java.io.tmpdir")).resolve("zotlet-pick-" + hex + ".json");
-        try {
-            Files.write(file, Json.stringify(nativeSpec(spec, styles, projects)).getBytes(StandardCharsets.UTF_8));
-            try { Files.setPosixFilePermissions(file, PosixFilePermissions.fromString("rw-------")); } catch (UnsupportedOperationException e) { /* fine */ }
-            String out = Proc.run(Arrays.asList("/usr/bin/osascript", "-l", "JavaScript", script.toString(), file.toString()), 30L * 60 * 1000);
-            List<String> ids = new ArrayList<>();
-            for (Citations.Style s : styles) ids.add(s.id);
-            return parseResult(out, spec, ids);
-        } finally {
-            Files.deleteIfExists(file);
-        }
     }
 
     // ---------- browser picker window ----------

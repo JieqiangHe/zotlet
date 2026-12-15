@@ -81,17 +81,16 @@ test('Word for Mac: insert citations and a bibliography, refresh, unlink — thr
   assert.ok(w.doc().fields.every((f) => f.code === null), 'all fields unlinked')
 })
 
-test('Word for Mac refused by macOS: the user is told, also what to do when zotlet runs inside TBtools', { skip }, async () => {
+test('Word for Mac refused by macOS: the user is told what to allow', { skip }, async () => {
   const refused = `${process.execPath} ${path.join(ROOT, 'test/fake-word-refused.mjs')}`
-  for (const [embedded, expected] of [['', /not allowed to control Microsoft Word \| .*Automation/], ['1', /from inside TBtools \| .*start-java\.command/]]) {
-    const dir = path.join(tempDir(), '.zotlet')
-    const server = await javaServer(dir, { env: { ZOTLET_WORD_MODE: 'mac', ZOTLET_WORD_HELPER: refused, ZOTLET_TEST_EMBEDDED: embedded } })
-    servers.push(server)
-    await macButton({ server }, 'addEditCitation')
-    await until(() => server.alerts.length, 'the alert')
-    assert.match(server.alerts[0], expected)
-    assert.match(fs.readFileSync(path.join(dir, 'word.log'), 'utf8'), /addEditCitation failed: macOS did not allow/)
-  }
+  const dir = path.join(tempDir(), '.zotlet')
+  const server = await javaServer(dir, { env: { ZOTLET_WORD_MODE: 'mac', ZOTLET_WORD_HELPER: refused } })
+  servers.push(server)
+  await macButton({ server }, 'addEditCitation')
+  await until(() => server.alerts.length, 'the alert')
+  assert.match(server.alerts[0], /not allowed to control Microsoft Word \| .*Automation/)
+  assert.doesNotMatch(server.alerts[0], /TBtools/)
+  assert.match(fs.readFileSync(path.join(dir, 'word.log'), 'utf8'), /addEditCitation failed: macOS did not allow/)
 })
 
 test('Mac native route: plain osascript, frozen document/selection, citations, bibliography, cancel, unlink', { skip }, async () => {

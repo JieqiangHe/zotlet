@@ -2,6 +2,35 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 0.14.0 — 2026-12-15
+
+- zotlet now focuses on two word processors: **Microsoft Word** (macOS, Windows, through Zotero's
+  own Word template) and **WPS Office 文字** (macOS, Windows, Linux, through zotlet's own add-in).
+  The documents are the same in both — Zotero's `ADDIN ZOTERO_ITEM` / `ADDIN ZOTERO_BIBL` fields and
+  `ZOTERO_PREF_n` document data — so a `.docx` goes Word → WPS → Word unchanged, and Zotero itself
+  opens and refreshes it in Word. LibreOffice and GenOffice support, and the TBtools-II plugin, are
+  gone (`zotlet.plugin` is no longer built).
+- **WPS Office**: a new Zotlet tab with five buttons (Add/Edit Citation, Add/Edit Bibliography,
+  Refresh, Document Preferences, Unlink Citations; bilingual tips). It is zotlet's own MIT code,
+  needs no Zotero and no proxy: it talks to zotlet on 127.0.0.1:23119 directly (Zotero's HTTP citing
+  protocol, allowed for a local WebView). Citations are written with italic, bold, super/subscript,
+  underline and small caps; the bibliography gets the style's tab stop, hanging indent, line and
+  entry spacing (twips → points); citations in footnotes work; documents Zotero wrote with
+  "store citations as bookmarks" keep working. zotlet installs the add-in at start
+  (`zotlet wps-install` by hand) into WPS's `jsaddons` folder and serves it from its own port.
+- **Windows launcher**: `start-java.bat` finds a JDK (JAVA_HOME, PATH, Adoptium, Java, Microsoft,
+  Scoop, micromamba), checks that it runs zotlet, starts the server and keeps the window open.
+  `start-java.sh` / `.command` also find a micromamba OpenJDK (`lib/jvm/bin/java`).
+- `zotlet office-install` puts the Zotero tab into Word and the Zotlet tab into WPS in one go.
+  `--no-office` (or `ZOTLET_NO_OFFICE`) starts without the citation service; `--no-word` still works.
+- **Document Preferences** no longer offers the bookmarks option: new documents always use fields.
+  A document that stores `fieldType="Bookmark"` keeps it (as Zotero does), and unchecking a stored
+  bookmark choice now falls back to fields instead of LibreOffice's ReferenceMark.
+- A bibliography refreshed from WPS gets its paragraph settings on every refresh, so a document
+  first written in Word shows the right indents in WPS from the first refresh.
+- The package is one zip, `zotlet-<version>.zip` (`public/`, `styles/`, `locales/`, `word/`, `wps/`,
+  `lib/`, `citeproc/`, the three launchers, README, LICENSE, THIRD-PARTY.txt, VERSION).
+
 ## 0.13.0 — 2026-11-18
 
 - The citation pop-up’s header is arranged in two clear lines now: the references you chose (chips) on

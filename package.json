@@ -1,7 +1,7 @@
 {
   "name": "zotlet",
-  "version": "0.13.0",
-  "description": "A minimal, personal reference manager (Java; also a TBtools plugin). This file only holds the version and the test script.",
+  "version": "0.14.0",
+  "description": "A minimal, personal reference manager (Java 11+) with live citations in Microsoft Word and WPS Office. This file only holds the version and the test script.",
   "license": "MIT",
   "private": true,
   "type": "module",

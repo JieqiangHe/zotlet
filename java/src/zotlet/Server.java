@@ -52,6 +52,21 @@ public final class Server {
     private static final long MAX_PDF_BYTES = 300L * 1024 * 1024;
     private static final int LOOKUP_CONCURRENCY = 4;
     private static final String CSP = "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    // Only /wps/* (the WPS add-in, loaded by WPS from this server): WPS injects its JS API into that page and
+    // the page then talks to the citation service on another local port, so inline script and that one
+    // connection are allowed there. The app's own page keeps CSP above.
+    private static final String CSP_WPS = "default-src 'self' 'unsafe-inline' 'unsafe-eval'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
+        + "img-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'";
+    private static final Map<String, String> WPS_TYPES = new HashMap<>();
+    static {
+        WPS_TYPES.put("html", "text/html");
+        WPS_TYPES.put("js", "text/javascript");
+        WPS_TYPES.put("xml", "application/xml");
+        WPS_TYPES.put("css", "text/css");
+        WPS_TYPES.put("svg", "image/svg+xml");
+        WPS_TYPES.put("png", "image/png");
+        WPS_TYPES.put("json", "application/json");
+    }
 
     /** How the server is set up; the defaults are the real app. */
     public static final class Options {
@@ -62,8 +77,7 @@ public final class Server {
         public Net.Fetcher fetch = Net.defaultFetcher();
         public boolean quiet = false;
         public boolean integration = false;
-        public int tcpPort = Integration.TCP_PORT, httpPort = Integration.HTTP_PORT;
-        public Integration.Detector detectClient = null;
+        public int httpPort = Integration.HTTP_PORT;
         public Consumer<String> openUrl = Picker::openPicker;
         public Consumer<String> log = System.out::println;
         public String picker = Picker.mode();
@@ -162,8 +176,8 @@ public final class Server {
 
     /**
      * The citation / style picker: a pop-up over the word processor, like Zotero's quick format bar
-     * (macOS: the Cocoa one, else or if that fails Java's own window, QuickPick). Only when no window
-     * can be shown (no screen), the browser picker (public/pick.html). Blocks until answered.
+     * (Java's own window, QuickPick). Only when no window can be shown (no screen), the browser picker
+     * (public/pick.html). Blocks until answered.
      */
     public Map<String, Object> pick(Map<String, Object> spec) throws Exception {
         // The topic open in the library is the picker's default list. Missing means the whole library.
@@ -175,15 +189,6 @@ public final class Server {
         CompletableFuture<String> front = CompletableFuture.supplyAsync(Picker::frontApp, Proc.POOL);
         Runnable back = () -> front.thenAccept(app -> { if (app != null) Picker.activateApp(app); });
         String mode = options.picker;
-        if ("cocoa".equals(mode) && Picker.MAC) {
-            try {
-                Map<String, Object> result = Picker.nativePick(options.home.quickformat, spec, citations.listStyles(), list(store.snapshot().get("projects")));
-                back.run();
-                return result;
-            } catch (Exception e) {
-                if (!options.quiet) options.log.accept("The macOS pop-up could not be shown (" + e.getMessage() + "); using Java's own pop-up.");
-            }
-        }
         if (!"web".equals(mode) && QuickPick.available()) {
             try {
                 Map<String, Object> result = Picker.windowPick(spec, citations.listStyles(), list(store.snapshot().get("projects")));
@@ -224,9 +229,10 @@ public final class Server {
         SimpleDateFormat clock = new SimpleDateFormat("HH:mm:ss");
         Consumer<String> log = options.quiet ? (line) -> {} : (line) -> options.log.accept(clock.format(new Date()) + "  " + line);
         Consumer<String> warn = options.quiet ? (line) -> {} : options.log;
-        integration = Integration.start(ctx, options.host, options.tcpPort, options.httpPort, log, warn, options.detectClient,
+        integration = Integration.start(ctx, options.host, options.httpPort, log, warn,
             Word.mode().isEmpty() ? null : options.home.word, options.dir);
         if (!Word.mode().isEmpty() && !"0".equals(System.getenv("ZOTLET_WORD_INSTALL"))) installWordPlugin(warn);
+        if (!"0".equals(System.getenv("ZOTLET_WPS_INSTALL"))) installWpsPlugin(warn);
         if (!"web".equals(options.picker)) QuickPick.warm();
     }
 
@@ -247,12 +253,23 @@ public final class Server {
         t.start();
     }
 
+    /** Put the Zotlet tab into WPS if it is not there (nothing is written when the same version is in place). */
+    private void installWpsPlugin(Consumer<String> warn) {
+        Thread t = new Thread(() -> {
+            Wps.Install result = Wps.install(options.home, port(), false);
+            if (!options.quiet && !result.message.startsWith("the Zotlet tab is already")) warn.accept("WPS: " + result.message);
+        }, "zotlet-wps-install");
+        t.setDaemon(true);
+        t.start();
+    }
+
     // ---------- request handling ----------
 
     private static final class Reply {
         int status = 200;
         String type = "application/json";
         byte[] body = new byte[0];
+        String csp = CSP;
         final Map<String, String> headers = new LinkedHashMap<>();
     }
 
@@ -292,7 +309,7 @@ public final class Server {
         if (!binary) h.append("Content-Type: ").append(r.type).append("; charset=utf-8\r\n");
         for (Map.Entry<String, String> e : r.headers.entrySet()) h.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
         h.append("Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n");
-        h.append("Content-Security-Policy: ").append(CSP).append("\r\n");
+        h.append("Content-Security-Policy: ").append(r.csp).append("\r\n");
         h.append("Content-Length: ").append(r.body.length).append("\r\nConnection: close\r\n\r\n");
         byte[] header = h.toString().getBytes(StandardCharsets.UTF_8);
         byte[] all = new byte[header.length + (head ? 0 : r.body.length)];
@@ -313,16 +330,15 @@ public final class Server {
         if (hash >= 0) pathname = pathname.substring(0, hash);
 
         if (req.method.equals("GET") && pathname.equals("/api/ping")) return json(200, obj("app", "zotlet", "version", Version.current(), "session", session));
+        if ((req.method.equals("GET") || req.method.equals("HEAD")) && (pathname.equals("/wps") || pathname.startsWith("/wps/"))) return wpsFile(pathname);
         if (req.method.equals("GET") && STATIC.containsKey(pathname)) {
             String[] file = STATIC.get(pathname);
             Path source = options.home.pub.resolve(file[0]);
             if (!Files.isRegularFile(source)) {
-                // Seen when the TBtools plugin folder was removed or replaced while TBtools kept running.
                 Reply r = new Reply();
                 r.status = 500;
                 r.type = "text/plain";
-                r.body = ("zotlet's files are missing (" + source + ").\n\nIf zotlet runs in TBtools and the plugin was removed or "
-                    + "reinstalled, quit TBtools and open it again. Otherwise reinstall zotlet.\n").getBytes(StandardCharsets.UTF_8);
+                r.body = ("zotlet's files are missing (" + source + "). Reinstall zotlet.\n").getBytes(StandardCharsets.UTF_8);
                 return r;
             }
             String content = new String(Files.readAllBytes(source), StandardCharsets.UTF_8);
@@ -347,6 +363,28 @@ public final class Server {
         if (!API.contains(route)) return json(404, obj("error", "Not found"));
         Map<String, Object> body = req.method.equals("POST") ? readBody(req) : new LinkedHashMap<>();
         return json(200, api(route, body));
+    }
+
+    /**
+     * A file of the WPS add-in (java/wps/, served under /wps/ so WPS can load the add-in from zotlet).
+     * Read-only, and only files inside that folder.
+     */
+    private Reply wpsFile(String pathname) throws IOException {
+        String relative = "index.html";
+        if (pathname.length() > "/wps/".length()) {
+            try { relative = Text.decodeURIComponent(pathname.substring("/wps/".length())); }
+            catch (IllegalArgumentException e) { return json(404, obj("error", "Not found")); }
+        }
+        Path root = options.home.wps.toAbsolutePath().normalize();
+        Path file = root.resolve(relative).normalize();
+        if (!file.startsWith(root) || relative.contains("..") || !Files.isRegularFile(file)) return json(404, obj("error", "Not found"));
+        String name = file.getFileName().toString();
+        int dot = name.lastIndexOf('.');
+        Reply r = new Reply();
+        r.type = WPS_TYPES.getOrDefault(dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT), "application/octet-stream");
+        r.csp = CSP_WPS;
+        r.body = Files.readAllBytes(file);
+        return r;
     }
 
     private static final java.util.Set<String> API = new java.util.HashSet<>(Arrays.asList(

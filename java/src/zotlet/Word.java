@@ -34,7 +34,7 @@ import static zotlet.Json.obj;
  * macOS   — an HTTP request to 127.0.0.1:23119/integration/macWordCommand (handled in Integration);
  * Windows — WM_COPYDATA to a window of class "ZoteroMessageWindow", opened by the PowerShell helper.
  *
- * zotlet then runs the same document session as for LibreOffice / GenOffice (Integration.runSession),
+ * zotlet then runs the same document session as WPS (Integration.runSession),
  * with the document RPCs carried out by WordMac (ordinary AppleScript on macOS),
  * or java/word/word-win.ps1 (PowerShell, COM). The Windows helper speaks one JSON line per
  * request/answer over stdin/stdout. ZOTLET_WORD_HELPER (a command) and ZOTLET_WORD_MODE (mac|windows)
@@ -182,7 +182,7 @@ public final class Word {
 
     /** The session options of Zotero's Word integration (Field / Bookmark, RTF, notes). */
     static Map<String, Object> sessionOptions() {
-        return obj("fieldType", "Field", "nativeFieldTypes", arr("Field", "Bookmark"), "bookmarks", true, "outputFormat", "rtf",
+        return obj("fieldType", "Field", "nativeFieldTypes", arr("Field", "Bookmark"), "outputFormat", "rtf",
             "supportedNotes", arr("footnotes", "endnotes"), "setBibliographyStyle", true, "trackBibliographyStyle", true, "finalCommit", true,
             "version", Integration.COMPAT_VERSION);
     }
@@ -237,8 +237,8 @@ public final class Word {
                 if (result.startsWith("error:")) appendLog(dataDir, "zotlet: " + command + " " + result);
             } catch (Throwable e) {
                 log.accept("Word error: " + e.getMessage());
-                // Without this the button seems to do nothing (in TBtools nobody sees the log).
-                String[] alert = failure(command, String.valueOf(e.getMessage()), Main.isEmbedded());
+                // Without this the button seems to do nothing.
+                String[] alert = failure(command, String.valueOf(e.getMessage()));
                 appendLog(dataDir, "zotlet: " + command + " failed: " + e.getMessage());
                 Picker.alert(alert[0], alert[1]);
             } finally {
@@ -250,18 +250,10 @@ public final class Word {
     /**
      * What to tell the user when a Word button could not be carried out: { title, text }.
      * macOS asks "allow X to control Microsoft Word?" on behalf of the application zotlet was started
-     * from. Terminal can be allowed; an application that does not declare that it sends Apple events
-     * (TBtools) is refused without a question (error -1743), so there the way out is to start zotlet itself.
+     * from (Terminal, or the application that ran start-java.command).
      */
-    static String[] failure(String command, String message, boolean embedded) {
+    static String[] failure(String command, String message) {
         boolean refused = message.contains("did not allow") || message.contains("-1743") || message.contains("Not authorized");
-        if (refused && embedded) {
-            return new String[]{"zotlet cannot control Microsoft Word from inside TBtools",
-                "macOS only lets an application control Word after asking you, and it does not ask for TBtools.\n\n"
-                + "Quit TBtools, start zotlet with start-java.command (in the zotlet folder) and click the button in Word again: "
-                + "macOS then asks once whether Terminal may control Microsoft Word. Afterwards TBtools can be opened again; "
-                + "its zotlet tab uses the zotlet that is already running.\n\nLibreOffice and GenOffice work from TBtools as before."};
-        }
         if (refused) {
             return new String[]{"zotlet is not allowed to control Microsoft Word",
                 "Open System Settings \u2192 Privacy & Security \u2192 Automation, switch on Microsoft Word for Terminal (or the application zotlet was started from), "

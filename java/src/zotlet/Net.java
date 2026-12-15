@@ -12,7 +12,7 @@ import java.util.Map;
 
 /**
  * Outgoing HTTP (doi.org, Crossref, PubMed, the style repository) with HttpURLConnection only,
- * so it runs on any Java runtime (TBtools' included). Tests point every request at a local mock
+ * so it runs on any Java 11 runtime. Tests point every request at a local mock
  * with ZOTLET_FETCH_BASE: https://host/path → <base>/host/path.
  */
 public final class Net {

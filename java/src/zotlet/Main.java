@@ -32,10 +32,12 @@ public final class Main {
         return bold("zotlet") + " " + Version.current() + " " + dim("— a minimal personal reference manager") + "\n\n"
             + bold("Usage") + "\n"
             + "  zotlet web [--port N] [--open]   start the local web app (default port " + DEFAULT_PORT + ")\n"
-            + "             [--no-word]           … without the LibreOffice/GenOffice citation service\n"
+            + "             [--no-office]         … without the Word / WPS citation service\n"
             + "  zotlet add <DOI|PMID>...         import references from the command line\n"
             + "  zotlet ls [words]                list or search the library\n"
             + "  zotlet word-install              put the Zotero tab into Microsoft Word (macOS, Windows)\n"
+            + "  zotlet wps-install               put the Zotlet tab into WPS Office (macOS, Windows, Linux)\n"
+            + "  zotlet office-install            both of the above\n"
             + "  zotlet help                      show this message\n\n"
             + dim("Data folder: " + Store.dataDir());
     }
@@ -56,7 +58,7 @@ public final class Main {
         }
     }
 
-    /** Does the zotlet on this port still serve its page (its files can vanish under a running TBtools plugin)? */
+    /** Does the zotlet on this port still serve its page (an older zotlet whose files are gone does not)? */
     static boolean pageWorks(int port) {
         try {
             HttpURLConnection c = (HttpURLConnection) new URL("http://127.0.0.1:" + port + "/").openConnection(java.net.Proxy.NO_PROXY);
@@ -82,18 +84,17 @@ public final class Main {
         }
     }
 
+    private static boolean flag(List<String> args, String name, String env) {
+        return args.contains(name) || (System.getenv(env) != null && !System.getenv(env).isEmpty());
+    }
+
     private static void web(List<String> args) throws Exception {
         Server.Options o = new Server.Options();
         o.port = intOption(args, "--port", "ZOTLET_PORT", DEFAULT_PORT);
-        o.tcpPort = intOption(args, "--tcp-port", "ZOTLET_TCP_PORT", Integration.TCP_PORT);
         o.httpPort = intOption(args, "--http-port", "ZOTLET_HTTP_PORT", Integration.HTTP_PORT);
         boolean open = args.contains("--open");
-        o.integration = !args.contains("--no-word") && (System.getenv("ZOTLET_NO_WORD") == null || System.getenv("ZOTLET_NO_WORD").isEmpty());
-        String client = System.getenv("ZOTLET_TEST_CLIENT");
-        if (client != null && !client.isEmpty()) {
-            // Tests: pretend every TCP client is this process (e.g. soffice = LibreOffice).
-            o.detectClient = (ends) -> Integration.isOffice(client) ? new Integration.Owner(1, client) : null;
-        }
+        // --no-office / ZOTLET_NO_OFFICE (the older --no-word / ZOTLET_NO_WORD still work).
+        o.integration = !flag(args, "--no-office", "ZOTLET_NO_OFFICE") && !flag(args, "--no-word", "ZOTLET_NO_WORD");
         if ("stdout".equals(System.getenv("ZOTLET_OPEN_LOG"))) {
             // Tests: report the picker URL instead of opening a browser.
             o.openUrl = (url) -> { System.out.println("open: " + url); System.out.flush(); };
@@ -107,8 +108,8 @@ public final class Main {
             if (isZotlet(o.port)) {
                 String url = "http://127.0.0.1:" + o.port + "/";
                 if (!pageWorks(o.port)) {
-                    throw new UserError("A zotlet is answering at " + url + " but its files are missing. It is probably the TBtools plugin "
-                        + "after it was removed or reinstalled: quit TBtools, then start zotlet again.");
+                    throw new UserError("A zotlet is answering at " + url + " but its page does not load (its files are missing). "
+                        + "Quit that zotlet and start this one again, or reinstall zotlet.");
                 }
                 System.out.println(yellow("•") + " zotlet is already running at " + url);
                 if (open) Picker.openBrowser(url);
@@ -119,12 +120,9 @@ public final class Main {
         Map<String, Object> snap = server.store.snapshot();
         System.out.println(bold("zotlet") + " " + dim("·") + " " + server.url + "  " + dim(Version.current()));
         System.out.println(dim(list(snap.get("items")).size() + " references · " + list(snap.get("projects")).size() + " projects · " + map(snap.get("paths")).get("library")));
-        Integration word = server.integration;
-        if (word != null && (word.tcp != null || word.http != null)) {
-            List<String> ports = new ArrayList<>();
-            if (word.tcp != null) ports.add(String.valueOf(word.tcp.getLocalPort()));
-            if (word.http != null) ports.add(String.valueOf(word.http.getLocalPort()));
-            System.out.println(dim("LibreOffice / GenOffice" + (Word.mode().isEmpty() ? "" : " / Word") + " citations: on (ports " + String.join(", ", ports) + ")"));
+        Integration office = server.integration;
+        if (office != null && office.http != null) {
+            System.out.println(dim("Word / WPS citations: on (port " + office.http.getLocalPort() + ")"));
         }
         System.out.println(dim("Keep this window open while you use zotlet. Press Ctrl+C to stop."));
         System.out.flush();
@@ -184,6 +182,20 @@ public final class Main {
         System.out.println(dim(hits.size() + " of " + items.size() + " references"));
     }
 
+    /** zotlet wps-install / office-install: one line each; exit 1 when nothing could be installed. */
+    private static int install(String what) {
+        Home home = Home.find();
+        List<Object[]> results = new ArrayList<>();
+        if (!what.equals("wps")) { Word.Install r = Word.install(home, true); results.add(new Object[]{r.ok, r.message}); }
+        if (!what.equals("word")) { Wps.Install r = Wps.install(home, DEFAULT_PORT, true); results.add(new Object[]{r.ok, r.message}); }
+        int failed = 0;
+        for (Object[] r : results) {
+            System.out.println((Boolean.TRUE.equals(r[0]) ? green("✓ ") : red("✗ ")) + r[1]);
+            if (!Boolean.TRUE.equals(r[0])) failed++;
+        }
+        return failed == results.size() ? 1 : 0;
+    }
+
     public static void main(String[] argv) {
         if (System.getProperty("java.net.useSystemProxies") == null && System.getProperty("https.proxyHost") == null) {
             System.setProperty("java.net.useSystemProxies", "true"); // follow the computer's proxy settings for lookups
@@ -204,6 +216,8 @@ public final class Main {
                     if (!r.ok) System.exit(1);
                     break;
                 }
+                case "wps-install": if (install("wps") != 0) System.exit(1); break;
+                case "office-install": if (install("office") != 0) System.exit(1); break;
                 default:
                     System.out.println(help());
                     if (!Arrays.asList("help", "-h", "--help").contains(cmd)) System.exit(1);
@@ -212,49 +226,5 @@ public final class Main {
             System.err.println(red(e.getMessage() == null ? e.toString() : e.getMessage()));
             System.exit(1);
         }
-    }
-
-    // ---------- inside another Java program (the TBtools plugin) ----------
-
-    private static Server embedded;
-
-    /**
-     * Start zotlet inside this JVM (once) and return the URL of its page. If a zotlet is already
-     * answering on the default port (another TBtools tab, or a zotlet started by hand), that one is used.
-     */
-    public static synchronized String startEmbedded(String appHome) throws Exception {
-        if (embedded != null) return embedded.url;
-        int port = envPort("ZOTLET_PORT", DEFAULT_PORT);
-        if (port != 0 && isZotlet(port) && pageWorks(port)) return "http://127.0.0.1:" + port + "/";
-        Server.Options o = new Server.Options();
-        o.port = port;
-        o.tcpPort = envPort("ZOTLET_TCP_PORT", Integration.TCP_PORT);
-        o.httpPort = envPort("ZOTLET_HTTP_PORT", Integration.HTTP_PORT);
-        if (appHome != null) o.home = Home.at(java.nio.file.Paths.get(appHome));
-        o.integration = true;
-        o.log = (line) -> System.out.println("zotlet: " + line);
-        try {
-            embedded = Server.start(o);
-        } catch (BindException e) {
-            o.port = 0; // the default port belongs to another program
-            embedded = Server.start(o);
-        }
-        System.out.println("zotlet " + Version.current() + ": " + embedded.url + " (data: " + embedded.store.libraryFile + ")");
-        return embedded.url;
-    }
-
-    /** Running inside another application (the TBtools plugin)? */
-    public static synchronized boolean isEmbedded() { return embedded != null || "1".equals(System.getenv("ZOTLET_TEST_EMBEDDED")); }
-
-    private static int envPort(String name, int fallback) {
-        try { return Integer.parseInt(System.getenv(name).trim()); } catch (Exception e) { return fallback; }
-    }
-
-    /** Stop the zotlet started by startEmbedded (the plugin calls this when its folder was replaced). */
-    public static synchronized void stopEmbedded() {
-        if (embedded == null) return;
-        embedded.close();
-        embedded = null;
-        System.out.println("zotlet: stopped");
     }
 }

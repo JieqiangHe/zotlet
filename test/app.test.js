@@ -1,6 +1,6 @@
 // zotlet end to end: API requests, exports, PDFs, style installs and word-processor sessions
-// (GenOffice / LibreOffice over TCP, the HTTP protocol, Word documents written by Zotero) go to a
-// real zotlet server, and every answer and resulting document must equal the recorded one in
+// (WPS over the HTTP citing protocol, Word documents written by Zotero) go to a real zotlet server,
+// and every answer and resulting document must equal the recorded one in
 // test/fixtures/golden.json. Those answers were recorded from the original Node implementation of
 // zotlet (which the user ran with GenOffice), before it was removed. Skipped when no JDK is installed.
 import { test, before, after } from 'node:test'
@@ -9,7 +9,7 @@ import fs from 'node:fs'
 import http from 'node:http'
 import path from 'node:path'
 import { fixture, fakeFetch, tempDir, makePdf } from './helpers.js'
-import { buildOrSkip, startInternet, javaServer, fakeDocument, answerPicker, tcpCommand, unzip, unzipRaw } from './zotlet.js'
+import { buildOrSkip, startInternet, javaServer, fakeDocument, httpCommand, unzip, unzipRaw } from './zotlet.js'
 
 const golden = JSON.parse(fs.readFileSync(new URL('./fixtures/golden.json', import.meta.url), 'utf8'))
 let current = { name: '', n: 0 }
@@ -245,39 +245,17 @@ const ITEMS = [
   { id: 'hopper2019a', type: 'book', title: 'Another one', author: [{ family: 'Hopper', given: 'Grace' }], issued: { 'date-parts': [[2019]] }, publisher: 'Navy' },
 ]
 
-/** One command over the HTTP citing protocol (23119): each response carries the next RPC. */
-async function httpCommand(server, doc, command, choose) {
-  const base = `http://127.0.0.1:${server.http}/connector/`
-  const post = async (route, body) => {
-    const res = await fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zotero-Connector-API-Version': '3' }, body: JSON.stringify(body) })
-    assert.equal(res.status, 200, `${server.name} ${route}`)
-    return res.json()
-  }
-  let spec = null
-  const picked = choose ? answerPicker(server, choose).then((s) => { spec = s }) : Promise.resolve()
-  let step = await post('document/execCommand', { command, docId: 'doc-1' })
-  while (step.command !== 'Document.complete') {
-    let value = doc.handle(step.command, step.arguments)
-    if (step.command === 'Application.getActiveDocument') value = { documentID: 'doc-1', outputFormat: 'html', processorName: 'GenOffice' }
-    else if (step.command === 'Document.insertField' || step.command === 'Document.cursorInField') value = value && { id: value[0], code: value[1], noteIndex: 0 }
-    else if (step.command === 'Document.getFields') value = value[0].map((id, k) => ({ id, code: value[1][k], noteIndex: 0 }))
-    step = await post('document/respond', value)
-  }
-  doc.completed++
-  await picked
-  return spec
-}
-
 const snapshot = (doc, spec) => normalize({ data: doc.data, fields: doc.fields, alerts: doc.alerts, completed: doc.completed, bibliographyStyle: doc.bibliographyStyle, spec })
 
 /** Run document steps against a fresh server; after every step the document must equal the recorded one. */
-async function sameDocuments(label, { libreOffice = false, transport = tcpCommand, outputFormat = 'rtf', data = '', steps }) {
-  const server = await javaServer(prepare(path.join(tempDir(), '.zotlet'), ITEMS), { libreOffice, fetchBase: mock.base })
+async function sameDocuments(label, { wps = false, data = '', steps }) {
+  const server = await javaServer(prepare(path.join(tempDir(), '.zotlet'), ITEMS), { fetchBase: mock.base })
   try {
-    const doc = fakeDocument({ outputFormat, data })
+    // WPS (zotlet's add-in) gets Word fields and Word's document data; any other HTTP client Zotero's "Http" type.
+    const doc = fakeDocument({ outputFormat: 'html', data, processorName: wps ? 'WPS' : 'Test' })
     for (const [k, step] of steps.entries()) {
       step.before?.(doc)
-      const spec = await transport(server, doc, step.command, step.choose)
+      const spec = await httpCommand(server, doc, step.command, step.choose)
       expectGolden(snapshot(doc, spec && { ...spec, styles: spec.styles.map((s) => s.id) }), `${label}, step ${k + 1} (${step.command})`)
       step.check?.(doc)
     }
@@ -290,33 +268,6 @@ async function sameDocuments(label, { libreOffice = false, transport = tcpComman
 const cite = (ids, style) => () => (style ? { ids, style } : { ids })
 const codeOf = (f) => JSON.parse(f.code.slice(f.code.indexOf('{')))
 
-test('GenOffice (TCP): cite, bibliography, edit, style change, refresh, unlink', { skip }, async (t) => {
-  begin(t.name)
-  await sameDocuments('GenOffice TCP', { steps: [
-    { command: 'addEditCitation', choose: cite(['lovelace2020', 'hopper2019'], 'nature'), check: (d) => assert.match(d.fields[0].text, /^\{\\rtf /) },
-    { command: 'addEditBibliography', check: (d) => assert.match(d.fields[1].text, /Lovelace/) },
-    { command: 'addEditCitation', choose: cite(['hopper2019a']) },
-    { command: 'addEditCitation', before: (d) => { const f = d.fields[0], j = codeOf(f); j.citationItems[0].locator = '12'; f.code = `ITEM CSL_CITATION ${JSON.stringify(j)}`; d.cursor = f.id },
-      choose: cite(['lovelace2020', 'hopper2019', 'hopper2019a']) },
-    { command: 'setDocPrefs', before: (d) => { d.cursor = null }, choose: () => ({ style: 'apa' }), check: (d) => assert.match(d.data, /styles\/apa/) },
-    { command: 'refresh' },
-    { command: 'addEditCitation', choose: () => null },
-    { command: 'removeCodes', before: (d) => { d.answer = 0 } },
-    { command: 'removeCodes', before: (d) => { d.answer = 1 }, check: (d) => assert.ok(d.fields.every((f) => !f.code)) },
-  ] })
-})
-
-test('LibreOffice (TCP, newer data format): bookmarks for Word, bibliography paragraph style', { skip }, async (t) => {
-  begin(t.name)
-  await sameDocuments('LibreOffice TCP', { libreOffice: true, steps: [
-    { command: 'setDocPrefs', choose: () => ({ style: 'apa', bookmarks: true }), check: (d) => assert.match(d.data, /<pref name="fieldType" value="Bookmark"\/>/) },
-    { command: 'addEditCitation', choose: cite(['hopper2019', 'hopper2019a']) },
-    { command: 'addEditBibliography', check: (d) => assert.ok(d.bibliographyStyle) },
-    { command: 'setDocPrefs', choose: () => ({ style: 'cell', bookmarks: false }) },
-    { command: 'refresh' },
-  ] })
-})
-
 test('Word documents written by Zotero: field type kept, items matched by DOI, embedded data refreshed', { skip }, async (t) => {
   begin(t.name)
   const zoteroURI = 'http://zotero.org/users/123/items/ABCD1234'
@@ -324,7 +275,7 @@ test('Word documents written by Zotero: field type kept, items matched by DOI, e
   const zoteroField = (d) => d.fields.push({ id: 'z1', text: 'old', code: `ITEM CSL_CITATION ${JSON.stringify({ citationID: 'c1', properties: {}, citationItems: [
     { id: 9876, uris: [zoteroURI], locator: '5', itemData: { id: 9876, type: 'article-journal', title: 'Zotero copy', DOI: 'https://doi.org/10.1/HOPPER', author: [{ family: 'Hopper', given: 'G' }], issued: { 'date-parts': [[2019]] } } },
     { id: 42, uris: ['http://zotero.org/users/123/items/ZZZZ'], itemData: { id: 42, type: 'book', title: 'Only in Zotero', author: [{ family: 'Elsewhere', given: 'E' }], issued: { 'date-parts': [[2001]] } } }] })}` })
-  const doc = await sameDocuments('Zotero/Word document', { data, steps: [
+  const doc = await sameDocuments('Zotero/Word document', { wps: true, data, steps: [
     { command: 'refresh', before: zoteroField },
     { command: 'addEditCitation', before: (d) => { d.cursor = 'z1' }, choose: cite(['hopper2019', 'lovelace2020', '42']) },
     { command: 'addEditBibliography' },
@@ -335,9 +286,9 @@ test('Word documents written by Zotero: field type kept, items matched by DOI, e
 
 test('a document whose style is not installed is downloaded first, or left alone', { skip }, async (t) => {
   begin(t.name)
-  const data = (style) => `<data data-version="3" zotero-version="7.0"><session id="s0000001"/><style id="http://www.zotero.org/styles/${style}" hasBibliography="1" bibliographyStyleHasBeenSet="1"/><prefs><pref name="fieldType" value="ReferenceMark"/></prefs></data>`
-  await sameDocuments('missing style, downloadable', { data: data('elsevier-harvard'), steps: [{ command: 'addEditCitation', choose: cite(['hopper2019']) }] })
-  await sameDocuments('missing style, not downloadable', { data: data('no-such-style'), steps: [{ command: 'addEditCitation' }] })
+  const data = (style) => `<data data-version="3" zotero-version="7.0"><session id="s0000001"/><style id="http://www.zotero.org/styles/${style}" hasBibliography="1" bibliographyStyleHasBeenSet="1"/><prefs><pref name="fieldType" value="Field"/></prefs></data>`
+  await sameDocuments('missing style, downloadable', { wps: true, data: data('elsevier-harvard'), steps: [{ command: 'addEditCitation', choose: cite(['hopper2019']) }] })
+  await sameDocuments('missing style, not downloadable', { wps: true, data: data('no-such-style'), steps: [{ command: 'addEditCitation' }] })
 })
 
 test('HTTP citing protocol (23119): the execCommand / respond loop', { skip }, async (t) => {

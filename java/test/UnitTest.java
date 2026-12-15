@@ -3,8 +3,8 @@ import java.util.*;
 import zotlet.*;
 
 /**
- * Unit checks of the parts the end-to-end tests cannot reach (the macOS picker's request/answer,
- * lsof parsing, JSON number formatting). Run by test/unit.test.js:
+ * Unit checks of the parts the end-to-end tests cannot reach (the picker's request/answer, the WPS
+ * add-in's installer, JSON number formatting). Run by test/unit.test.js:
  *   java -cp java/build/lib/zotlet.jar java/test/UnitTest.java
  */
 public class UnitTest {
@@ -222,10 +222,69 @@ public class UnitTest {
         check(Metadata.languageOf("Apple") == null, "other titles: unknown");
         check(Refs.detect("10.1016/j.plaphy.2026.111729\nPMID: 31452104") == null, "identifiers are not a reference list");
 
-        // LibreOffice is recognised from lsof output (macOS).
-        String lsof = "p101\ncsoffice\nn127.0.0.1:50000->127.0.0.1:23116\np7\nczotlet\nn127.0.0.1:23116->127.0.0.1:50000\n";
-        Integration.Owner owner = Integration.lsofClient(lsof, new Integration.Ends("127.0.0.1", 50000, "127.0.0.1", 23116));
-        check(owner.pid == 101 && owner.command.equals("soffice"), "lsof owner");
+        // WPS add-in installer: the add-in list keeps every other add-in byte for byte; only zotlet's entry is replaced.
+        String entry1 = Wps.entry(23121, "0.14.0"), entry2 = Wps.entry(23121, "0.15.0");
+        check(entry1.equals("<jsplugin name=\"zotlet\" type=\"wps\" url=\"http://127.0.0.1:23121/wps/\" version=\"0.14.0\" enable=\"enable_dev\" install=\"null\"/>"), "the list entry: " + entry1);
+        String wpsOthers = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<jsplugins>\n  <jsplugin name=\"other\" type=\"wps\" url=\"http://127.0.0.1:3888/\" version=\"1.0\" enable=\"enable_dev\" install=\"null\"/>\n</jsplugins>\n";
+        String wpsMerged = Wps.mergeList(wpsOthers, entry1, "publish.xml");
+        check(wpsMerged.contains("<jsplugin name=\"other\" type=\"wps\" url=\"http://127.0.0.1:3888/\" version=\"1.0\" enable=\"enable_dev\" install=\"null\"/>"), "another add-in is kept as it was");
+        check(wpsMerged.indexOf("name=\"other\"") < wpsMerged.indexOf("name=\"zotlet\"") && wpsMerged.endsWith("</jsplugins>\n"), "zotlet's entry is added before the end: " + wpsMerged);
+        String wpsAgain = Wps.mergeList(wpsMerged, entry2, "publish.xml");
+        check(!wpsAgain.contains("0.14.0") && wpsAgain.split("name=\"zotlet\"", -1).length == 2 && wpsAgain.contains("name=\"other\""), "installing wpsAgain replaces the entry and keeps the other add-in: " + wpsAgain);
+        String wpsCreated = Wps.mergeList(null, entry1, "publish.xml");
+        check(wpsCreated.startsWith("<?xml") && wpsCreated.contains("<jsplugins>") && wpsCreated.contains(entry1), "a missing list is wpsCreated: " + wpsCreated);
+        String wpsPaired = Wps.mergeList("<jsplugins><jsplugin name=\"zotlet\">x</jsplugin><jsplugin name=\"other\"/></jsplugins>", entry1, "publish.xml");
+        check(wpsPaired.equals("<jsplugins><jsplugin name=\"other\"/>  " + entry1 + "\n</jsplugins>"), "an entry with a closing tag is replaced too: " + wpsPaired);
+        String wpsEmpty = Wps.mergeList("<jsplugins>\n</jsplugins>", entry1, "publish.xml");
+        check(wpsEmpty.equals("<jsplugins>\n  " + entry1 + "\n</jsplugins>"), "an empty list gets the entry: " + wpsEmpty);
+        String indented = Wps.mergeList("<jsplugins>\n  <jsplugin name=\"zotlet\" version=\"0.14.0\"/>\n  <jsplugin name=\"other\"/>\n</jsplugins>\n", entry2, "publish.xml");
+        check(indented.equals("<jsplugins>\n  <jsplugin name=\"other\"/>\n  " + entry2 + "\n</jsplugins>\n"), "a pretty-printed list keeps its shape: " + indented);
+        String displayName = Wps.mergeList("<jsplugins><jsplugin displayName=\"zotlet\" name=\"other\"/></jsplugins>", entry1, "publish.xml");
+        check(displayName.startsWith("<jsplugins><jsplugin displayName=\"zotlet\" name=\"other\"/>"), "only the name attribute counts: " + displayName);
+        try { Wps.mergeList("<html>not a list</html>", entry1, "publish.xml"); check(false, "a file that is no add-in list must throw"); }
+        catch (java.io.IOException e) { check(e.getMessage().startsWith("publish.xml") && e.getMessage().contains("left alone"), "the message names the file: " + e.getMessage()); }
+        Path wpsAddons = Files.createTempDirectory("zotlet-wps");
+        try {
+            Files.createDirectories(wpsAddons.resolve("zotlet_0.13.0"));
+            Files.write(wpsAddons.resolve("zotlet_0.13.0/old.txt"), "old".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Files.createDirectories(wpsAddons.resolve("other_1.0"));
+            Files.write(wpsAddons.resolve("other_1.0/keep.txt"), "keep".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Wps.removeOld(wpsAddons);
+            check(!Files.exists(wpsAddons.resolve("zotlet_0.13.0")) && Files.exists(wpsAddons.resolve("other_1.0/keep.txt")), "old zotlet folders go, other add-ins stay");
+            Path wpsTarget = wpsAddons.resolve("zotlet_0.14.0");
+            Wps.copyTree(home.wps, wpsTarget);
+            check(Files.isRegularFile(wpsTarget.resolve("index.html")) && Files.isRegularFile(wpsTarget.resolve("ribbon.xml")) && Files.isRegularFile(wpsTarget.resolve("images/addEditCitation.svg"))
+                && Files.isRegularFile(wpsTarget.resolve("wps.js")) && Wps.sameTree(home.wps, wpsTarget), "the add-in is copied as a whole");
+            Files.write(wpsTarget.resolve("wps.js"), "changed".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            check(!Wps.sameTree(home.wps, wpsTarget), "a changed copy is not the same");
+            Wps.writeList(wpsAddons.resolve("publish.xml"), entry1);
+            check(Wps.listHas(wpsAddons.resolve("publish.xml"), entry1), "the new list has zotlet's entry");
+            Wps.writeList(wpsAddons.resolve("publish.xml"), entry2);
+            check(Wps.listHas(wpsAddons.resolve("publish.xml"), entry2) && !Wps.listHas(wpsAddons.resolve("publish.xml"), entry1), "a second install replaces the entry");
+            Files.writeString(wpsAddons.resolve("jsplugins.xml"), "<broken>");
+            try { Wps.writeList(wpsAddons.resolve("jsplugins.xml"), entry1); check(false, "a broken list must not be written"); }
+            catch (java.io.IOException e) { check(Files.readString(wpsAddons.resolve("jsplugins.xml")).equals("<broken>"), "a broken list is left alone"); }
+            check(!Files.exists(wpsAddons.resolve("jsplugins.xml.zotlet-tmp")) && !Files.exists(wpsAddons.resolve("publish.xml.zotlet-tmp")), "no temporary file is left behind");
+            Wps.deleteTree(wpsAddons.resolve("zotlet_0.14.0"));
+            check(!Files.exists(wpsTarget), "the copy can be removed");
+        } finally {
+            Wps.deleteTree(wpsAddons);
+        }
+
+        // ZOTERO_PREF_n pieces: at most 255 UTF-16 units, never ending inside a surrogate pair.
+        StringBuilder a255 = new StringBuilder();
+        for (int i = 0; i < 255; i++) a255.append('a');
+        eq(Wps.propertyChunks("abc"), Json.arr("abc"), "a short value is one piece");
+        eq(Wps.propertyChunks(a255 + "b"), Json.arr(a255.toString(), "b"), "255 units, then the rest");
+        eq(Wps.propertyChunks(a255.toString()), Json.arr(a255.toString()), "exactly 255 units is one piece");
+        List<String> pieces = Wps.propertyChunks(a255.substring(0, 254) + "\uD83D\uDE00x");
+        check(pieces.size() == 2 && pieces.get(0).length() == 254 && pieces.get(1).equals("\uD83D\uDE00x"), "the cut moves back before a high surrogate: " + pieces.size());
+        pieces = Wps.propertyChunks(a255.substring(0, 254) + "\uD83D\uDE00" + a255 + a255.substring(0, 45));
+        check(pieces.size() == 3 && pieces.get(0).length() == 254 && pieces.get(1).length() == 255 && pieces.get(1).startsWith("\uD83D\uDE00") && pieces.get(2).length() == 47,
+            "the next piece starts with the pair: " + pieces.size());
+        for (String piece : pieces) check(!Character.isHighSurrogate(piece.charAt(piece.length() - 1)) && piece.length() <= 255, "no piece ends in a high surrogate or is too long");
+        eq(Wps.propertyChunks(""), Json.arr(), "an empty value has no pieces");
+        check("中文".equals(String.join("", Wps.propertyChunks("中文"))), "plain text round-trips");
 
         // PDFs: a copy lives under files/, a link is only a path, and a link is never deleted.
         Path attDir = Files.createTempDirectory("zotlet-att");

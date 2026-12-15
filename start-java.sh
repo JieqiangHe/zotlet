@@ -19,7 +19,7 @@ find_java() {
   if command -v java >/dev/null 2>&1 && java -version >/dev/null 2>&1; then command -v java; return 0; fi
   # Double-clicked launchers do not always load the shell profile; try the usual install locations.
   for java in /opt/homebrew/opt/openjdk/bin/java /usr/local/opt/openjdk/bin/java "$HOME"/.sdkman/candidates/java/current/bin/java \
-    "$HOME"/micromamba/envs/*/bin/java "$HOME"/.local/share/mamba/envs/*/bin/java "$HOME"/miniforge3/bin/java "$HOME"/miniconda3/bin/java; do
+    "$HOME"/micromamba/envs/*/bin/java "$HOME"/micromamba/envs/*/lib/jvm/bin/java "$HOME"/.local/share/mamba/envs/*/bin/java "$HOME"/.local/share/mamba/envs/*/lib/jvm/bin/java "$HOME"/miniforge3/bin/java "$HOME"/miniconda3/bin/java; do
     if [ -x "$java" ]; then echo "$java"; return 0; fi
   done
   return 1
@@ -33,7 +33,7 @@ if [ -z "$JAVA" ]; then
   exit 1
 fi
 
-# A release (or the TBtools plugin folder) has lib/zotlet.jar. In a copy of the repository, build
+# A release has lib/zotlet.jar. In a copy of the repository, build
 # java/build/lib/zotlet.jar first (needs a JDK; downloads Rhino and citeproc-js once), and again
 # whenever the Java sources changed.
 JAR=lib/zotlet.jar

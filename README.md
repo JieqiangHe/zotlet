@@ -5,19 +5,16 @@ cite them while you write, export them when you are done. It runs on the Java al
 opens in your browser. Your library is plain JSON in `~/.zotlet/`; nothing is uploaded.
 
 - Import by DOI or PMID, by dropping PDFs, from CNKI / Wanfang / VIP exports, or from Zotero (CSL JSON)
-- Live citations in **Word** (macOS, Windows), **GenOffice** and **LibreOffice** through Zotero's own
-  plugins, without Zotero installed; documents stay Zotero documents
+- Live citations in **Microsoft Word** (macOS, Windows) and **WPS Office 文字** (macOS, Windows, Linux),
+  without Zotero installed; the documents stay Zotero documents and read the same in Word and WPS
 - Nature, Science, Cell and GB/T 7714—2015 built in; thousands more under **Styles**
 - Export the references on screen (or the selection) as RIS, BibTeX and CSL JSON, with an option to include PDFs
 - Topics: a nestable research-topic tree (子仓库). A reference can sit in several topics
 - PDFs: store a copy or link the original file, and open the primary PDF from the library list
 
 **Download: [latest release](https://github.com/JieqiangHe/zotlet/releases/latest)**: unzip
-`zotlet-java-<version>.zip` and double-click `start-java.command` (macOS) or run `./start-java.sh`. Needs Java 11+
-(e.g. `brew install openjdk`). Keep the terminal window open while you work.
-
-[TBtools-II](https://github.com/CJ-Chen/TBtools-II) users can use [`zotlet.plugin`](zotlet.plugin) directly
-(*Install Plugin*), and zotlet opens as a TBtools tab.
+`zotlet-<version>.zip` and double-click `start-java.command` (macOS) or `start-java.bat` (Windows), or run
+`./start-java.sh`. Needs Java 11+ (e.g. `brew install openjdk`). Keep the terminal window open while you work.
 
 ## Topics
 
@@ -54,33 +51,39 @@ Enter) changes the reference. Drop a PDF onto a row, or use **Add PDF**, to atta
 Deleting a reference that has stored copies asks whether to delete those copies too.
 Export can put the stored copies in the zip, and a linked file when it can still be read. README.txt in the zip lists each PDF that was included or missing. The PDF option is off unless you turn it on.
 
-The citation pop-up in Word, GenOffice and LibreOffice is unchanged: it inserts citations and does
+The citation pop-up in Word and WPS is unchanged: it inserts citations and does
 not open PDFs. This needs a desktop session. A headless run can still import DOIs, but it cannot
 show the file chooser or launch a PDF reader.
 
 ## Citing
 
-Quit Zotero, keep zotlet running, and use the official Zotero toolbar in your word processor. **Add/Edit Citation**
+Quit Zotero, keep zotlet running, and use the **Zotlet** tab / Zotero toolbar in your word processor. **Add/Edit Citation**
 opens a small pop-up: type to search, click references to choose them, then **Enter** or **Insert**. You can add a
 page number (or other locator), a prefix and a suffix for each cited item. The citation style is chosen with the
 first citation in a document, or later under **Document Preferences** — the pop-up does not offer a style menu when
 you edit an existing citation (same idea as Zotero).
 
-Word gets the Zotero tab from zotlet automatically; restart Word once, and on a Mac allow it to control Word when asked.
+**Microsoft Word** gets Zotero's own tab (the Zotero template) from zotlet automatically; restart Word once, and on a Mac
+allow zotlet to control Word when asked.
 
-If zotlet is not running, the official Zotero LibreOffice or Word extension reports that it “could not communicate
+**WPS Office** gets a **Zotlet** tab from zotlet's own add-in, installed automatically when zotlet starts (or by hand:
+`java -jar lib/zotlet.jar wps-install`). Restart WPS once. The add-in talks to zotlet directly, without Zotero and
+without a proxy; if WPS says it cannot reach zotlet, start zotlet and keep it running. WPS loads the add-in from
+`http://127.0.0.1:23121/wps/`, so zotlet has to be running while you cite.
+
+Both write the same Zotero fields and document data, so a document started in Word continues in WPS and the other way
+round, and Zotero itself opens it in Word. **Unlink Citations** is irreversible: the citations become plain text and
+can no longer be refreshed or edited.
+
+If zotlet is not running, the Zotero template in Word reports that it “could not communicate
 with Zotero” and asks you to “ensure Zotero is open”. That message means start zotlet and leave it running; you do
 not need Zotero itself.
-
-In LibreOffice, save as **.odt** while you write. Saving as **.docx** can drop the citation fields, so Refresh and
-Edit Citation no longer work. **Unlink Citations** is irreversible: the citations become plain text and can no
-longer be refreshed or edited.
 
 If something does not work, `~/.zotlet/word.log` and the terminal window say why; please send them with a report.
 
 ## License
 
 MIT. Bundled CSL styles and locales: CC BY-SA 3.0; citeproc-js: CPAL / AGPL; Rhino: MPL 2.0; Zotero's Word
-templates: GPL 3+. zotlet is independent of, and grateful to, [Zotero](https://www.zotero.org),
-[CSL](https://citationstyles.org) and [TBtools](https://github.com/CJ-Chen/TBtools-II).
+templates: GPL 3+. zotlet is independent of, and grateful to, [Zotero](https://www.zotero.org) and
+[CSL](https://citationstyles.org).
 Development and releases: [CLAUDE.md](CLAUDE.md), [`.claude/skills/zotlet-package`](.claude/skills/zotlet-package/SKILL.md).

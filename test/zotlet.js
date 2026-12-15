@@ -1,12 +1,13 @@
 // Starting the real zotlet (java/build/lib/zotlet.jar) for the tests, a fake internet for its
-// lookups, and an in-memory word processor that speaks the Zotero plugin protocol over TCP.
+// lookups, and an in-memory word processor document that answers Zotero's document requests over
+// the HTTP citing protocol (23119), the way zotlet's WPS add-in does.
 import fs from 'node:fs'
 import http from 'node:http'
-import net from 'node:net'
 import path from 'node:path'
 import zlib from 'node:zlib'
 import { spawn, spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
+import assert from 'node:assert/strict'
 
 export const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const JAR = path.join(ROOT, 'java', 'build', 'lib', 'zotlet.jar')
@@ -36,11 +37,11 @@ export async function startInternet(internet) {
 }
 
 /** zotlet, started like the launcher does (ZOTLET_HOME is the folder holding .zotlet). */
-export function javaServer(dir, { libreOffice = false, fetchBase, env = {} } = {}) {
+export function javaServer(dir, { fetchBase, env = {} } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn('java', ['-jar', JAR, 'web', '--port', '0', '--tcp-port', '0', '--http-port', '0'], {
+    const child = spawn('java', ['-jar', JAR, 'web', '--port', '0', '--http-port', '0'], {
       env: { ...process.env, ZOTLET_HOME: path.dirname(dir), ZOTLET_FETCH_BASE: fetchBase || '',
-        ZOTLET_PICKER: 'web', ZOTLET_OPEN_LOG: 'stdout', ZOTLET_TEST_CLIENT: libreOffice ? 'soffice' : '', NO_COLOR: '1', ZOTLET_WORD_MODE: '', ZOTLET_WORD_INSTALL: '0', ...env },
+        ZOTLET_PICKER: 'web', ZOTLET_OPEN_LOG: 'stdout', NO_COLOR: '1', ZOTLET_WORD_MODE: '', ZOTLET_WORD_INSTALL: '0', ZOTLET_WPS_INSTALL: '0', ...env },
       stdio: ['ignore', 'pipe', 'pipe'],
     })
     const opened = [], alerts = [], pdfOpens = [], info = {}
@@ -58,8 +59,8 @@ export function javaServer(dir, { libreOffice = false, fetchBase, env = {} } = {
         if (line.startsWith('alert: ')) alerts.push(line.slice(7))
         let m
         if ((m = /zotlet .+?(http:\/\/127\.0\.0\.1:\d+\/)/.exec(line))) info.url = m[1]
-        if ((m = /citations: on \(ports (\d+), (\d+)\)/.exec(line))) {
-          info.tcp = Number(m[1]); info.http = Number(m[2])
+        if ((m = /citations: on \(port (\d+)\)/.exec(line))) {
+          info.http = Number(m[1])
           clearTimeout(startTimer)
           fetch(info.url).then((r) => r.text()).then((html) => {
             resolve({ name: 'java', ...info, opened, alerts, pdfOpens, token: /name="zotlet-token" content="([0-9a-f]+)"/.exec(html)[1], close: () => child.kill(),
@@ -76,9 +77,9 @@ export function javaServer(dir, { libreOffice = false, fetchBase, env = {} } = {
   })
 }
 
-/** In-memory word processor document answering the plugin RPCs (as in integration.test.js). */
-export function fakeDocument({ outputFormat = 'rtf', data = '' } = {}) {
-  const doc = { data, fields: [], cursor: null, alerts: [], completed: 0, bibliographyStyle: null, answer: 1 }
+/** In-memory word processor document answering the document RPCs (as in integration.test.js). */
+export function fakeDocument({ outputFormat = 'rtf', data = '', processorName = 'Test' } = {}) {
+  const doc = { data, fields: [], cursor: null, alerts: [], completed: 0, bibliographyStyle: null, answer: 1, outputFormat, processorName }
   let next = 1
   const field = (id) => doc.fields.find((f) => f.id === id)
   doc.handle = (method, args) => {
@@ -101,10 +102,32 @@ export function fakeDocument({ outputFormat = 'rtf', data = '' } = {}) {
   return doc
 }
 
-export const frame = (id, value) => {
-  const body = Buffer.from(JSON.stringify(value)), header = Buffer.alloc(8)
-  header.writeUInt32BE(id); header.writeUInt32BE(body.length, 4)
-  return Buffer.concat([header, body])
+/**
+ * One command over the HTTP citing protocol (23119), as zotlet's WPS add-in sends it: each response
+ * carries the next document request. `doc.handle(method, args)` answers them; `extraDocInfo` is what
+ * the client says about itself (processorName "WPS" gives Word-compatible fields and document data).
+ * Resolves with the picker spec (if any).
+ */
+export async function httpCommand(server, doc, command, choose, extraDocInfo = {}) {
+  const base = `http://127.0.0.1:${server.http}/connector/`
+  const post = async (route, body, headers = {}) => {
+    const res = await fetch(base + route, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zotero-Connector-API-Version': '3', ...headers }, body: JSON.stringify(body) })
+    assert.equal(res.status, 200, `${server.name} ${route}`)
+    return res.json()
+  }
+  let spec = null
+  const picked = choose ? answerPicker(server, choose).then((s) => { spec = s }) : Promise.resolve()
+  let step = await post('document/execCommand', { command, docId: 'doc-1', ...extraDocInfo })
+  while (step.command !== 'Document.complete') {
+    let value = doc.handle(step.command, step.arguments)
+    if (step.command === 'Application.getActiveDocument') value = { documentID: 'doc-1', outputFormat: doc.outputFormat, processorName: doc.processorName, ...extraDocInfo }
+    else if (step.command === 'Document.insertField' || step.command === 'Document.cursorInField') value = value && { id: value[0], code: value[1], noteIndex: 0 }
+    else if (step.command === 'Document.getFields') value = value[0].map((id, k) => ({ id, code: value[1][k], noteIndex: 0 }))
+    step = await post('document/respond', value)
+  }
+  doc.completed++
+  await picked
+  return spec
 }
 
 /** Answer the next picker the server opens: pick/get, then pick/done with `choose(spec)`. */
@@ -119,35 +142,6 @@ export async function answerPicker(server, choose) {
   const spec = await (await fetch(new URL('/api/pick/get', url), { method: 'POST', headers, body: JSON.stringify({ id }) })).json()
   const answer = choose(spec)
   await fetch(new URL('/api/pick/done', url), { method: 'POST', headers, body: JSON.stringify({ id, ...(answer || { cancel: true }) }) })
-  return spec
-}
-
-/** One command over TCP 23116, as LibreOffice / GenOffice send it. Resolves with the picker spec (if any). */
-export async function tcpCommand(server, doc, command, choose) {
-  const sock = net.connect(server.tcp, '127.0.0.1')
-  let buffer = Buffer.alloc(0), spec = null
-  const done = new Promise((resolve, reject) => {
-    sock.on('error', reject)
-    sock.on('close', resolve)
-    sock.on('data', (chunk) => {
-      buffer = Buffer.concat([buffer, chunk])
-      while (buffer.length >= 8 && buffer.length >= 8 + buffer.readUInt32BE(4)) {
-        const id = buffer.readUInt32BE(), length = buffer.readUInt32BE(4)
-        const [method, args] = JSON.parse(buffer.subarray(8, 8 + length).toString())
-        buffer = buffer.subarray(8 + length)
-        let reply
-        try { reply = JSON.stringify(doc.handle(method, args) ?? null) } catch (e) { reply = `ERR:${e.message}` }
-        const body = Buffer.from(reply), header = Buffer.alloc(8)
-        header.writeUInt32BE(id); header.writeUInt32BE(body.length, 4)
-        sock.write(Buffer.concat([header, body]))
-        // LibreOffice keeps the connection; the command is over with Document.complete.
-        if (method === 'Document_complete') setTimeout(() => sock.end(), 20)
-      }
-    })
-  })
-  const picked = choose ? answerPicker(server, choose).then((s) => { spec = s }) : Promise.resolve()
-  sock.write(frame(0, { command }))
-  await Promise.all([done, picked])
   return spec
 }
 
