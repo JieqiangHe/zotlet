@@ -162,7 +162,8 @@ java/src/zotlet/   the app (Java 11, java.base + java.desktop only):
 java/word/         Microsoft Word: Zotero's templates (mac/, win/), word-mac.applescript and word-win.ps1, NOTICE.md;
                    Word.java routes the sessions; WordMac.java runs the Mac AppleScript.
 java/wps/          zotlet's WPS Office add-in (MIT): ribbon.xml (the Zotlet tab), index.html, main.js (the
-                   buttons), wps.js (the document side of Zotero's HTTP citing protocol), images/ (5 SVG icons).
+                   buttons), wps.js (the document side of Zotero's HTTP citing protocol), images/ (5 icons: the .svg
+                   masters, the .png the ribbon shows — WPS renders no SVG there — and *@2x.png for Retina).
 java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.java; java/build/ is generated.
 .claude/skills/zotlet-package/  how to set up a machine, build, test, package and release (SKILL.md, check-env.sh).
 public/            index.html, app.js (single ES module), style.css, theme.js (pre-paint theme),
@@ -414,11 +415,14 @@ real WPS yet (see the end of this section).
   Nature ↔ GB/T 7714—2015, a citation in a footnote, a bookmark document, cancel and unlink, and
   **WPS → Word → WPS**: the fields and properties written in WPS go through a Word session
   (`test/fake-word.mjs`), back into WPS, and to Word again, with `fieldType` `Field` and XML
-  `data-version="3"` throughout and the same numbering. **Real WPS is still to be validated**: where
-  WPS's object model differs from Word's, the add-in's `safe()` wrappers keep one failed call from
-  breaking a command, and the terminal and `~/.zotlet/word.log` say what happened. The ribbon image
-  format (SVG) and the `publish.xml` entry (`enable="enable_dev"`) follow WPS's jsaddons conventions
-  as known in 2026-12; check them against a real WPS first.
+  `data-version="3"` throughout and the same numbering. **What real WPS showed** (the user, macOS, the sandboxed WPS, 15 Dec 2026): with that
+  `publish.xml` entry the Zotlet tab appears and every button works — citations, bibliography,
+  refresh, Document Preferences, unlink — without a proxy. The ribbon renders **no SVG**: the first
+  version pointed at `.svg` images and showed the labels only, so `ribbon.xml` points at `.png`
+  (32×32; `*@2x.png` 64×64 sit next to them in case WPS picks them for Retina — not confirmed) and the
+  `.svg` files stay as the masters (`rsvg-convert -w 32 -h 32`, e.g. from a micromamba env, makes the
+  PNGs). Where WPS's object model differs from Word's, the add-in's `safe()` wrappers keep one failed
+  call from breaking a command, and the terminal and `~/.zotlet/word.log` say what happened.
 
 ## Chinese literature
 

@@ -83,10 +83,11 @@ test('zotlet serves its WPS add-in under /wps/ (nothing outside that folder; a C
   const script = await fetch(new URL('/wps/wps.js', url))
   assert.match(script.headers.get('content-type'), /javascript/)
   assert.match(await script.text(), /root\.Zotlet = \{/)
-  const icon = await fetch(new URL('/wps/images/addEditCitation.svg', url))
-  assert.match(icon.headers.get('content-type'), /^image\/svg\+xml/)
-  await icon.arrayBuffer()
+  const icon = await fetch(new URL('/wps/images/addEditCitation.png', url))
+  assert.match(icon.headers.get('content-type'), /^image\/png/)
+  assert.deepEqual(Buffer.from(await icon.arrayBuffer()).subarray(0, 8), Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), 'a PNG, what the ribbon shows')
   const ribbon = await (await fetch(new URL('/wps/ribbon.xml', url))).text()
+  assert.match(ribbon, /image="images\/addEditCitation\.png"/, 'the ribbon points at the PNG (WPS shows no SVG there)')
   for (const id of ['zotletAddEditCitation', 'zotletAddEditBibliography', 'zotletRefresh', 'zotletPreferences', 'zotletUnlink']) assert.ok(ribbon.includes(`id="${id}"`), id)
   assert.equal(await (await fetch(new URL('/wps', url))).text(), await (await fetch(new URL('/wps/index.html', url))).text())
   for (const bad of ['/wps/../package.json', '/wps/%2e%2e/package.json', '/wps/images/../../public/app.js', '/wps/nothing.js', '/wps/images', '/wps/%E0%A4%A']) {
@@ -120,7 +121,9 @@ test('zotlet wps-install / office-install: the add-in goes into the jsaddons fol
   assert.equal(first.status, 0, first.stdout + first.stderr)
   assert.match(first.stdout, /installed the Zotlet tab in WPS/)
   const installed = path.join(addons, `zotlet_${VERSION}`)
-  for (const file of ['index.html', 'main.js', 'wps.js', 'ribbon.xml', 'images/addEditCitation.svg', 'images/addEditBib.svg', 'images/refresh.svg', 'images/pref.svg', 'images/unlink.svg']) {
+  for (const file of ['index.html', 'main.js', 'wps.js', 'ribbon.xml', 'images/addEditCitation.png', 'images/addEditBib.png', 'images/refresh.png', 'images/pref.png', 'images/unlink.png',
+    'images/addEditCitation@2x.png', 'images/addEditBib@2x.png', 'images/refresh@2x.png', 'images/pref@2x.png', 'images/unlink@2x.png',
+    'images/addEditCitation.svg', 'images/addEditBib.svg', 'images/refresh.svg', 'images/pref.svg', 'images/unlink.svg']) {
     assert.deepEqual(fs.readFileSync(path.join(installed, file)), fs.readFileSync(path.join(ROOT, 'java', 'wps', file)), file)
   }
   assert.equal(fs.existsSync(path.join(addons, 'zotlet_0.0.1')), false, 'the old version folder is removed')

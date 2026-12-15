@@ -18,6 +18,7 @@ The release workflow publishes the section of the released version as its GitHub
   entry spacing (twips → points); citations in footnotes work; documents Zotero wrote with
   "store citations as bookmarks" keep working. zotlet installs the add-in at start
   (`zotlet wps-install` by hand) into WPS's `jsaddons` folder and serves it from its own port.
+  The tab's icons are PNG (WPS shows no SVG in the ribbon); the SVG masters are kept for regenerating them.
 - **Windows launcher**: `start-java.bat` finds a JDK (JAVA_HOME, PATH, Adoptium, Java, Microsoft,
   Scoop, micromamba), checks that it runs zotlet, starts the server and keeps the window open.
   `start-java.sh` / `.command` also find a micromamba OpenJDK (`lib/jvm/bin/java`).
