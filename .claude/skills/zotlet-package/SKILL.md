@@ -16,7 +16,7 @@ one script:
 The zip holds `public/`, `styles/`, `locales/`, `word/`, `wps/`, `lib/zotlet.jar` + `lib/rhino-*.jar`,
 `citeproc/`, the three launchers, `README.md`, `LICENSE`, `THIRD-PARTY.txt` and `VERSION`, under one
 folder `zotlet-X.Y.Z/`. Nothing bundles a Java runtime. Node is only a test tool. There is no TBtools
-plugin any more (removed in 0.14.0).
+plugin any more (removed in 1.0.0).
 
 ## 1. Set up the machine (once per machine or agent)
 

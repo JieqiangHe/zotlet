@@ -2,7 +2,9 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
-## 0.14.0 — 2026-12-15
+## 1.0.0 — 2026-12-16
+
+zotlet 1.0.0: a small Java reference manager for writing with **Microsoft Word** and **WPS Office**.
 
 - **Built-in styles are Nature, Science, Cell and PNAS now.** The two bilingual GB/T 7714—2015 styles
   (顺序编码 / 著者-出版年) were removed from the built-in set at the user's request; they can still be

@@ -234,21 +234,21 @@ public class UnitTest {
         check(Refs.detect("10.1016/j.plaphy.2026.111729\nPMID: 31452104") == null, "identifiers are not a reference list");
 
         // WPS add-in installer: the add-in list keeps every other add-in byte for byte; only zotlet's entry is replaced.
-        String entry1 = Wps.entry(23121, "0.14.0"), entry2 = Wps.entry(23121, "0.15.0");
-        check(entry1.equals("<jsplugin name=\"zotlet\" type=\"wps\" url=\"http://127.0.0.1:23121/wps/\" version=\"0.14.0\" enable=\"enable_dev\" install=\"null\"/>"), "the list entry: " + entry1);
+        String entry1 = Wps.entry(23121, "1.0.0"), entry2 = Wps.entry(23121, "1.0.1");
+        check(entry1.equals("<jsplugin name=\"zotlet\" type=\"wps\" url=\"http://127.0.0.1:23121/wps/\" version=\"1.0.0\" enable=\"enable_dev\" install=\"null\"/>"), "the list entry: " + entry1);
         String wpsOthers = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<jsplugins>\n  <jsplugin name=\"other\" type=\"wps\" url=\"http://127.0.0.1:3888/\" version=\"1.0\" enable=\"enable_dev\" install=\"null\"/>\n</jsplugins>\n";
         String wpsMerged = Wps.mergeList(wpsOthers, entry1, "publish.xml");
         check(wpsMerged.contains("<jsplugin name=\"other\" type=\"wps\" url=\"http://127.0.0.1:3888/\" version=\"1.0\" enable=\"enable_dev\" install=\"null\"/>"), "another add-in is kept as it was");
         check(wpsMerged.indexOf("name=\"other\"") < wpsMerged.indexOf("name=\"zotlet\"") && wpsMerged.endsWith("</jsplugins>\n"), "zotlet's entry is added before the end: " + wpsMerged);
         String wpsAgain = Wps.mergeList(wpsMerged, entry2, "publish.xml");
-        check(!wpsAgain.contains("0.14.0") && wpsAgain.split("name=\"zotlet\"", -1).length == 2 && wpsAgain.contains("name=\"other\""), "installing wpsAgain replaces the entry and keeps the other add-in: " + wpsAgain);
+        check(!wpsAgain.contains("1.0.0") && wpsAgain.split("name=\"zotlet\"", -1).length == 2 && wpsAgain.contains("name=\"other\""), "installing wpsAgain replaces the entry and keeps the other add-in: " + wpsAgain);
         String wpsCreated = Wps.mergeList(null, entry1, "publish.xml");
         check(wpsCreated.startsWith("<?xml") && wpsCreated.contains("<jsplugins>") && wpsCreated.contains(entry1), "a missing list is wpsCreated: " + wpsCreated);
         String wpsPaired = Wps.mergeList("<jsplugins><jsplugin name=\"zotlet\">x</jsplugin><jsplugin name=\"other\"/></jsplugins>", entry1, "publish.xml");
         check(wpsPaired.equals("<jsplugins><jsplugin name=\"other\"/>  " + entry1 + "\n</jsplugins>"), "an entry with a closing tag is replaced too: " + wpsPaired);
         String wpsEmpty = Wps.mergeList("<jsplugins>\n</jsplugins>", entry1, "publish.xml");
         check(wpsEmpty.equals("<jsplugins>\n  " + entry1 + "\n</jsplugins>"), "an empty list gets the entry: " + wpsEmpty);
-        String indented = Wps.mergeList("<jsplugins>\n  <jsplugin name=\"zotlet\" version=\"0.14.0\"/>\n  <jsplugin name=\"other\"/>\n</jsplugins>\n", entry2, "publish.xml");
+        String indented = Wps.mergeList("<jsplugins>\n  <jsplugin name=\"zotlet\" version=\"1.0.0\"/>\n  <jsplugin name=\"other\"/>\n</jsplugins>\n", entry2, "publish.xml");
         check(indented.equals("<jsplugins>\n  <jsplugin name=\"other\"/>\n  " + entry2 + "\n</jsplugins>\n"), "a pretty-printed list keeps its shape: " + indented);
         String displayName = Wps.mergeList("<jsplugins><jsplugin displayName=\"zotlet\" name=\"other\"/></jsplugins>", entry1, "publish.xml");
         check(displayName.startsWith("<jsplugins><jsplugin displayName=\"zotlet\" name=\"other\"/>"), "only the name attribute counts: " + displayName);
@@ -262,7 +262,7 @@ public class UnitTest {
             Files.write(wpsAddons.resolve("other_1.0/keep.txt"), "keep".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             Wps.removeOld(wpsAddons);
             check(!Files.exists(wpsAddons.resolve("zotlet_0.13.0")) && Files.exists(wpsAddons.resolve("other_1.0/keep.txt")), "old zotlet folders go, other add-ins stay");
-            Path wpsTarget = wpsAddons.resolve("zotlet_0.14.0");
+            Path wpsTarget = wpsAddons.resolve("zotlet_1.0.0");
             Wps.copyTree(home.wps, wpsTarget);
             check(Files.isRegularFile(wpsTarget.resolve("index.html")) && Files.isRegularFile(wpsTarget.resolve("ribbon.xml")) && Files.isRegularFile(wpsTarget.resolve("main.js"))
                 && Files.isRegularFile(wpsTarget.resolve("wps.js")) && Wps.sameTree(home.wps, wpsTarget), "the add-in is copied as a whole");
@@ -276,7 +276,7 @@ public class UnitTest {
             try { Wps.writeList(wpsAddons.resolve("jsplugins.xml"), entry1); check(false, "a broken list must not be written"); }
             catch (java.io.IOException e) { check(Files.readString(wpsAddons.resolve("jsplugins.xml")).equals("<broken>"), "a broken list is left alone"); }
             check(!Files.exists(wpsAddons.resolve("jsplugins.xml.zotlet-tmp")) && !Files.exists(wpsAddons.resolve("publish.xml.zotlet-tmp")), "no temporary file is left behind");
-            Wps.deleteTree(wpsAddons.resolve("zotlet_0.14.0"));
+            Wps.deleteTree(wpsAddons.resolve("zotlet_1.0.0"));
             check(!Files.exists(wpsTarget), "the copy can be removed");
         } finally {
             Wps.deleteTree(wpsAddons);

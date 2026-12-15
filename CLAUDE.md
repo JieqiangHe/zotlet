@@ -29,7 +29,7 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   Generate in-text citations and bibliographies using citeproc-js.
   Built in: Nature, Science, Cell and PNAS (official CSL styles). Every other style is downloaded under
   Styles. The two bilingual GB/T 7714—2015 styles were built in from 13 Nov 2026 (for Chinese literature)
-  until 0.14.0, when the user asked to remove them (they can still be installed under Styles / from a .csl
+  until 1.0.0, when the user asked to remove them (they can still be installed under Styles / from a .csl
   file, and zotlet still renders Chinese items with 等 in them).
 
 - **Word processor citations** (focused in 2026-12, the user's request):
@@ -78,7 +78,7 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 
 - **Runtime** (changed 2026-11, the user's request): a Java 11+ server + static frontend. No Node.
   Do **not** bundle a Java runtime: the user's own `java` runs it. zotlet is not a TBtools plugin any
-  more (removed in 0.14.0).
+  more (removed in 1.0.0).
 
 - **Packaging**:
   A plain zip, `zotlet-<version>.zip`, with the application + launcher scripts (`start-java.command` /
@@ -170,7 +170,7 @@ java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.j
 .claude/skills/zotlet-package/  how to set up a machine, build, test, package and release (SKILL.md, check-env.sh).
 public/            index.html, app.js (single ES module), style.css, theme.js (pre-paint theme),
                    pick.html + pick.js (citation/style picker opened by the word processor integration).
-styles/            the built-in styles: nature, science, cell and pnas (official CSL repo; pnas added 0.14.0),
+styles/            the built-in styles: nature, science, cell and pnas (official CSL repo; pnas added 1.0.0),
                    all CC BY-SA 3.0. The GB/T 7714 styles moved to test/fixtures/styles/ (no longer bundled).
 locales/           locales-en-US.xml (every style is rendered with en-US) and locales-zh-CN.xml (for styles with
                    default-locale="zh-CN").
@@ -248,7 +248,7 @@ It runs Zotero's document session (`runSession`) for two clients:
   later the style is changed through Document Preferences.
 - Picking: the user wants a **native pop-up like Zotero's quick format bar, not the browser**.
   `ZOTLET_PICKER` is `auto` (the default) or `web`; the osascript/Cocoa picker of earlier versions
-  (`java/quickformat.jxa.js`) was removed in 0.14.0.
+  (`java/quickformat.jxa.js`) was removed in 1.0.0.
   **Java's pop-up** (13 Nov 2026, the user: "a real pop-up, not back to
   the browser", in Word and WPS): `QuickPick.java`, a Swing window in zotlet's own JVM
   (undecorated, always on top, same request / answer / keys; `Picker.windowPick`). Its look (the user:
@@ -262,13 +262,13 @@ It runs Zotero's document session (`runSession`) for two clients:
   `setShape`), 600×380, 32px rows, 16px search line; **a click puts a reference into the citation or takes it
   out** (`Model.toggle`), a double click inserts, Enter as before. No bottom bar in citation mode (the user: "still ugly, the bottom").
   **0.13.0 layout (the user, screenshot of 0.12.0: "太丑…像把功能硬塞上去的")**: under the search line comes the
-  chips row (chosen references; tags, not buttons — only Insert is accent-filled). **0.14.0**: the accent
+  chips row (chosen references; tags, not buttons — only Insert is accent-filled). **1.0.0**: the accent
   **Insert** pill sits at the right end of that same chips row (the separate details row is gone; `chipsRow`
   BorderLayout: chips in the middle, Insert in a pill box at the east); with nothing chosen the Chips
   component draws a muted "Choose references below" on the row instead, so the header is two clean lines.
   (When the details row went, Insert got squashed flat — the BoxLayout had no taller sibling left to size
   the row — so `render()` now revalidates the content pane and the pill has a fixed 24px height.)
-  **0.14.0 (the user: "这个功能其实我感觉也不需要，不然删除了吧")**:
+  **1.0.0 (the user: "这个功能其实我感觉也不需要，不然删除了吧")**:
   the quiet underline fields **Page / Prefix / Suffix** are gone from both pickers (Java's and the browser's),
   together with the chip "active" state they edited. A citation being edited that already carries a
   `locator` / `prefix` / `suffix` (from Zotero, Word or an older zotlet) keeps them: the picker hands those
@@ -460,7 +460,7 @@ the sandbox could not test it either), so references come in through what CNKI /
 - Citation keys / ids: `Metadata.surnamePinyin` (a table of common surnames) → `zhang2020`; unknown → `ref2020`.
 - Styles: a style with `default-locale="zh-CN"` is built with `locales-zh-CN.xml` (`zlNew` in engine.js);
   every other style still gets en-US whatever its default-locale (the recorded answers depend on that).
-  The GB/T 7714 styles (no longer bundled since 0.14.0; test fixtures in test/fixtures/styles/, installed
+  The GB/T 7714 styles (no longer bundled since 1.0.0; test fixtures in test/fixtures/styles/, installed
   under Styles by the tests) are CSL-M (`<layout locale="en">` next to the default layout), which
   citeproc-js handles: English items get et al., Chinese ones 等. Their ids in documents are their
   zotero-chinese.com URIs, so Zotero with the same style installed opens the document.
@@ -509,7 +509,7 @@ the sandbox could not test it either), so references come in through what CNKI /
 ## UI conventions
 
 - Library rows are one compact line (30px): the PDF mark and the topic chips sit on the title's line, the chips
-  right after the title (`0.14.0`, the user: "文献和logo等其他信息都在一行，compact一些"; before, chips were a second
+  right after the title (`1.0.0`, the user: "文献和logo等其他信息都在一行，compact一些"; before, chips were a second
   line under the title and a row with topics was 48px). `.cell.title` is a flex row; the title shrinks with an
   ellipsis before the chips do.
 - Look: warm neutral canvas (`--bg`), warm off-white panels, blue accent (`--accent`, #1a73e8 light /
@@ -566,7 +566,7 @@ the sandbox could not test it either), so references come in through what CNKI /
     style is missing, and the plain HTTP protocol) against a real zotlet process; every answer and
     document, after normalizing random ids, times and paths, must equal `test/fixtures/golden.json`.
     That file was recorded from the Node implementation the user had used with GenOffice, before it was
-    removed (0.14.0 re-recorded the five WPS-session entries and dropped the TCP ones). When behaviour changes on
+    removed (1.0.0 re-recorded the five WPS-session entries and dropped the TCP ones). When behaviour changes on
     purpose, update the golden entries by hand (or record them again from the jar: `ZOTLET_RECORD=1 node --test
     test/app.test.js`, then read `git diff test/fixtures/golden.json`) and say so in the commit.
     It also checks data-file invariants and the PubMed fallback directly.
@@ -598,7 +598,7 @@ The user asked for zotlet without Node. `java/src/zotlet/` was ported line by li
 Java 11 (`--release 11`, java.base + java.desktop only: no `java.net.http`, no `jdk.httpserver`, so it
 runs on any Java 11+ runtime), checked against it request by request, and then the Node app was removed
 (its answers live on in `test/fixtures/golden.json`). Until 0.13.0 zotlet could also run as a TBtools-II
-plugin; that was removed in 0.14.0 together with the LibreOffice/GenOffice support — zotlet is a Java
+plugin; that was removed in 1.0.0 together with the LibreOffice/GenOffice support — zotlet is a Java
 app that starts with the user's own Java, and cites in Word and WPS.
 
 - `Json.java` writes exactly like `JSON.stringify` (key order, number format, 2-space pretty print);
@@ -642,7 +642,7 @@ subsystems and was unreliable. What was found and what was done:
   `\textit{}` for italics, CRLF RIS), and tests (unit, API, browser).
 - Existing user data is read as-is: same paths (`~/.zotlet/library.json`, `web-state.json`), same
   env vars (`ZOTLET_HOME`, `ZOTLET_LIB`), and same project shape.
-- **2026-12 (0.14.0), the user's decision**: zotlet focuses on Microsoft Word and WPS Office. The
+- **2026-12 (1.0.0), the user's decision**: zotlet focuses on Microsoft Word and WPS Office. The
   TBtools-II plugin (`java/plugin/`, `zotlet.plugin`, `test/plugin.test.js`), the LibreOffice /
   GenOffice TCP transport (port 23116, `ReferenceMark` fields, RTF output) and the osascript/Cocoa
   picker were removed; zotlet's own WPS add-in (`java/wps/`, `Wps.java`), the CORS rules for it on
