@@ -1,4 +1,4 @@
-/* zotlet — restrained, compact UI. Warm neutral canvas with a clay accent, thin borders, small radius, 12px type. */
+/* zotlet — restrained, compact UI. Warm neutral canvas with a blue accent (svguest's main colour), thin borders, small radius, 12px type. */
 
 :root {
   --bg: #f4f2ec;
@@ -10,11 +10,12 @@
   --text: #1f1e1c;
   --text-2: #57554f;
   --muted: #78756c;
-  --accent: #b05430;
-  --accent-hover: #984626;
+  --accent: #1a73e8;
+  --accent-hover: #1765cc;
   --accent-text: #ffffff;
-  --accent-soft: #f7ebe5;
-  --accent-soft-strong: #f0dbd0;
+  --accent-ink: #1453b0;
+  --accent-soft: #e8f0fe;
+  --accent-soft-strong: #d2e3fc;
   --danger: #b3261e;
   --danger-soft: #f9e5e2;
   --ok: #3d7a4c;
@@ -22,9 +23,9 @@
   --on-danger: #ffffff;
   --toast-bg: #2b2a27;
   --toast-text: #f4f2ec;
-  --chip-bg: #f3e4dc;
-  --chip-text: #6e3018;
-  --chip-border: #e4c8b8;
+  --chip-bg: #e6f0fe;
+  --chip-text: #1453b0;
+  --chip-border: #c2d7fc;
   --shadow: 0 6px 24px rgb(31 30 28 / 0.12), 0 1px 3px rgb(31 30 28 / 0.08);
   --backdrop: rgb(31 30 28 / 0.28);
   --radius: 4px;
@@ -46,11 +47,12 @@
   --text: #ecebe6;
   --text-2: #c3c1b8;
   --muted: #8f8d85;
-  --accent: #d97757;
-  --accent-hover: #e28a6c;
+  --accent: #4c8df6;
+  --accent-hover: #619bf7;
   --accent-text: #1f1e1d;
-  --accent-soft: #3a2a23;
-  --accent-soft-strong: #4b3329;
+  --accent-ink: #8bb8ff;
+  --accent-soft: #2a3a52;
+  --accent-soft-strong: #334a6e;
   --danger: #e5695a;
   --danger-soft: #3d2420;
   --ok: #6fbf85;
@@ -58,9 +60,9 @@
   --on-danger: #1f1e1d;
   --toast-bg: #ecebe6;
   --toast-text: #1f1e1d;
-  --chip-bg: #3d2c26;
-  --chip-text: #f6d7cb;
-  --chip-border: #6a4638;
+  --chip-bg: #2a3a55;
+  --chip-text: #8bb8ff;
+  --chip-border: #3d5a8a;
   --shadow: 0 8px 30px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
   --backdrop: rgb(0 0 0 / 0.5);
   color-scheme: dark;
@@ -253,16 +255,16 @@ kbd {
   background: none; color: var(--text-2); text-align: left; cursor: pointer;
 }
 .nav-item:hover { background: var(--hover); color: var(--text); }
-.nav-item.active { background: var(--accent-soft); color: var(--accent); font-weight: 550; }
+.nav-item.active { background: var(--accent-soft); color: var(--accent-ink); font-weight: 550; }
 .nav-item.drop { border-color: var(--accent); border-style: dashed; background: var(--accent-soft); }
 .nav-item.drop-before { box-shadow: inset 0 2px 0 var(--accent); }
 .nav-item.drop-after { box-shadow: inset 0 -2px 0 var(--accent); }
 .nav-indent { flex: none; }
 .nav-item .i { color: var(--muted); }
-.nav-item.active .i { color: var(--accent); }
+.nav-item.active .i { color: var(--accent-ink); }
 .nav-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .count { flex: none; min-width: 18px; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; text-align: right; }
-.nav-item.active .count { color: var(--accent); }
+.nav-item.active .count { color: var(--accent-ink); }
 .nav-empty { margin: 2px 8px; color: var(--muted); }
 .sidebar-actions {
   /* Same height as the top bar, buttons the same size as every other control. */
@@ -314,7 +316,7 @@ kbd {
 }
 .cell.sort.num { justify-content: flex-end; }
 .cell.sort:hover { color: var(--text); }
-.cell.sort .arrow { font-size: 9px; color: var(--accent); }
+.cell.sort .arrow { font-size: 9px; color: var(--accent-ink); }
 .cell.sort.active { color: var(--text); }
 .cell.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .table .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 190px) 56px minmax(0, 200px) 150px; }
@@ -341,7 +343,7 @@ kbd {
 }
 .topic-chip.more { flex: none; max-width: none; }
 .cell.title sub, .cell.title sup { line-height: 0; }
-.pdf-mark { color: var(--accent); }
+.pdf-mark { color: var(--accent-ink); }
 .rows .row.drop-target { box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
 .cell.authors, .cell.journal { color: var(--text-2); }
 .cell.year { color: var(--text-2); }
@@ -402,7 +404,7 @@ kbd {
   border: 0; border-bottom: 2px solid transparent; background: none; color: var(--muted); cursor: pointer;
 }
 .tabs button:hover { color: var(--text); }
-.tabs button.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 550; }
+.tabs button.active { color: var(--accent-ink); border-bottom-color: var(--accent); font-weight: 550; }
 
 .field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .field > span { color: var(--text-2); font-weight: 500; }
@@ -513,7 +515,7 @@ body.pick.done .pick-foot, body.pick.done #pick-locator, body.pick.done .topbar 
 .style-list .style-meta { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .style-list .style-actions { display: flex; gap: 6px; flex: none; }
 .style-list .badge { color: var(--ok); font-size: 11px; font-weight: 550; }
-.style-list li.current .style-name::after { content: "  · current"; color: var(--accent); font-weight: 500; font-size: 11px; }
+.style-list li.current .style-name::after { content: "  · current"; color: var(--accent-ink); font-weight: 500; font-size: 11px; }
 .dialog-foot code { font-family: var(--mono); font-size: 10.5px; }
 
 /* ---------- PDFs dropped to import by DOI ---------- */
@@ -523,7 +525,7 @@ body.pick.done .pick-foot, body.pick.done #pick-locator, body.pick.done .topbar 
   border: 2px dashed var(--accent); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--panel) 88%, transparent);
   color: var(--text-2); text-align: center; pointer-events: none;
 }
-.drop-hint strong { color: var(--accent); font-size: 13px; }
+.drop-hint strong { color: var(--accent-ink); font-size: 13px; }
 .pdf-results { list-style: none; margin: 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); }
 .pdf-results:empty { display: none; }
 .pdf-results li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 4px 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }

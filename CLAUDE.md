@@ -50,7 +50,8 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 
 - Visual style:
   Restrained and compact (thin borders, small radius, 12 px font, short toolbar), with colors
-  inspired by Claude's interface: warm neutral canvas and a clay/terracotta accent, in light and dark.
+  inspired by Claude's interface: warm neutral canvas and a blue accent (svguest's main colour: #1a73e8 light /
+  #4c8df6 dark, with the darker/lighter ink #1453b0 / #8bb8ff for text on tints), in light and dark.
   No logo or app name anywhere.
 
 - Density:
@@ -497,8 +498,9 @@ the sandbox could not test it either), so references come in through what CNKI /
 
 ## UI conventions
 
-- Look: warm neutral canvas (`--bg`), warm off-white panels, clay accent (`--accent`, #b05430 light /
-  #d97757 dark), 1px borders, 4px radius (6px panels/menus), 12px base font, 28px controls, 30px rows,
+- Look: warm neutral canvas (`--bg`), warm off-white panels, blue accent (`--accent`, #1a73e8 light /
+  #4c8df6 dark, matching svguest; `--accent-hover` #1765cc / #619bf7, `--accent-ink` #1453b0 / #8bb8ff for accent text
+  on soft tints, `--accent-soft` #e8f0fe / #2a3a52, chips in the same blue), 1px borders, 4px radius (6px panels/menus), 12px base font, 28px controls, 30px rows,
   44px top bar. Text colors keep ≥ 4.5:1 contrast (muted ≈ 4.5). Every color is a CSS variable in
   `:root` and overridden in `:root[data-theme="dark"]` (toast and on-danger colors included) —
   never hard-code colors in rules.

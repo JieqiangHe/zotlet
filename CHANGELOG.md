@@ -4,6 +4,9 @@ The release workflow publishes the section of the released version as its GitHub
 
 ## 0.14.0 — 2026-12-15
 
+- The accent colour is svguest's blue now, in light (`#1a73e8`, hover `#1765cc`, ink `#1453b0`) and dark
+  (`#4c8df6`, hover `#619bf7`, ink `#8bb8ff`), with the soft tints and chips in the same blue; the
+  citation pop-up (Java) uses the same palette. The canvas and panels keep their warm neutrals.
 - zotlet now focuses on two word processors: **Microsoft Word** (macOS, Windows, through Zotero's
   own Word template) and **WPS Office 文字** (macOS, Windows, Linux, through zotlet's own add-in).
   The documents are the same in both — Zotero's `ADDIN ZOTERO_ITEM` / `ADDIN ZOTERO_BIBL` fields and

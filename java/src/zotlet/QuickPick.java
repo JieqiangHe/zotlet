@@ -364,7 +364,7 @@ public final class QuickPick {
     /** The page's palette (public/style.css), light and dark. */
     static final class Theme {
         final boolean dark;
-        final Color card, bar, line, text, soft, muted, accent, onAccent, row, key, chip, under;
+        final Color card, bar, line, text, soft, muted, accent, accentHover, onAccent, ink, row, key, chip, under;
 
         Theme(boolean dark) {
             this.dark = dark;
@@ -374,11 +374,14 @@ public final class QuickPick {
             text = new Color(dark ? 0xecebe6 : 0x1f1e1c);
             soft = new Color(dark ? 0xc3c1b8 : 0x57554f);
             muted = new Color(dark ? 0x8f8d85 : 0x78756c);
-            accent = new Color(dark ? 0xd97757 : 0xb05430);
+            // The page's accent (svguest's blue): --accent, --accent-hover, --accent-ink, --chip-bg.
+            accent = new Color(dark ? 0x4c8df6 : 0x1a73e8);
+            accentHover = new Color(dark ? 0x619bf7 : 0x1765cc);
             onAccent = new Color(dark ? 0x1f1e1d : 0xffffff);
+            ink = new Color(dark ? 0x8bb8ff : 0x1453b0);
             row = new Color(dark ? 0x32312e : 0xefece4);
             key = new Color(dark ? 0x3a3936 : 0xe9e5db);
-            chip = new Color(dark ? 0x4b3329 : 0xf0dbd0);
+            chip = new Color(dark ? 0x2a3a55 : 0xe8f0fe);
             under = new Color(dark ? 0x4b4944 : 0xd6d1c3);
         }
     }
@@ -1042,7 +1045,7 @@ public final class QuickPick {
                     boolean on = id.equals(model.active);
                     g.setColor(on ? t.chip : t.row);
                     g.fill(new RoundRectangle2D.Float(box.x, box.y, box.width, box.height, 24, 24));
-                    Color fg = on ? (t.dark ? t.accent : t.accent.darker()) : t.soft;
+                    Color fg = on ? t.ink : t.soft;
                     drawText(g, label, f, fg, x + 10, box.y + (24 - fm.getHeight()) / 2 + fm.getAscent());
                     Rectangle close = new Rectangle(box.x + box.width - 18, box.y + 5, 14, 14);
                     closes.add(close);
@@ -1081,7 +1084,7 @@ public final class QuickPick {
             @Override protected void paintComponent(Graphics g0) {
                 Graphics2D g = smooth(g0.create());
                 FontMetrics fm = g.getFontMetrics(f);
-                g.setColor(hover ? t.accent.brighter() : t.accent);
+                g.setColor(hover ? t.accentHover : t.accent);
                 g.fill(new RoundRectangle2D.Float(0, 0, getWidth(), getHeight(), 24, 24));
                 drawText(g, "Insert", f, t.onAccent, (getWidth() - fm.stringWidth("Insert")) / 2, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
                 g.dispose();
@@ -1382,7 +1385,7 @@ public final class QuickPick {
                 int h = getHeight(), y = 0, w = getWidth();
                 Shape box = new RoundRectangle2D.Float(0.5f, y + 0.5f, w - 1, h - 1, 8, 8);
                 if (strong) {
-                    g.setColor(hover ? t.accent.brighter() : t.accent);
+                    g.setColor(hover ? t.accentHover : t.accent);
                     g.fill(box);
                 } else {
                     g.setColor(hover ? t.row : t.card);
