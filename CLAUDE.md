@@ -54,7 +54,7 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   Restrained and compact (thin borders, small radius, 12 px font, short toolbar), with colors
   inspired by Claude's interface: warm neutral canvas and a blue accent (svguest's main colour: #1a73e8 light /
   #4c8df6 dark, with the darker/lighter ink #1453b0 / #8bb8ff for text on tints), in light and dark.
-  No app name or wordmark in the page. Since 1.0.0 (the user: "主题的边上应该加上About以及github的logo",
+  No app name or wordmark in the page. Since 1.1.0 (the user: "主题的边上应该加上About以及github的logo",
   like svguest) an **About** button and a GitHub mark link sit next to the theme toggle.
 
 - Density:
@@ -136,7 +136,9 @@ sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word
 java -jar java/build/lib/zotlet.jar wps-install    # put the zotlet tab into WPS (office-install: Word + WPS)
 npm test                         # node:test (Node is a test tool only): end-to-end, unit and (if Playwright exists) browser tests
 # release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, then run
-#   the "release" workflow by hand (it creates the tag; this sandbox cannot push tags) — .github/workflows/release.yml
+#   the "release" workflow by hand, or 'gh release create' (this sandbox cannot push workflow tags) — .github/workflows/release.yml
+# versioning: new features -> minor (1.0.0 to 1.1.0); bug fixes and UX tweaks -> patch (1.0.0 to 1.0.1).
+# Never move a published tag or replace its asset: cut the next version (user, 2026-12-16).
 ZOTLET_SCREENSHOTS=/some/dir node --test test/ui.test.js   # save UI screenshots for review
 ```
 
@@ -507,7 +509,7 @@ the sandbox could not test it either), so references come in through what CNKI /
   styles cannot be removed or replaced. Styles are checked with citeproc before they are saved.
 - No app name or brand wordmark in the UI (no favicon, no name in the top bar). The GitHub mark link
   (`.i.fill` icon, opens the repository in a new tab) and the About button are the exception by the
-  user's request (1.0.0); About opens `#about-dialog` (name, version from `state.version`, GitHub
+  user's request (1.1.0); About opens `#about-dialog` (name, version from `state.version`, GitHub
   link, license and credits), written like svguest's About.
 
 ## UI conventions
@@ -524,13 +526,13 @@ the sandbox could not test it either), so references come in through what CNKI /
   never hard-code colors in rules.
 - Top bar = a grid matching the layout: a 220px column above the sidebar holding **Add references**
   (`#btn-new`, full width), then Search starting at the list panel's left edge, a spacer, and
-  Styles · Export · About · | · GitHub mark · theme ending at the panel's right edge (1.0.0, the user asked
+  Styles · Export · About · | · GitHub mark · theme ending at the panel's right edge (1.1.0, the user asked
   to order it: text buttons together, then a divider, then the two icon buttons; Styles / Export / About
   are the same width, 78px). `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`,
   `btn-export`, `btn-about`, `btn-github`, `btn-theme`), the equal widths, the divider and the alignment. Keep `.topbar` and `.layout` column widths in sync (220px; 180px ≤ 860px).
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
   processor), the status bar, the export format menu, and Clear selection (Esc clears).
-  **1.0.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip
+  **1.1.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip
   under the list panel are gone (the user: "最下面显示版本好的状态栏和留白…都不需要了"); `body` has two grid
   rows, `.main` no longer pads the bottom, and the About dialog shows the version instead.
   `serverLooksDifferent()` compares `state.version` with `/api/ping`, no longer DOM text.

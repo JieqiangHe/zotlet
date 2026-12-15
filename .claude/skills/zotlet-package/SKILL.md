@@ -104,7 +104,10 @@ On a Mac or Windows machine with Word and/or WPS Office:
 
 ## 5. Release
 
-Versions: bug fixes → patch, new features → minor. The version is in `package.json` (+ lock file).
+Versions: **new features → minor** (`1.0.0` → `1.1.0`); **bug fixes and small UX tweaks (optimisation)
+→ patch** (`1.0.0` → `1.0.1`). The version is in `package.json` (+ lock file). An already published
+release is finished: never move its tag, replace its asset or add changes to it — cut the next version
+and publish that (the user, 2026-12-16).
 
 ```bash
 new=X.Y.Z

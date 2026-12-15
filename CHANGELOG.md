@@ -2,14 +2,19 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.0 — 2026-12-16
+
+- The bottom version bar (and the blank strip under the list) is gone; the list panel now reaches the
+  bottom of the window. Next to the theme toggle there are an **About** button (dialog with the version,
+  GitHub link, license and credits) and a **GitHub** mark linking to the repository, like svguest.
+- The top bar's right side is ordered: Styles · Export · About (same width) | GitHub · theme.
+- README rewritten shorter, in the style of svguest and svgcase.
+- Fixed the Windows/Linux test of `wps-install` (an explicit install creates the jsaddons folder there) so
+  CI on Ubuntu passes.
+
 ## 1.0.0 — 2026-12-16
 
 zotlet 1.0.0: a small Java reference manager for writing with **Microsoft Word** and **WPS Office**.
-
-- The bottom version bar (and the blank strip under the list) is gone; the list panel now reaches the
-  bottom of the window. Next to the theme toggle there is an **About** button (dialog with version,
-  GitHub link, license and credits) and a **GitHub** mark linking to the repository, like svguest.
-  The top bar's right side is ordered: Styles · Export · About (same width) | GitHub · theme.
 
 - **Built-in styles are Nature, Science, Cell and PNAS now.** The two bilingual GB/T 7714—2015 styles
   (顺序编码 / 著者-出版年) were removed from the built-in set at the user's request; they can still be
