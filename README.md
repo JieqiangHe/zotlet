@@ -12,10 +12,16 @@ link), and zip export (RIS, BibTeX, CSL JSON, optional PDFs).
 
 ## Usage
 
-Unzip `zotlet-<version>.zip`, double-click `start-java.command` (macOS) or `start-java.bat` (Windows),
-or run `./start-java.sh`; the page opens at http://127.0.0.1:23121/. Keep zotlet running: WPS gets a
-**zotlet** tab and Word the **Zotero** tab automatically (restart the word processor once), with
-Add/Edit Citation, Add/Edit Bibliography, Refresh, Document Preferences and Unlink Citations.
+1. **Start** — unzip `zotlet-<version>.zip`, double-click `start-java.command` (macOS) or
+   `start-java.bat` (Windows), or run `./start-java.sh`. Needs Java 11+; the page opens at
+   http://127.0.0.1:23121/. Keep it running.
+2. **Add references** — **Add references** → paste DOIs / PMIDs, or drop a PDF, or import a CNKI /
+   Wanfang / VIP export or Zotero CSL JSON. File them under **topics** in the sidebar.
+3. **Cite** — restart WPS or Word once: WPS gets a **zotlet** tab, Word the **Zotero** tab. In your
+   document: **Add/Edit Citation** → search, click the references, **Enter** → **Add/Edit
+   Bibliography** → **Document Preferences** to change the style.
+4. **Export** — **Export** downloads a zip of what is on screen (or the selected rows): RIS, BibTeX,
+   CSL JSON, with PDFs if you want them.
 
 ## License
 
