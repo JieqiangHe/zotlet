@@ -8,6 +8,8 @@ The release workflow publishes the section of the released version as its GitHub
   a citation is just the references you chose. Citations that already carry a page locator, prefix or
   suffix (from Zotero, Word or an earlier zotlet) keep them when edited, and refresh renders them as
   before.
+- In Java's pop-up **Insert** sits on the same row as the chosen references now (no separate line
+  under them), and it is no longer squashed flat.
 - The accent colour is svguest's blue now, in light (`#1a73e8`, hover `#1765cc`, ink `#1453b0`) and dark
   (`#4c8df6`, hover `#619bf7`, ink `#8bb8ff`), with the soft tints and chips in the same blue; the
   citation pop-up (Java) uses the same palette. The canvas and panels keep their warm neutrals.

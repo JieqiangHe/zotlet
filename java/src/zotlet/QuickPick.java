@@ -484,7 +484,7 @@ public final class QuickPick {
         final int pad;
         JComponent head, chips, foot, note;
         InsertPill insertPill;
-        JLabel hint;
+        JPanel chipsRow;
         Hint primary, second;
         KeyEventDispatcher stealKeys;
 
@@ -544,26 +544,18 @@ public final class QuickPick {
             headPanel.add(line, BorderLayout.NORTH);
             if (model.cite) {
                 insertPill = new InsertPill();
-                JPanel chipsRow = new JPanel(new BorderLayout());
+                // Chips and Insert on one row: the chosen references grow from the left, Insert sits at its right end.
+                // With nothing chosen the Chips component draws the muted "Choose references below" instead.
+                chipsRow = new JPanel(new BorderLayout());
                 chipsRow.setOpaque(false);
-                chipsRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 12));
+                chipsRow.setBorder(BorderFactory.createEmptyBorder(0, 0, 2, 12));
                 chipsRow.add(chips, BorderLayout.CENTER);
-                JPanel detail = new JPanel();
-                detail.setLayout(new BoxLayout(detail, BoxLayout.X_AXIS));
-                detail.setOpaque(false);
-                detail.setBorder(BorderFactory.createEmptyBorder(2, 0, 4, 12));
-                detail.add(Box.createHorizontalStrut(16));
-                hint = new JLabel("Choose references below");
-                hint.setFont(font(12, false));
-                hint.setForeground(t.muted);
-                detail.add(hint);
-                detail.add(Box.createHorizontalGlue());
-                detail.add(insertPill);
-                JPanel below = new JPanel(new BorderLayout());
-                below.setOpaque(false);
-                below.add(chipsRow, BorderLayout.NORTH);
-                below.add(detail, BorderLayout.SOUTH);
-                headPanel.add(below, BorderLayout.SOUTH);
+                JPanel pillBox = new JPanel(new BorderLayout());
+                pillBox.setOpaque(false);
+                pillBox.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 0));
+                pillBox.add(insertPill, BorderLayout.CENTER);
+                chipsRow.add(pillBox, BorderLayout.EAST);
+                headPanel.add(chipsRow, BorderLayout.SOUTH);
             }
             head = headPanel;
             card.add(head, BorderLayout.NORTH);
@@ -702,8 +694,8 @@ public final class QuickPick {
             second.setVisible(false);
             boolean chosen = !model.chosen.isEmpty();
             if (insertPill != null) insertPill.setVisible(model.highlighted() != null || chosen);
-            if (hint != null) hint.setVisible(!chosen);
-            for (JComponent c : new JComponent[]{primary, second, note, chips, hint, insertPill}) { if (c != null) { c.revalidate(); c.repaint(); } }
+            for (JComponent c : new JComponent[]{primary, second, note, chips, chipsRow, insertPill}) { if (c != null) { c.revalidate(); c.repaint(); } }
+            dialog.getContentPane().revalidate();
             dialog.getContentPane().repaint();
         }
 
@@ -971,6 +963,8 @@ public final class QuickPick {
                 closes.clear();
                 int y = (getHeight() - 24) / 2;
                 if (model.chosen.isEmpty()) {
+                    FontMetrics fm = g.getFontMetrics(f);
+                    drawText(g, "Choose references below", f, t.muted, 16, (getHeight() - fm.getHeight()) / 2 + fm.getAscent());
                     g.dispose();
                     return;
                 }
@@ -1006,7 +1000,7 @@ public final class QuickPick {
             }
         }
 
-        /** Insert, at the right end of the editor line: the only accent-coloured control. */
+        /** Insert, at the right end of the chips row: the only accent-coloured control. */
         private final class InsertPill extends JComponent {
             final Font f = font(12, true);
             boolean hover;
@@ -1025,6 +1019,7 @@ public final class QuickPick {
                 return new Dimension(getFontMetrics(f).stringWidth("Insert") + 26, 24);
             }
 
+            @Override public Dimension getMinimumSize() { return getPreferredSize(); }
             @Override public Dimension getMaximumSize() { return getPreferredSize(); }
 
             @Override protected void paintComponent(Graphics g0) {

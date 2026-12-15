@@ -260,9 +260,13 @@ It runs Zotero's document session (`runSession`) for two clients:
   `setShape`), 600×380, 32px rows, 16px search line; **a click puts a reference into the citation or takes it
   out** (`Model.toggle`), a double click inserts, Enter as before. No bottom bar in citation mode (the user: "still ugly, the bottom").
   **0.13.0 layout (the user, screenshot of 0.12.0: "太丑…像把功能硬塞上去的")**: under the search line comes the
-  chips row (chosen references; tags, not buttons — only Insert is accent-filled), then a details row with
-  the accent **Insert** pill at the right end; with nothing chosen the row shows a muted "Choose references
-  below" (the chips row is then empty), so the header is two clean lines. **0.14.0 (the user: "这个功能其实我感觉也不需要，不然删除了吧")**:
+  chips row (chosen references; tags, not buttons — only Insert is accent-filled). **0.14.0**: the accent
+  **Insert** pill sits at the right end of that same chips row (the separate details row is gone; `chipsRow`
+  BorderLayout: chips in the middle, Insert in a pill box at the east); with nothing chosen the Chips
+  component draws a muted "Choose references below" on the row instead, so the header is two clean lines.
+  (When the details row went, Insert got squashed flat — the BoxLayout had no taller sibling left to size
+  the row — so `render()` now revalidates the content pane and the pill has a fixed 24px height.)
+  **0.14.0 (the user: "这个功能其实我感觉也不需要，不然删除了吧")**:
   the quiet underline fields **Page / Prefix / Suffix** are gone from both pickers (Java's and the browser's),
   together with the chip "active" state they edited. A citation being edited that already carries a
   `locator` / `prefix` / `suffix` (from Zotero, Word or an older zotlet) keeps them: the picker hands those
