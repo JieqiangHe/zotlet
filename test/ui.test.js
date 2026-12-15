@@ -118,6 +118,15 @@ async function movedToast(page, text) {
 test('library loads with the top bar in the required order', { skip }, async () => {
   const order = await page.$$eval('.topbar .btn, .topbar .search', (nodes) => nodes.map((n) => n.id || n.className))
   assert.deepEqual(order, ['btn-new', 'search', 'btn-styles', 'btn-export', 'btn-about', 'btn-github', 'btn-theme'])
+  const textWidths = await page.$$eval('#btn-styles, #btn-export, #btn-about', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width)))
+  assert.equal(new Set(textWidths).size, 1, `the three text buttons have one equal width: ${textWidths}`)
+  const separated = await page.evaluate(() => {
+    const sep = document.querySelector('.topbar-sep').getBoundingClientRect()
+    const about = document.getElementById('btn-about').getBoundingClientRect()
+    const gh = document.getElementById('btn-github').getBoundingClientRect()
+    return sep.left >= about.right && sep.right <= gh.left
+  })
+  assert.ok(separated, 'the divider sits between the text buttons and the icon buttons')
   assert.equal(await page.$('.brand'), null, 'no name wordmark in the top bar')
   assert.equal(await page.getAttribute('#btn-github', 'href'), 'https://github.com/JieqiangHe/zotlet')
   assert.equal(await page.getAttribute('#btn-github', 'target'), '_blank')

@@ -159,7 +159,7 @@ kbd {
 .topbar-side #btn-new { width: 100%; justify-content: center; }
 .topbar-main { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; }
 .topbar-actions { display: flex; align-items: center; gap: 6px; flex: none; }
-.topbar-actions .btn:not(.icon) { min-width: 72px; }
+.topbar-actions .btn:not(.icon) { width: 78px; padding: 0 8px; } /* Styles, Export, About: one equal width */
 .topbar-sep { width: 1px; height: 18px; margin: 0 2px; background: var(--border); }
 /* Search: a soft filled field that gains the accent ring on focus. */
 .search {

@@ -524,9 +524,10 @@ the sandbox could not test it either), so references come in through what CNKI /
   never hard-code colors in rules.
 - Top bar = a grid matching the layout: a 220px column above the sidebar holding **Add references**
   (`#btn-new`, full width), then Search starting at the list panel's left edge, a spacer, and
-  Styles · Export · | · About · GitHub mark · theme ending at the panel's right edge. `test/ui.test.js`
-  asserts the order (`btn-new`, `search`, `btn-styles`, `btn-export`, `btn-about`, `btn-github`,
-  `btn-theme`) and the alignment. Keep `.topbar` and `.layout` column widths in sync (220px; 180px ≤ 860px).
+  Styles · Export · About · | · GitHub mark · theme ending at the panel's right edge (1.0.0, the user asked
+  to order it: text buttons together, then a divider, then the two icon buttons; Styles / Export / About
+  are the same width, 78px). `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`,
+  `btn-export`, `btn-about`, `btn-github`, `btn-theme`), the equal widths, the divider and the alignment. Keep `.topbar` and `.layout` column widths in sync (220px; 180px ≤ 860px).
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
   processor), the status bar, the export format menu, and Clear selection (Esc clears).
   **1.0.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip
