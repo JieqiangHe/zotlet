@@ -32,6 +32,10 @@
         <button id="btn-styles" class="btn" title="Download and manage citation styles">Styles</button>
         <button id="btn-export" class="btn" title="Download CSL JSON, BibTeX and RIS. You can include PDFs.">Export</button>
         <span class="topbar-sep" aria-hidden="true"></span>
+        <button id="btn-about" class="btn" title="About zotlet">About</button>
+        <a id="btn-github" class="btn icon" href="https://github.com/JieqiangHe/zotlet" target="_blank" rel="noopener" title="zotlet on GitHub" aria-label="zotlet on GitHub">
+          <svg class="i fill" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>
+        </a>
         <button id="btn-theme" class="btn icon" title="Toggle dark mode" aria-label="Toggle dark mode">
           <svg class="i only-light" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.6A5.5 5.5 0 0 1 6.4 2.5a5.5 5.5 0 1 0 7.1 7.1Z"/></svg>
           <svg class="i only-dark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></svg>
@@ -310,8 +314,22 @@
     </footer>
   </dialog>
 
+  <!-- About -->
+  <dialog id="about-dialog" class="dialog narrow" aria-labelledby="about-title">
+    <header class="dialog-head"><h2 id="about-title">About</h2></header>
+    <div class="dialog-body">
+      <p class="about-head"><strong>zotlet</strong> <span id="about-version" class="muted"></span></p>
+      <p class="about-text">A small, personal reference manager for Microsoft Word and WPS Office.</p>
+      <p class="about-links"><a href="https://github.com/JieqiangHe/zotlet" target="_blank" rel="noopener">GitHub · JieqiangHe/zotlet</a></p>
+      <p class="about-credits muted">MIT license. Bundled CSL styles and locales are CC BY-SA 3.0; citeproc-js is CPAL / AGPL; Rhino is MPL 2.0; Zotero’s Word templates are GPL 3+. Independent of, and grateful to, Zotero and CSL.</p>
+    </div>
+    <footer class="dialog-foot">
+      <span></span>
+      <button type="button" class="btn" data-close>Close</button>
+    </footer>
+  </dialog>
+
   <div id="row-menu" class="menu row-menu floating" role="menu" hidden></div>
   <div id="toast" class="toast" role="status" aria-live="polite" popover="manual" hidden></div>
-  <footer class="app-foot"><span id="app-version" class="muted"></span></footer>
 </body>
 </html>

@@ -24,6 +24,7 @@ const state = {
   anchor: null, // start of a shift-range
   cursor: null, // row moved by the arrow keys
   visible: [],
+  version: '', // shown in the About dialog and compared with /api/ping on a stale page
 }
 
 // ---------- api ----------
@@ -51,8 +52,7 @@ async function refresh() {
   state.attachments = data.attachments || []
   state.paths = data.paths
   state.styles = data.styles
-  const ver = $('app-version')
-  if (ver) ver.textContent = data.version ? `zotlet ${data.version}` : ''
+  state.version = data.version || ''
   if (!state.project && data.activeTopic && state.projects.some((p) => p.id === data.activeTopic)) {
     state.project = data.activeTopic
     store.set('zotlet-project', state.project)
@@ -1745,6 +1745,14 @@ $('btn-theme').addEventListener('click', () => {
   store.set('zotlet-theme', next)
 })
 
+// ---------- about ----------
+
+$('btn-about').addEventListener('click', () => {
+  $('about-version').textContent = state.version || ''
+  const dialog = $('about-dialog')
+  if (!dialog.open) dialog.showModal()
+})
+
 // ---------- keyboard ----------
 
 document.addEventListener('keydown', (e) => {
@@ -1779,7 +1787,7 @@ let stale = false
 function unsavedEdit() { return !!document.querySelector('dialog[open]') }
 function serverLooksDifferent(ping) {
   if (PAGE_SESSION && ping.session && ping.session !== PAGE_SESSION) return true
-  const shown = ($('app-version')?.textContent || '').replace(/^zotlet\s+/, '')
+  const shown = state.version || ''
   return !!(shown && ping.version && shown !== ping.version)
 }
 function showStaleBanner() {

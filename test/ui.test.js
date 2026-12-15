@@ -117,8 +117,11 @@ async function movedToast(page, text) {
 
 test('library loads with the top bar in the required order', { skip }, async () => {
   const order = await page.$$eval('.topbar .btn, .topbar .search', (nodes) => nodes.map((n) => n.id || n.className))
-  assert.deepEqual(order, ['btn-new', 'search', 'btn-styles', 'btn-export', 'btn-theme'])
-  assert.equal(await page.$('.brand'), null, 'no name or logo in the top bar')
+  assert.deepEqual(order, ['btn-new', 'search', 'btn-styles', 'btn-export', 'btn-about', 'btn-github', 'btn-theme'])
+  assert.equal(await page.$('.brand'), null, 'no name wordmark in the top bar')
+  assert.equal(await page.getAttribute('#btn-github', 'href'), 'https://github.com/JieqiangHe/zotlet')
+  assert.equal(await page.getAttribute('#btn-github', 'target'), '_blank')
+  assert.equal(await page.getAttribute('#btn-github', 'rel'), 'noopener')
   // New sits above the projects; search starts at the list panel's left edge.
   const box = (sel) => page.$eval(sel, (n) => n.getBoundingClientRect().toJSON())
   const [sidebar, panel, search, theme] = await Promise.all(['.sidebar', '.panel', '.search', '#btn-theme'].map(box))
@@ -129,7 +132,16 @@ test('library loads with the top bar in the required order', { skip }, async () 
   assert.equal((await rowTitles()).length, 2)
   assert.equal(await page.textContent('#count-all'), '2')
   const version = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
-  assert.equal(await page.textContent('#app-version'), `zotlet ${version}`)
+  assert.equal(await page.$('.app-foot, #app-version'), null, 'the bottom version bar is gone')
+  const panelBottom = await page.$eval('.panel', (n) => n.getBoundingClientRect().bottom)
+  assert.ok(Math.abs(panelBottom - (await page.evaluate(() => window.innerHeight))) <= 1, `the panel reaches the bottom, no blank strip: ${panelBottom}`)
+  await page.click('#btn-about')
+  await page.waitForSelector('#about-dialog[open]')
+  assert.match(await page.textContent('#about-dialog'), new RegExp(version.replace(/\./g, '\\.')))
+  assert.equal(await page.getAttribute('#about-dialog .about-links a', 'href'), 'https://github.com/JieqiangHe/zotlet')
+  await assertDialogLaidOut('#about-dialog')
+  await page.keyboard.press('Escape')
+  await page.waitForSelector('#about-dialog', { state: 'hidden' })
   await shot('01-library')
 })
 
@@ -294,6 +306,12 @@ test('every dialog lays out its body and buttons inside the box', { skip }, asyn
     await page.click('#project-new')
     await assertDialogLaidOut('#name-dialog')
     await page.keyboard.press('Escape')
+
+    await page.click('#btn-about')
+    await page.waitForSelector('#about-dialog[open]')
+    await assertDialogLaidOut('#about-dialog')
+    await page.keyboard.press('Escape')
+    await page.waitForSelector('#about-dialog', { state: 'hidden' })
   }
   await page.setViewportSize({ width: 1280, height: 760 })
   await page.click('#btn-new')
@@ -869,9 +887,8 @@ test('a restarted server asks the open page to reload', { skip }, async () => {
     await page.waitForSelector('#name-dialog', { state: 'hidden' })
     await page.unroute('**/api/ping')
     await Promise.all([page.waitForEvent('load'), page.click('#stale-reload')])
-    await page.waitForSelector('#app-version')
+    await page.waitForSelector('.rows .row')
     assert.equal(await page.$('#stale-banner:not([hidden])'), null)
-    assert.match(await page.textContent('#app-version'), /^zotlet /)
   } finally {
     await page.unroute('**/api/ping').catch(() => {})
   }
@@ -879,7 +896,7 @@ test('a restarted server asks the open page to reload', { skip }, async () => {
 
 test('a stale token on an action shows the reload banner and still fails', { skip }, async () => {
   await page.reload()
-  await page.waitForSelector('#app-version')
+  await page.waitForSelector('.rows .row')
   await page.evaluate(() => sessionStorage.removeItem('zotlet-stale-reload'))
   await page.route('**/api/projects/create', (route) => route.fulfill({
     status: 403,
@@ -896,7 +913,7 @@ test('a stale token on an action shows the reload banner and still fails', { ski
     await page.keyboard.press('Escape')
     await page.unroute('**/api/projects/create')
     await page.reload()
-    await page.waitForSelector('#app-version')
+    await page.waitForSelector('.rows .row')
     await page.evaluate(() => sessionStorage.removeItem('zotlet-stale-reload'))
   } finally {
     await page.unroute('**/api/projects/create').catch(() => {})

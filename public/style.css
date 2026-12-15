@@ -75,7 +75,7 @@ html, body { height: 100%; }
 body {
   margin: 0;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr);
   background: var(--bg);
   color: var(--text);
   font: 12px/1.45 var(--font);
@@ -92,6 +92,7 @@ h1, h2 { margin: 0; font-weight: 600; }
 /* ---------- icons ---------- */
 .i { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .i.caret { width: 12px; height: 12px; margin: 0 -2px 0 0; opacity: 0.7; }
+.i.fill { fill: currentColor; stroke: none; }
 :root[data-theme="dark"] .only-light, :root:not([data-theme="dark"]) .only-dark { display: none; }
 
 /* ---------- controls ---------- */
@@ -100,7 +101,7 @@ h1, h2 { margin: 0; font-weight: 600; }
   height: var(--control); padding: 0 10px;
   border: 1px solid var(--border-strong); border-radius: var(--radius);
   background: var(--panel); color: var(--text);
-  white-space: nowrap; cursor: pointer; user-select: none;
+  white-space: nowrap; cursor: pointer; user-select: none; text-decoration: none;
   transition: background-color .12s, border-color .12s, color .12s;
 }
 .btn:hover:not(:disabled) { background: var(--hover); }
@@ -274,7 +275,7 @@ kbd {
 .sidebar-actions .btn { width: 100%; padding: 0 4px; }
 
 /* ---------- main list ---------- */
-.main { min-width: 0; min-height: 0; padding: 12px; display: flex; }
+.main { min-width: 0; min-height: 0; padding: 12px 12px 0; display: flex; }
 .panel {
   flex: 1; min-width: 0; display: flex; flex-direction: column;
   background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg);
@@ -473,7 +474,7 @@ kbd {
 }
 
 /* ---------- citation picker (pick.html, opened by Word / LibreOffice / GenOffice) ---------- */
-body.pick { grid-template-rows: auto minmax(0, 1fr) auto auto; }
+body.pick { grid-template-rows: auto minmax(0, 1fr) auto; }
 body.pick .topbar { display: flex; gap: 8px; padding: 0 12px; }
 body.pick #pick-project { width: 170px; flex: 0 1 170px; min-width: 96px; }
 body.pick #pick-style { width: 170px; flex: 0 1 170px; min-width: 96px; }
@@ -543,10 +544,11 @@ body.pick.done .pick-foot, body.pick.done .topbar > * { display: none; }
 .pick-option { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--text-2); cursor: pointer; }
 .pick-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-option:has(input:disabled) { color: var(--muted); cursor: default; }
-.app-foot {
-  padding: 4px 12px 6px;
-  border-top: 1px solid var(--border);
-  background: var(--panel);
-  font-size: 11px;
-}
+/* About dialog */
+.about-head { margin: 0; display: flex; align-items: baseline; gap: 6px; font-size: 14px; }
+.about-text { margin: 0; }
+.about-links { margin: 0; }
+.about-links a { color: var(--accent-ink); text-decoration: none; }
+.about-links a:hover { text-decoration: underline; }
+.about-credits { margin: 0; font-size: 11px; }
 .pick-chosen { min-height: 22px; }

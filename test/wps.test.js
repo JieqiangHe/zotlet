@@ -105,8 +105,15 @@ test('zotlet wps-install / office-install: the add-in goes into the jsaddons fol
   const run = (command, env = {}) => spawnSync('java', [`-Duser.home=${tempDir()}`, '-jar', JAR, command], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', ZOTLET_WORD_MODE: '', ...env } })
   assert.match(spawnSync('java', ['-jar', JAR, 'help'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }).stdout, /wps-install +put the zotlet tab into WPS Office/)
   const none = run('wps-install')
-  assert.equal(none.status, 1, 'no WPS: nothing to do')
-  assert.match(none.stdout, /WPS Office was not found/)
+  if (process.platform === 'darwin') {
+    // macOS: WPS's sandbox container or ~/.kingsoft decides; neither is there, so nothing to do.
+    assert.equal(none.status, 1, 'no WPS: nothing to do')
+    assert.match(none.stdout, /WPS Office was not found/)
+  } else {
+    // Windows / Linux: an explicit wps-install creates the jsaddons folder in the user's home.
+    assert.equal(none.status, 0, none.stdout + none.stderr)
+    assert.match(none.stdout, /installed the zotlet tab in WPS/)
+  }
 
   const addons = path.join(tempDir(), 'jsaddons')
   const theirs = '<jsplugin name="their-tool" type="wps" url="http://127.0.0.1:3888/" version="1.0" enable="enable" install="null"/>'

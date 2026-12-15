@@ -6,6 +6,10 @@ The release workflow publishes the section of the released version as its GitHub
 
 zotlet 1.0.0: a small Java reference manager for writing with **Microsoft Word** and **WPS Office**.
 
+- The bottom version bar (and the blank strip under the list) is gone; the list panel now reaches the
+  bottom of the window. Next to the theme toggle there is an **About** dialog (version, GitHub link,
+  license and credits) and a **GitHub** mark linking to the repository, like svguest.
+
 - **Built-in styles are Nature, Science, Cell and PNAS now.** The two bilingual GB/T 7714—2015 styles
   (顺序编码 / 著者-出版年) were removed from the built-in set at the user's request; they can still be
   installed under **Styles** (or from a `.csl` file) and zotlet renders Chinese references with 等 in them
