@@ -66,7 +66,7 @@ you edit an existing citation (same idea as Zotero).
 **Microsoft Word** gets Zotero's own tab (the Zotero template) from zotlet automatically; restart Word once, and on a Mac
 allow zotlet to control Word when asked.
 
-**WPS Office** gets a **Zotlet** tab from zotlet's own add-in, installed automatically when zotlet starts (or by hand:
+**WPS Office** gets a **Zotlet** tab (five text buttons) from zotlet's own add-in, installed automatically when zotlet starts (or by hand:
 `java -jar lib/zotlet.jar wps-install`). Restart WPS once. The add-in talks to zotlet directly, without Zotero and
 without a proxy; if WPS says it cannot reach zotlet, start zotlet and keep it running. WPS loads the add-in from
 `http://127.0.0.1:23121/wps/`, so zotlet has to be running while you cite.

@@ -13,12 +13,12 @@ The release workflow publishes the section of the released version as its GitHub
 - **WPS Office**: a new Zotlet tab with five buttons (Add/Edit Citation, Add/Edit Bibliography,
   Refresh, Document Preferences, Unlink Citations; bilingual tips). It is zotlet's own MIT code,
   needs no Zotero and no proxy: it talks to zotlet on 127.0.0.1:23119 directly (Zotero's HTTP citing
-  protocol, allowed for a local WebView). Citations are written with italic, bold, super/subscript,
+  protocol, allowed for a local WebView). The buttons are text only (this WPS shows no add-in
+  images in the ribbon). Citations are written with italic, bold, super/subscript,
   underline and small caps; the bibliography gets the style's tab stop, hanging indent, line and
   entry spacing (twips → points); citations in footnotes work; documents Zotero wrote with
   "store citations as bookmarks" keep working. zotlet installs the add-in at start
   (`zotlet wps-install` by hand) into WPS's `jsaddons` folder and serves it from its own port.
-  The tab's icons are PNG (WPS shows no SVG in the ribbon); the SVG masters are kept for regenerating them.
 - **Windows launcher**: `start-java.bat` finds a JDK (JAVA_HOME, PATH, Adoptium, Java, Microsoft,
   Scoop, micromamba), checks that it runs zotlet, starts the server and keeps the window open.
   `start-java.sh` / `.command` also find a micromamba OpenJDK (`lib/jvm/bin/java`).

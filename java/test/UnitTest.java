@@ -253,7 +253,7 @@ public class UnitTest {
             check(!Files.exists(wpsAddons.resolve("zotlet_0.13.0")) && Files.exists(wpsAddons.resolve("other_1.0/keep.txt")), "old zotlet folders go, other add-ins stay");
             Path wpsTarget = wpsAddons.resolve("zotlet_0.14.0");
             Wps.copyTree(home.wps, wpsTarget);
-            check(Files.isRegularFile(wpsTarget.resolve("index.html")) && Files.isRegularFile(wpsTarget.resolve("ribbon.xml")) && Files.isRegularFile(wpsTarget.resolve("images/addEditCitation.svg"))
+            check(Files.isRegularFile(wpsTarget.resolve("index.html")) && Files.isRegularFile(wpsTarget.resolve("ribbon.xml")) && Files.isRegularFile(wpsTarget.resolve("main.js"))
                 && Files.isRegularFile(wpsTarget.resolve("wps.js")) && Wps.sameTree(home.wps, wpsTarget), "the add-in is copied as a whole");
             Files.write(wpsTarget.resolve("wps.js"), "changed".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             check(!Wps.sameTree(home.wps, wpsTarget), "a changed copy is not the same");
