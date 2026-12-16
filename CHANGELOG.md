@@ -2,6 +2,12 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.2.1 — 2026-12-16
+
+- The About dialog description and credits now include the built-in ocrp PDF reader (GPL 3+), and the
+  README mentions reading attached PDFs in ocrp, its notes folder and in-place saving of stored copies.
+- GitHub repository description and topics align with Word/WPS citations and the PDF reader.
+
 ## 1.2.0 — 2026-12-16
 
 - Attached PDFs open in zotlet's own reader, ocrp (served at `/ocrp/`), instead of the system viewer:

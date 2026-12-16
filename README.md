@@ -10,7 +10,9 @@ your computer; the library is plain JSON in `~/.zotlet/`; nothing is uploaded.
 
 Import by DOI / PMID, dropped PDFs, CNKI / Wanfang / VIP exports or Zotero CSL JSON. Nature, Science,
 Cell and PNAS built in; GB/T 7714—2015 and thousands more under **Styles**. Topics, PDFs (copy or
-link), and zip export (RIS, BibTeX, CSL JSON, optional PDFs).
+link), the built-in **ocrp** PDF reader (double-click to read; AI translation and notes in
+`~/.zotlet/ocrp-notes/`; commented PDFs save in place for stored copies, linked originals untouched),
+and zip export (RIS, BibTeX, CSL JSON, optional PDFs).
 
 ## Usage
 
@@ -22,4 +24,5 @@ Add/Edit Citation, Add/Edit Bibliography, Refresh, Document Preferences and Unli
 ## License
 
 MIT. Bundled CSL styles and locales CC BY-SA 3.0; citeproc-js CPAL / AGPL; Rhino MPL 2.0; Zotero's
-Word templates GPL 3+. Thanks to [Zotero](https://www.zotero.org) and [CSL](https://citationstyles.org).
+Word templates GPL 3+; [ocrp](https://github.com/JieqiangHe/ocrp) GPL 3+. Thanks to
+[Zotero](https://www.zotero.org) and [CSL](https://citationstyles.org).

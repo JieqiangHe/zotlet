@@ -533,7 +533,7 @@ the sandbox could not test it either), so references come in through what CNKI /
   user's request (1.1.0); About opens `#about-dialog`, redone in 1.1.6 as svguest's compact `#mAbout`
   card: 276px, radius 11, centered, × close at the top right, logo lockup + a clickable version chip
   (copies `zotlet <version>`, flashes `Copied`), one-line description, links GitHub · Releases ·
-  License, then tiny meta lines (Thanks to Zotero · CSL; citeproc-js/Rhino/CSL/Word templates
+  License, then tiny meta lines (Thanks to Zotero · CSL; citeproc-js/Rhino/CSL/Word templates/ocrp
   licenses; © 2026 Jieqiang He · MIT).
 
 ## UI conventions
