@@ -12,9 +12,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>zotlet — A local reference manager</title>
-<meta name="description" content="A tiny local reference manager and PDF reader, for when Zotero is more than you need. Cite in Microsoft Word or WPS Office. The library is plain JSON in ~/.zotlet/. Nothing is uploaded.">
+<meta name="description" content="Cite while you write. For when Zotero is more than you need.">
 <meta property="og:title" content="zotlet — A local reference manager">
-<meta property="og:description" content="Cite in Microsoft Word or WPS Office. The library stays in ~/.zotlet/. Nothing is uploaded.">
+<meta property="og:description" content="Cite while you write. For when Zotero is more than you need.">
 <script>
 (function () {
   var dark = false
@@ -124,7 +124,7 @@ img.for-dark { display: none; }
   grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
   gap: 48px;
   align-items: center;
-  padding: 36px 0 56px;
+  padding: 28px 0 48px;
 }
 .eyebrow {
   font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -138,8 +138,8 @@ h1 {
   line-height: 1.06;
   letter-spacing: -.04em;
 }
-.sub { margin-top: 24px; max-width: 36em; font-size: 16px; line-height: 1.75; color: var(--body); }
-.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin-top: 30px; }
+.sub { margin-top: 22px; max-width: 28em; font-size: 16px; line-height: 1.6; color: var(--body); }
+.actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px 18px; margin-top: 28px; }
 .btns { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .go, .ghost {
   display: inline-flex; align-items: center; gap: 8px;
@@ -153,81 +153,52 @@ h1 {
 .ghost:hover { border-color: var(--ink); background: var(--card); }
 .go:active, .ghost:active { transform: scale(.98); }
 .go svg, .ghost svg { flex: none; }
-.hint { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.hint { flex-basis: 100%; font-size: 12px; line-height: 1.6; color: var(--muted); }
 .art { display: grid; place-items: center end; }
 .art img { grid-area: 1 / 1; width: min(240px, 100%); height: auto; }
-.case {
-  margin: 0 0 24px;
-  padding: 30px 32px;
-  border-radius: 14px;
-  background: var(--card);
+.points {
+  list-style: none;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 230px;
-  gap: 48px;
-  align-items: center;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px 32px;
+  margin: 0 0 8px;
+  padding: 26px 0 8px;
+  border-top: 1px solid var(--line);
 }
-.case:last-child { margin-bottom: 36px; }
-.case h2 {
-  margin-top: 12px;
-  font-size: 28px;
-  line-height: 1.25;
-  letter-spacing: -.025em;
-  font-weight: 600;
-}
-.case .body { margin-top: 17px; max-width: 62ch; font-size: 14px; line-height: 1.75; color: var(--body); }
-.case .body + .body { margin-top: 12px; }
-.outrow { margin-top: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; }
-.out {
-  display: inline-flex; align-items: center; gap: 8px;
-  font-size: 12px; color: var(--ink); text-decoration: none;
-}
-.out svg { width: 22px; height: 22px; flex: none; }
-.out span { color: var(--muted); }
-.out:hover { opacity: .75; }
-.quiet { font-size: 12px; color: var(--muted); text-decoration: none; }
-.quiet:hover { color: var(--ink); text-decoration: underline; }
-.side { display: flex; flex-direction: column; gap: 16px; }
-.side dt {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  font-size: 11px; letter-spacing: .08em; text-transform: uppercase;
-  color: var(--muted); font-weight: 500;
-}
-.side dd { margin: 4px 0 0; font-size: 14px; line-height: 1.45; color: var(--ink); }
+.points h2 { font-size: 15px; font-weight: 600; letter-spacing: -.015em; line-height: 1.3; }
+.points p { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--body); }
+.more { margin: 22px 0 36px; font-size: 13px; }
 .go:focus-visible, .ghost:focus-visible, #thm:focus-visible, a:focus-visible {
   outline: 2px solid var(--accent); outline-offset: 3px;
 }
 .legal {
   border-top: 1px solid var(--line);
   margin-top: auto;
-  display: flex; flex-direction: column; align-items: center; gap: 6px;
-  padding: 22px 0 28px;
+  padding: 22px 0 26px;
   color: var(--muted); font-size: 11px; line-height: 1.7; text-align: center;
 }
-.legal p { max-width: 68ch; }
 ::view-transition-old(root), ::view-transition-new(root) { animation-duration: .45s; animation-timing-function: ease-in-out; }
 @media (prefers-reduced-motion: reduce) {
-  .go, .ghost, .out { transition: none; }
+  .go, .ghost { transition: none; }
   ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
 }
-@media (max-width: 860px) {
-  .case { grid-template-columns: 1fr; gap: 22px; padding: 24px; align-items: start; }
-  .side { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 18px; }
+@media (max-width: 800px) {
+  .points { grid-template-columns: 1fr 1fr; gap: 20px 28px; }
 }
 @media (max-width: 720px) {
   .page { padding: 0 24px; }
   .header { padding: 18px 0; }
-  .hero { grid-template-columns: 1fr; gap: 28px; padding: 22px 0 36px; }
+  .hero { grid-template-columns: 1fr; gap: 28px; padding: 20px 0 32px; }
   h1 { font-size: clamp(40px, 11vw, 52px); margin-top: 14px; }
-  .sub { margin-top: 18px; font-size: 15px; }
-  .actions { margin-top: 24px; }
-  .art { justify-items: center; padding-bottom: 8px; }
-  .art img { width: 168px; }
-  .case h2 { font-size: 26px; }
+  .sub { margin-top: 16px; font-size: 15px; }
+  .actions { margin-top: 22px; }
+  .art { justify-items: center; padding-bottom: 4px; }
+  .art img { width: 148px; }
   .hr { gap: 14px; }
   .hr span { display: none; }
 }
 @media (max-width: 520px) {
-  .side { grid-template-columns: 1fr; }
+  .points { grid-template-columns: 1fr; gap: 16px; }
   .legal { font-size: 10.5px; padding: 18px 0 24px; }
 }
 </style>
@@ -260,7 +231,7 @@ h1 {
       <div>
         <p class="eyebrow">A local reference manager</p>
         <h1>Cite while<br>you write.</h1>
-        <p class="sub">A tiny local reference manager and PDF reader, for when Zotero is more than you need. Cite in Microsoft Word or WPS Office, and export when you are done. The library is plain JSON in <code>~/.zotlet/</code>. Nothing is uploaded.</p>
+        <p class="sub">For when Zotero is more than you need.</p>
         <div class="actions">
           <div class="btns">
             <a class="go" href="https://github.com/JieqiangHe/zotlet/releases/download/v1.3.0/zotlet-1.3.0.zip" aria-label="Download zotlet-1.3.0.zip">
@@ -272,7 +243,7 @@ h1 {
               <span>macOS app</span>
             </a>
           </div>
-          <p class="hint">Java 11+ for the zip · Apple Silicon for the app · <a href="https://github.com/JieqiangHe/zotlet/releases/latest">Latest release</a></p>
+          <p class="hint">Java 11+ · Apple Silicon</p>
         </div>
       </div>
       <div class="art" aria-hidden="true">
@@ -281,72 +252,29 @@ h1 {
       </div>
     </section>
 
-    <section class="case" aria-labelledby="cite-title">
-      <div>
-        <p class="eyebrow">In the word processor</p>
-        <h2 id="cite-title">The document stays a Zotero document.</h2>
-        <p class="body">Keep zotlet running. Word grows the Zotero tab; WPS Office grows a zotlet tab. Restart the word processor once. The buttons are Add/Edit Citation, Add/Edit Bibliography, Refresh, Document Preferences and Unlink Citations.</p>
-        <p class="body">Word on macOS and Windows uses Zotero’s own template. WPS Office on macOS, Windows and Linux uses zotlet’s add-in. The fields are the ones Zotero writes, so a <code>.docx</code> goes from Word to WPS and back, and Zotero itself can open and refresh it. Zotero does not have to be installed.</p>
-      </div>
-      <dl class="side">
-        <div><dt>Word</dt><dd>macOS, Windows</dd></div>
-        <div><dt>WPS Office</dt><dd>macOS, Windows, Linux</dd></div>
-        <div><dt>Document</dt><dd>Zotero’s fields, left as they are</dd></div>
-      </dl>
-    </section>
-
-    <section class="case" aria-labelledby="lib-title">
-      <div>
-        <p class="eyebrow">On this computer</p>
-        <h2 id="lib-title">Plain JSON, in ~/.zotlet/.</h2>
-        <p class="body">Import by DOI or PMID, by dropping a PDF, from a CNKI, Wanfang or VIP export, or from Zotero CSL JSON. Topics group references by a paper or a task. Dropping a PDF stores a copy. Linking an external PDF leaves the file where it is.</p>
-        <p class="body">Nature, Science, Cell and PNAS are built in. GB/T 7714—2015, with 等 for Chinese references, and thousands more styles install under Styles. Export is one zip: RIS, BibTeX and CSL JSON, with the PDFs if you include them.</p>
-      </div>
-      <dl class="side">
-        <div><dt>Import</dt><dd>DOI, PMID, PDF, CNKI, Wanfang, VIP, CSL JSON</dd></div>
-        <div><dt>Styles</dt><dd>Nature, Science, Cell, PNAS, then more</dd></div>
-        <div><dt>Export</dt><dd>RIS, BibTeX, CSL JSON</dd></div>
-      </dl>
-    </section>
-
-    <section class="case" aria-labelledby="read-title">
-      <div>
-        <p class="eyebrow">The PDF</p>
-        <h2 id="read-title">Read it in ocrp.</h2>
-        <p class="body">Double-click a reference. The PDF opens in ocrp, the reader built into zotlet, with AI translation and notes. Notes stay with the library, in <code>~/.zotlet/ocrp-notes/</code>. A stored copy is saved in place. A linked original is never modified. pdf.js is bundled, so reading works offline.</p>
-        <p class="outrow">
-          <a class="out" href="https://jieqianghe.github.io/ocrp/" target="_blank" rel="noopener">
-            <svg viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="10.25" fill="none" stroke="currentColor" stroke-width="1.1"/><path d="M8.2 13.8 13.8 8.2M9.4 8.2h4.4v4.4" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Open ocrp <span>jieqianghe.github.io/ocrp</span>
-          </a>
-          <a class="quiet" href="https://github.com/JieqiangHe/ocrp" target="_blank" rel="noopener">GitHub</a>
-        </p>
-      </div>
-      <dl class="side">
-        <div><dt>Open</dt><dd>Double-click a reference</dd></div>
-        <div><dt>Notes</dt><dd>~/.zotlet/ocrp-notes/</dd></div>
-        <div><dt>Stored copy</dt><dd>Saved in place</dd></div>
-      </dl>
-    </section>
-
-    <section class="case" aria-labelledby="run-title">
-      <div>
-        <p class="eyebrow">Start</p>
-        <h2 id="run-title">Unzip, then double-click.</h2>
-        <p class="body">Unzip <a href="https://github.com/JieqiangHe/zotlet/releases/download/v1.3.0/zotlet-1.3.0.zip"><code>zotlet-1.3.0.zip</code></a>. Double-click <code>start-java.command</code> on macOS or <code>start-java.bat</code> on Windows, or run <code>./start-java.sh</code>. The page opens at <code>http://127.0.0.1:23121/</code>. It uses Java 11 or newer, already on the computer. The zip does not include a runtime.</p>
-        <p class="body"><a href="https://github.com/JieqiangHe/zotlet/releases/download/v1.3.0/Zotlet-1.3.0-macos-arm64.dmg"><code>Zotlet.app</code></a> is in <a href="https://github.com/JieqiangHe/zotlet/releases/download/v1.3.0/Zotlet-1.3.0-macos-arm64.dmg"><code>Zotlet-1.3.0-macos-arm64.dmg</code></a>, for Apple Silicon. That build includes a minimal runtime, with Library and Reader windows and a [z] menu bar item.</p>
-      </div>
-      <dl class="side">
-        <div><dt>Zip</dt><dd>macOS, Windows, Linux</dd></div>
-        <div><dt>App</dt><dd>Apple Silicon</dd></div>
-        <div><dt>Page</dt><dd>127.0.0.1:23121</dd></div>
-      </dl>
-    </section>
+    <ul class="points">
+      <li>
+        <h2>Word &amp; WPS citations</h2>
+        <p>Documents stay Zotero’s.</p>
+      </li>
+      <li>
+        <h2>Local &amp; private</h2>
+        <p>Nothing is uploaded.</p>
+      </li>
+      <li>
+        <h2>Chinese literature</h2>
+        <p>GB/T 7714, with 等.</p>
+      </li>
+      <li>
+        <h2>ocrp PDF reader</h2>
+        <p>Notes and translation.</p>
+      </li>
+    </ul>
+    <p class="more"><a href="https://github.com/JieqiangHe/zotlet/blob/main/README.md#usage">How to start</a></p>
   </main>
 
   <footer class="legal">
-    <p>zotlet v1.3.0 · © 2026 Jieqiang He · <a href="https://github.com/JieqiangHe/zotlet/blob/main/LICENSE">MIT</a> · <a href="https://github.com/JieqiangHe/zotlet">GitHub</a> · <a href="https://github.com/JieqiangHe/zotlet/releases">Releases</a></p>
-    <p>Thanks to <a href="https://www.zotero.org/">Zotero</a> and <a href="https://citationstyles.org/">CSL</a>. Bundled styles and locales CC BY-SA 3.0. citeproc-js CPAL / AGPL. Rhino MPL 2.0. Zotero’s Word templates GPL 3 or later. <a href="https://github.com/JieqiangHe/ocrp">ocrp</a> GPL 3 or later. pdf.js Apache 2.0.</p>
+    <p>zotlet v1.3.0 · <a href="https://github.com/JieqiangHe/zotlet/blob/main/LICENSE">MIT</a> · <a href="https://github.com/JieqiangHe/zotlet">GitHub</a> · <a href="https://github.com/JieqiangHe/zotlet/releases">Releases</a></p>
   </footer>
 </div>
 <script>
