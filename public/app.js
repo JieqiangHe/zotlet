@@ -657,8 +657,8 @@ $('rows').addEventListener('dblclick', (e) => {
   const row = e.target.closest('.row')
   if (!row || e.target.closest('.cell.check')) return
   const item = state.items.find((i) => i.id === row.dataset.id)
-  // A primary PDF opens in the system reader. With no PDF, double-click still edits.
-  if (item && primaryOf(item.id)) openPrimary(item.id)
+  // A primary PDF opens in the in-app reader (ocrp). With no PDF, double-click still edits.
+  if (item && primaryOf(item.id)) openInOcrp(item.id)
   else if (item) openRefDialog(item)
 })
 $('rows').addEventListener('contextmenu', (e) => {
@@ -1686,13 +1686,46 @@ async function attachDropped(itemId, pdfs) {
   if (kept) toast(mode === 'copy' ? (kept === 1 ? 'Stored 1 copy' : `Stored ${kept} copies`) : (kept === 1 ? 'Linked 1 PDF' : `Linked ${kept} PDFs`))
 }
 
-async function openPrimary(itemId) {
+async function openSystemPdf(itemId) {
   try {
     const res = await api('files/open', { itemId })
     if (res.missing) {
       const again = await confirmMissing(res.file)
       if (again) await repick(res.file)
     }
+  } catch (error) { fail(error) }
+}
+
+let ocrpWin = null
+async function openInOcrp(itemId, fileId) {
+  try {
+    const res = await api('files/check', fileId ? { id: fileId } : { itemId })
+    if (res.missing) {
+      const again = await confirmMissing(res.file)
+      if (again) await repick(res.file)
+      return
+    }
+    const file = res.file
+    let acked = false
+    if (typeof BroadcastChannel === 'function') {
+      const ch = new BroadcastChannel('zotlet-ocrp')
+      try {
+        acked = await new Promise((resolve) => {
+          const timer = setTimeout(() => resolve(false), 80)
+          ch.onmessage = (e) => {
+            const d = e.data || {}
+            if (d.type === 'ack' && d.id === file.id) { clearTimeout(timer); resolve(true) }
+          }
+          ch.postMessage({ type: 'open', id: file.id, filename: file.filename, mode: file.mode, token: TOKEN })
+        })
+      } finally { ch.close() }
+    }
+    if (acked) {
+      if (ocrpWin && !ocrpWin.closed) ocrpWin.focus()
+      return
+    }
+    ocrpWin = window.open(`/ocrp/#zotlet=${encodeURIComponent(file.id)}&mode=${encodeURIComponent(file.mode)}`, 'zotlet-ocrp')
+    if (ocrpWin) ocrpWin.focus()
   } catch (error) { fail(error) }
 }
 
@@ -1738,21 +1771,25 @@ function openRowMenu(itemId, x, y) {
   const itemBtn = (label, hint, onclick) => el('button', { type: 'button', role: 'menuitem', onclick: () => { closeMenus(); onclick() } },
     el('span', { class: 'truncate' }, label), hint ? el('span', { class: 'muted' }, hint) : null)
   const parts = []
-  if (files.length) parts.push(itemBtn('Open PDF', null, () => openPrimary(itemId)))
+  if (files.length) parts.push(itemBtn('Open PDF', null, () => openInOcrp(itemId)))
   parts.push(itemBtn('Add PDF…', null, () => addPdfTo(itemId)))
   if (files.length) {
-    parts.push(flyout(`PDFs (${files.length})`, files.map((file) => {
-      const hint = !file.exists ? 'Missing' : file.primary ? 'Primary' : 'Make primary'
-      return el('div', { class: 'pdf-line' },
-        el('button', { type: 'button', class: 'pdf-name', title: file.exists ? (file.primary ? 'Open' : 'Make primary') : 'Choose the file again', onclick: () => {
-          closeMenus()
-          if (!file.exists) repick(file)
-          else if (!file.primary) setPrimaryFile(file.id)
-          else openPrimary(itemId)
-        } }, file.filename),
-        el('span', { class: `hint${file.exists ? '' : ' missing'}` }, hint),
-        el('button', { type: 'button', class: 'mini danger', onclick: () => { closeMenus(); detachFile(file) } }, 'Remove'))
-    })))
+    parts.push(flyout(`PDFs (${files.length})`, [
+      ...files.map((file) => {
+        const hint = !file.exists ? 'Missing' : file.primary ? 'Primary' : 'Make primary'
+        return el('div', { class: 'pdf-line' },
+          el('button', { type: 'button', class: 'pdf-name', title: file.exists ? (file.primary ? 'Open' : 'Make primary') : 'Choose the file again', onclick: () => {
+            closeMenus()
+            if (!file.exists) repick(file)
+            else if (!file.primary) setPrimaryFile(file.id)
+            else openInOcrp(itemId, file.id)
+          } }, file.filename),
+          el('span', { class: `hint${file.exists ? '' : ' missing'}` }, hint),
+          el('button', { type: 'button', class: 'mini danger', onclick: () => { closeMenus(); detachFile(file) } }, 'Remove'))
+      }),
+      el('div', { class: 'sep' }),
+      el('button', { type: 'button', role: 'menuitem', class: 'pdf-system', onclick: () => { closeMenus(); openSystemPdf(itemId) } }, 'Open in system reader'),
+    ]))
   }
   parts.push(el('div', { class: 'sep' }))
   const ids = state.selected.has(itemId) ? [...state.selected] : [itemId]

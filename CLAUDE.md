@@ -135,7 +135,8 @@ user's request ("delete what is not needed"). Its behaviour is preserved in `tes
 ```bash
 ./start-java.sh                  # build (first time / after changes) and start: java -jar java/build/lib/zotlet.jar web --open
 sh scripts/build-java.sh         # java/build/lib/zotlet.jar (+ Rhino, citeproc-js)
-sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word files, WPS add-in, jar, launchers)
+sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word files, WPS add-in, ocrp, jar, launchers)
+sh scripts/sync-ocrp.sh          # vendor ../ocrp/index.html into java/ocrp/index.html and syntax-check it
 java -jar java/build/lib/zotlet.jar wps-install    # put the zotlet tab into WPS (office-install: Word + WPS)
 npm test                         # node:test (Node is a test tool only): end-to-end, unit and (if Playwright exists) browser tests
 # release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, then run
@@ -172,6 +173,8 @@ java/word/         Microsoft Word: Zotero's templates (mac/, win/), word-mac.app
                    Word.java routes the sessions; WordMac.java runs the Mac AppleScript.
 java/wps/          zotlet's WPS Office add-in (MIT): ribbon.xml (the zotlet tab: five small text buttons),
                    index.html, main.js (the buttons), wps.js (the document side of Zotero's HTTP citing protocol).
+java/ocrp/         ocrp, the in-app PDF reader (GPL-3.0-or-later, one file), kept byte-for-byte identical to
+                   ../ocrp/index.html by scripts/sync-ocrp.sh; served at /ocrp/ with the page token injected.
 java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.java; java/build/ is generated.
 .claude/skills/zotlet-package/  how to set up a machine, build, test, package and release (SKILL.md, check-env.sh).
 public/            index.html, app.js (single ES module), style.css, theme.js (pre-paint theme),
@@ -184,7 +187,7 @@ test/              app.test.js (end to end against golden.json), ui.test.js (Pla
                    word.test.js + fake-word.mjs, wps.test.js + fakewps.js (an in-memory WPS), popup.test.js,
                    chinese.test.js, topics.test.js, applescript.test.js, zotlet.js (starts the jar, fake internet,
                    fake word processor document), helpers.js, fixtures/.
-scripts/           build-java.sh, package-java.sh.
+scripts/           build-java.sh, package-java.sh, sync-ocrp.sh.
 start-java.sh      the launcher; start-java.command just execs it (macOS double-click); start-java.bat is the Windows one.
 package.json       version (read by the scripts and the release workflow) and the test script only.
 CHANGELOG.md       release notes, one "## <version>" section per release.
@@ -484,11 +487,26 @@ the sandbox could not test it either), so references come in through what CNKI /
   `primary`, `added`). Copies are `~/.zotlet/files/<item-id>/<safe name>`. Nothing is written into
   the CSL item. The first file is primary; `POST /api/files/primary` changes it. The main list shows
   a small icon when a row has at least one PDF. The citation picker does not.
-- Double-click (main list only) opens the primary PDF via `Desktop.open` (`POST /api/files/open`).
-  With no PDF, double-click still edits. Enter and the Edit button / row-menu Edit always edit.
-  A missing file returns `{ missing: true }` and the UI lets the user pick a replacement
-  (`POST /api/files/replace`) without changing copy vs link. Deleting an item asks, when stored
-  copies exist, whether to delete them (`deleteCopies`); linked paths are never deleted.
+- **Reading in zotlet**: double-click (main list), row-menu `Open PDF` and clicking a primary file in
+  the `PDFs (N)` submenu open the PDF in ocrp (`/ocrp/`; the vendored single file `java/ocrp/index.html`),
+  not the system reader. `public/app.js` asks `POST /api/files/check` (`ok` / `missing`; it never runs
+  any dialog), then sends `{ type: 'open', id, filename, mode, token }` over
+  `BroadcastChannel('zotlet-ocrp')`. An open reader answers `{ type: 'ack', id }` within 80 ms and is
+  reused (tabs inside ocrp hold the attachment id); only when nobody answers does it open
+  `/ocrp/#zotlet=<att-id>&mode=<copy|link>` in a named window. ocrp checks
+  `meta[name="zotlet-token"]` — standalone/GitHub Pages loads are untouched — streams bytes with
+  `GET /api/files/raw?id=…` (managed-copy check, 300 MB cap, 404 when missing), keeps notes in
+  `~/.zotlet/ocrp-notes/<fp>.json` (`GET`/`POST /api/ocrp/notes?fp=…`, 10 MB body, `notes: []` deletes
+  the file, fingerprint `^[A-Za-z0-9._-]{1,80}$`), and with `P` saves a commented PDF in place through
+  `POST /api/files/save-pdf?id=…` (atomic overwrite; only `mode: copy` — linked files are never
+  modified, and the reader falls back to Save a copy with a warning). `/ocrp` and `/ocrp/` get
+  `CSP_OCRP` (inline script/style, cdnjs pdf.js, blob workers) and no other path does.
+  `POST /api/files/open` / `Desktop.open` is kept for the `PDFs (N)` submenu's
+  `Open in system reader` item (so `#row-menu` does not grow). With no PDF, double-click still edits;
+  Enter and the Edit button / row-menu Edit always edit. A missing file returns `{ missing: true }` and
+  the UI lets the user pick a replacement (`POST /api/files/replace`) without changing copy vs link.
+  Deleting an item asks, when stored copies exist, whether to delete them (`deleteCopies`); linked
+  paths are never deleted.
 - `extractDOI`: XMP / document-info metadata first, else the most frequent DOI in the inflated page
   text (headers/footers repeat the article's own DOI; reference-list DOIs appear once), earliest first
   on ties. Checked on real BMC/Hindawi PDFs; tests use synthetic PDFs (`makePdf` in helpers).
@@ -631,9 +649,12 @@ the sandbox could not test it either), so references come in through what CNKI /
     removed (1.0.0 re-recorded the five WPS-session entries and dropped the TCP ones). When behaviour changes on
     purpose, update the golden entries by hand (or record them again from the jar: `ZOTLET_RECORD=1 node --test
     test/app.test.js`, then read `git diff test/fixtures/golden.json`) and say so in the commit.
-    It also checks data-file invariants and the PubMed fallback directly.
+    It also checks data-file invariants, the PubMed fallback, `/ocrp` (token + CSP), its PDF endpoints
+    (`files/check`, `files/raw`, `files/save-pdf`) and the notes store directly.
   - `test/ui.test.js`: the page in Chromium against the jar (pickers are opened through an HTTP command,
     as the WPS add-in does; Playwright is found through `NODE_PATH` when it is installed elsewhere).
+    Also covers opening a PDF in ocrp, reusing the open reader for a second reference via BroadcastChannel,
+    the system-reader fallback item and the row menu staying scroll-free.
   - `test/unit.test.js`: `java/test/UnitTest.java` (picker request/answer, the WPS installer and the
     document-data pieces, JSON numbers) and syntax checks of the add-in.
   - `test/word.test.js`: Microsoft Word (see that section).
@@ -677,7 +698,7 @@ app that starts with the user's own Java, and cites in Word and WPS.
   `--http-port` (0 = any port).
 - Build: `scripts/build-java.sh` (javac, Rhino from Maven Central and citeproc from the npm registry,
   both SHA-256 pinned) → `java/build/lib/`. `scripts/package-java.sh` → `dist/zotlet-<v>.zip`
-  (`public/`, `styles/`, `locales/`, `word/`, `wps/`, `lib/`, `citeproc/`, `start-java.command` /
+  (`public/`, `styles/`, `locales/`, `word/`, `wps/`, `ocrp/`, `lib/`, `citeproc/`, `start-java.command` /
   `start-java.sh` / `start-java.bat`, README, LICENSE, THIRD-PARTY.txt, VERSION; the launchers find a JDK
   incl. Homebrew, SDKMAN and micromamba envs, on Windows also Adoptium, Java, Microsoft and Scoop).
 - The release workflow (`.github/workflows/release.yml`) runs `test/applescript.test.js` on a Mac,

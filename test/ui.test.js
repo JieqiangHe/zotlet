@@ -585,14 +585,23 @@ test('drop PDFs: the DOI is read and the reference imported; type a DOI when non
   assert.equal((await snapshot()).items.length, before)
 })
 
-test('double-click opens the primary PDF; Edit and the menu still edit the reference', { skip }, async () => {
+test('double-click opens the primary PDF in ocrp, or the system reader from the menu; Edit still edits', { skip }, async () => {
   const row = page.locator('.rows .row[data-has-pdf="1"]').first()
   await row.waitFor()
-  const before = server.pdfOpens.length
-  await row.locator('.cell.title').dblclick()
-  for (let k = 0; server.pdfOpens.length === before && k < 50; k++) await new Promise((r) => setTimeout(r, 50))
-  assert.ok(server.pdfOpens.length > before, 'the PDF was opened by zotlet, not the browser')
-  assert.equal(await page.$('#ref-dialog[open]'), null)
+  const context = page.context()
+  await context.route('https://cdnjs.cloudflare.com/**', (route) => route.abort())
+  try {
+    const before = server.pdfOpens.length
+    const popupPromise = page.waitForEvent('popup')
+    await row.locator('.cell.title').dblclick()
+    const reader = await popupPromise
+    await reader.waitForSelector('meta[name="zotlet-token"]', { state: 'attached' })
+    assert.match(reader.url(), /\/ocrp\/(#|$)/)
+    assert.equal(await reader.getAttribute('meta[name="zotlet-token"]', 'content'), server.token)
+    assert.equal(server.pdfOpens.length, before, 'the system reader is not called')
+    assert.equal(await page.$('#ref-dialog[open]'), null)
+    await reader.close().catch(() => {})
+  } finally { await context.unroute('https://cdnjs.cloudflare.com/**') }
   await row.click()
   await page.click('#btn-edit')
   await page.waitForSelector('#ref-dialog[open]')
@@ -604,6 +613,14 @@ test('double-click opens the primary PDF; Edit and the menu still edit the refer
   assert.match(menu, /Open PDF/)
   assert.match(menu, /Add PDF/)
   assert.match(menu, /Edit/)
+  await page.click('#row-menu .submenu-trigger:has-text("PDFs")')
+  await page.waitForSelector('#row-menu .submenu:not([hidden]) button:has-text("Open in system reader")')
+  const opens = server.pdfOpens.length
+  await page.click('#row-menu .submenu:not([hidden]) button:has-text("Open in system reader")')
+  for (let k = 0; server.pdfOpens.length === opens && k < 50; k++) await new Promise((r) => setTimeout(r, 50))
+  assert.ok(server.pdfOpens.length > opens, 'Open in system reader uses the system reader')
+  await row.click({ button: 'right' })
+  await page.waitForSelector('#row-menu:not([hidden])')
   await page.click('#row-menu button:has-text("Edit")')
   await page.waitForSelector('#ref-dialog[open]')
   await page.keyboard.press('Escape')
@@ -624,6 +641,28 @@ test('Add PDF can link a file from the system chooser without copying it', { ski
   assert.equal(fs.existsSync(pdfPath), true)
   assert.equal(fs.existsSync(path.join(dir, 'files', att.itemId)), false)
   fs.writeFileSync(chooseFile, 'cancel\n')
+})
+
+test('a second PDF opens in the already-open ocrp reader through BroadcastChannel', { skip }, async () => {
+  const context = page.context()
+  await context.route('https://cdnjs.cloudflare.com/**', (route) => route.abort())
+  try {
+    const rows = page.locator('.rows .row[data-has-pdf="1"]')
+    await until(async () => (await rows.count()) >= 2)
+    const pagesBefore = context.pages().length
+    const popupPromise = page.waitForEvent('popup')
+    await rows.nth(0).locator('.cell.title').dblclick()
+    const reader = await popupPromise
+    await reader.waitForSelector('meta[name="zotlet-token"]', { state: 'attached' })
+    assert.match(reader.url(), /\/ocrp\/(#|$)/)
+    assert.equal(context.pages().length, pagesBefore + 1)
+    const before = server.pdfOpens.length
+    await rows.nth(1).locator('.cell.title').dblclick()
+    await new Promise((r) => setTimeout(r, 300))
+    assert.equal(context.pages().length, pagesBefore + 1, 'the existing reader is reused, no third page')
+    assert.equal(server.pdfOpens.length, before, 'the system reader is not used')
+    await reader.close().catch(() => {})
+  } finally { await context.unroute('https://cdnjs.cloudflare.com/**') }
 })
 
 test('drop a CSL JSON file (e.g. exported from Zotero) to import its references', { skip }, async () => {
@@ -966,6 +1005,7 @@ test('row menu stays usable with several PDFs, and export can include them', { s
   await page.waitForSelector('#row-menu .submenu:not([hidden]) .pdf-line')
   assert.ok(await page.locator('#row-menu .pdf-line').count() >= 4)
   assert.match(await page.locator('#row-menu .pdf-line').first().textContent(), /Remove/)
+  assert.match(await page.locator('#row-menu .submenu:not([hidden])').textContent(), /Open in system reader/)
   await page.keyboard.press('Escape')
   await page.click('.nav-item[data-project=""]')
   await page.click('#btn-export')

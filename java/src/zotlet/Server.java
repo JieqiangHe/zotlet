@@ -57,6 +57,10 @@ public final class Server {
     // connection are allowed there. The app's own page keeps CSP above.
     private static final String CSP_WPS = "default-src 'self' 'unsafe-inline' 'unsafe-eval'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
         + "img-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'";
+    // Only /ocrp (the in-app PDF reader, a standalone page): its inline script/style and the pdf.js CDN.
+    private static final String CSP_OCRP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    // ocrp's PDF fingerprints are short hex strings, seen only as a query parameter (?fp=...).
+    private static final Pattern OCRP_FP = Pattern.compile("^[A-Za-z0-9._-]{1,80}$");
     private static final Map<String, String> WPS_TYPES = new HashMap<>();
     static {
         WPS_TYPES.put("html", "text/html");
@@ -331,6 +335,7 @@ public final class Server {
 
         if (req.method.equals("GET") && pathname.equals("/api/ping")) return json(200, obj("app", "zotlet", "version", Version.current(), "session", session));
         if ((req.method.equals("GET") || req.method.equals("HEAD")) && (pathname.equals("/wps") || pathname.startsWith("/wps/"))) return wpsFile(pathname);
+        if ((req.method.equals("GET") || req.method.equals("HEAD")) && (pathname.equals("/ocrp") || pathname.equals("/ocrp/"))) return ocrpPage();
         if (req.method.equals("GET") && STATIC.containsKey(pathname)) {
             String[] file = STATIC.get(pathname);
             Path source = options.home.pub.resolve(file[0]);
@@ -359,6 +364,47 @@ public final class Server {
         if (req.method.equals("POST") && pathname.equals("/api/export")) return exportFile(readBody(req));
         if (req.method.equals("POST") && pathname.equals("/api/pdf/import")) return json(200, importPdf(req, query));
         if (req.method.equals("POST") && pathname.equals("/api/files/attach") && pdfType(req)) return json(200, attachPdfBytes(req, query));
+        if (req.method.equals("GET") && pathname.equals("/api/files/raw")) {
+            Attachments.PdfBytes bytes = attachments.readBytes(query(query).get("id"));
+            Reply r = new Reply();
+            r.headers.put("Content-Type", "application/pdf");
+            r.headers.put("Content-Disposition", "inline; filename*=UTF-8''" + Text.encodeURIComponent(bytes.filename));
+            r.body = bytes.bytes;
+            return r;
+        }
+        if (req.method.equals("POST") && pathname.equals("/api/files/save-pdf")) {
+            if (!pdfType(req)) throw new UserError("Expected a PDF", 415);
+            String id = query(query).get("id");
+            byte[] bytes;
+            try { bytes = HttpLite.readBody(req, MAX_PDF_BYTES); } catch (HttpLite.TooLarge e) { throw new UserError("The PDF is too large (300 MB at most)", 413); }
+            return json(200, attachments.overwriteCopy(id, bytes));
+        }
+        if (req.method.equals("GET") && pathname.equals("/api/ocrp/notes")) {
+            Path note = ocrpNoteFile(query(query).get("fp"));
+            if (!Files.isRegularFile(note)) return json(200, obj("notes", new ArrayList<>()));
+            Reply r = new Reply();
+            r.type = "application/json";
+            r.body = Files.readAllBytes(note);
+            return r;
+        }
+        if (req.method.equals("POST") && pathname.equals("/api/ocrp/notes")) {
+            Path note = ocrpNoteFile(query(query).get("fp"));
+            String type = req.header("content-type");
+            if (type == null || !JSON_TYPE.matcher(type).find()) throw new UserError("Expected application/json", 415);
+            byte[] raw;
+            try { raw = HttpLite.readBody(req, 10_000_000L); } catch (HttpLite.TooLarge e) { throw new UserError("Request is too large", 413); }
+            Object parsed;
+            try { parsed = Json.parse(raw.length == 0 ? "{}" : new String(raw, StandardCharsets.UTF_8)); } catch (Json.ParseException e) { throw new UserError("Invalid JSON"); }
+            if (!(parsed instanceof Map)) throw new UserError("Expected a JSON object");
+            Map<String, Object> noteBody = map(parsed);
+            Object notes = noteBody.get("notes");
+            if (notes instanceof List && list(notes).isEmpty()) {
+                Files.deleteIfExists(note);
+                return json(200, obj("ok", true, "saved", false));
+            }
+            Store.writeAtomic(note, (Json.stringify(noteBody) + "\n").getBytes(StandardCharsets.UTF_8), true);
+            return json(200, obj("ok", true, "saved", true));
+        }
         String route = req.method + " " + pathname;
         if (!API.contains(route)) return json(404, obj("error", "Not found"));
         Map<String, Object> body = req.method.equals("POST") ? readBody(req) : new LinkedHashMap<>();
@@ -387,10 +433,38 @@ public final class Server {
         return r;
     }
 
+    private Path ocrpNoteFile(String fp) {
+        if (fp == null || !OCRP_FP.matcher(fp).matches()) throw new UserError("Invalid notes fingerprint");
+        Path root = options.dir.resolve("ocrp-notes").toAbsolutePath().normalize();
+        Path file = root.resolve(fp + ".json").normalize();
+        if (!file.startsWith(root)) throw new UserError("Invalid notes fingerprint");
+        return file;
+    }
+
+    /** ocrp, the in-app PDF reader, a standalone page with the per-process token injected. */
+    private Reply ocrpPage() throws IOException {
+        Path source = options.home.ocrp.resolve("index.html");
+        if (!Files.isRegularFile(source)) {
+            Reply r = new Reply();
+            r.status = 500;
+            r.type = "text/plain";
+            r.body = ("zotlet's PDF reader is missing (" + source + "). Reinstall zotlet.\n").getBytes(StandardCharsets.UTF_8);
+            return r;
+        }
+        String content = new String(Files.readAllBytes(source), StandardCharsets.UTF_8);
+        String metas = "<meta name=\"zotlet-token\" content=\"" + token + "\"><meta name=\"zotlet-session\" content=\"" + session + "\">";
+        content = content.replaceFirst("(?i)<head>", java.util.regex.Matcher.quoteReplacement("<head>" + metas));
+        Reply r = new Reply();
+        r.type = "text/html";
+        r.csp = CSP_OCRP;
+        r.body = content.getBytes(StandardCharsets.UTF_8);
+        return r;
+    }
+
     private static final java.util.Set<String> API = new java.util.HashSet<>(Arrays.asList(
         "GET /api/state", "POST /api/styles/search", "POST /api/styles/install", "POST /api/styles/add", "POST /api/styles/remove",
         "POST /api/import", "POST /api/import-csl", "POST /api/import-refs", "POST /api/items/create", "POST /api/items/update", "POST /api/items/delete",
-        "POST /api/files/choose", "POST /api/files/attach", "POST /api/files/open", "POST /api/files/primary", "POST /api/files/detach", "POST /api/files/replace",
+        "POST /api/files/choose", "POST /api/files/attach", "POST /api/files/open", "POST /api/files/primary", "POST /api/files/detach", "POST /api/files/replace", "POST /api/files/check",
         "POST /api/projects/create", "POST /api/projects/rename", "POST /api/projects/delete", "POST /api/projects/add", "POST /api/projects/remove",
         "POST /api/projects/move", "POST /api/projects/select",
         "POST /api/pick/get", "POST /api/pick/done", "POST /api/cite"));
@@ -572,6 +646,10 @@ public final class Server {
             }
             case "POST /api/files/attach":
                 return attachments.attachPath(requireItem(body.get("itemId")), fileMode(body.get("mode")), requirePath(body.get("path")));
+            case "POST /api/files/check": {
+                Object itemId = body.get("itemId"), fileId = body.get("id");
+                return attachments.check(itemId instanceof String ? (String) itemId : null, fileId instanceof String ? (String) fileId : null);
+            }
             case "POST /api/files/open":
                 return attachments.open(requireItem(body.get("itemId")), NativeDialog::openPdf);
             case "POST /api/files/primary":

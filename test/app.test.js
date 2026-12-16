@@ -465,6 +465,138 @@ test('API: store a PDF copy or link the original, and never delete a linked file
   } finally { srv.close() }
 })
 
+const OCRP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+
+test('ocrp is served with the token and CSP_OCRP; its PDF and notes API works without the system reader', { skip }, async () => {
+  const home = path.join(tempDir(), '.zotlet')
+  fs.mkdirSync(home)
+  const srv = await javaServer(home, { fetchBase: mock.base })
+  const pdf = makePdf({ pages: ['(Reader copy)Tj'] })
+  try {
+    // /ocrp and /ocrp/ serve the reader with the page token injected; only /ocrp gets CSP_OCRP.
+    for (const pathname of ['/ocrp', '/ocrp/']) {
+      const res = await fetch(new URL(pathname, srv.url))
+      assert.equal(res.status, 200)
+      assert.equal(res.headers.get('content-security-policy'), OCRP_CSP)
+      const html = await res.text()
+      assert.ok(html.includes(`<meta name="zotlet-token" content="${srv.token}">`))
+      assert.ok(html.includes('name="zotlet-session"'))
+      assert.ok(html.includes('id="mPlib"'))
+      assert.ok(html.includes('zotlet bridge'))
+    }
+    const app = await fetch(srv.url)
+    assert.notEqual(app.headers.get('content-security-policy'), OCRP_CSP)
+    await app.arrayBuffer()
+    const otherOcrpPath = await fetch(new URL('/ocrp/other', srv.url))
+    assert.equal(otherOcrpPath.status, 404)
+    await otherOcrpPath.arrayBuffer()
+    const unauth = await fetch(new URL('api/files/raw?id=x', srv.url))
+    assert.equal(unauth.status, 403)
+    await unauth.arrayBuffer()
+
+    const created = await call(srv, 'items/create', { fields: { title: 'Reader paper', type: 'article-journal' } })
+    const id = created.body.id
+    const copyRes = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(id)}&mode=copy`, srv.url), {
+      method: 'POST', body: pdf,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token, 'X-File-Name': encodeURIComponent('My paper.pdf') },
+    })
+    const copyBody = await copyRes.json()
+    assert.equal(copyRes.status, 200, JSON.stringify(copyBody))
+    const linkedPath = path.join(home, 'linked.pdf')
+    fs.writeFileSync(linkedPath, makePdf({ pages: ['(Linked copy)Tj'] }))
+    const linked = await call(srv, 'files/attach', { itemId: id, mode: 'link', path: linkedPath })
+    assert.equal(linked.status, 200, JSON.stringify(linked.body))
+
+    // files/check reports ok/missing without invoking the system reader.
+    const opens = srv.pdfOpens.length
+    const ok = await call(srv, 'files/check', { itemId: id })
+    assert.equal(ok.status, 200)
+    assert.equal(ok.body.ok, true)
+    assert.equal(ok.body.missing, false)
+    assert.equal(ok.body.file.id, copyBody.file.id)
+    assert.equal(srv.pdfOpens.length, opens, 'files/check never opens the system reader')
+    assert.equal((await call(srv, 'files/check', { id: copyBody.file.id })).body.ok, true)
+    const noPdf = await call(srv, 'items/create', { fields: { title: 'No PDF', type: 'article-journal' } })
+    const checkNone = await call(srv, 'files/check', { itemId: noPdf.body.id })
+    assert.equal(checkNone.status, 404)
+    assert.match(checkNone.body.error, /no PDF/)
+
+    // raw streams bytes for a stored copy and a link, with an inline Content-Disposition.
+    const raw = await fetch(new URL(`api/files/raw?id=${encodeURIComponent(copyBody.file.id)}`, srv.url), { headers: { 'X-Zotlet-Token': srv.token } })
+    assert.equal(raw.status, 200)
+    assert.equal(raw.headers.get('content-type'), 'application/pdf')
+    assert.match(raw.headers.get('content-disposition'), /^inline; filename\*=UTF-8''My%20paper\.pdf$/)
+    assert.deepEqual(Buffer.from(await raw.arrayBuffer()), pdf)
+    const rawLink = await fetch(new URL(`api/files/raw?id=${encodeURIComponent(linked.body.file.id)}`, srv.url), { headers: { 'X-Zotlet-Token': srv.token } })
+    assert.equal(rawLink.status, 200)
+    assert.deepEqual(Buffer.from(await rawLink.arrayBuffer()), fs.readFileSync(linkedPath))
+
+    // save-pdf replaces a stored copy atomically in place; a linked file is never modified.
+    const newer = makePdf({ pages: ['(Commented copy)Tj'] })
+    const save = await fetch(new URL(`api/files/save-pdf?id=${encodeURIComponent(copyBody.file.id)}`, srv.url), {
+      method: 'POST', body: newer,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token },
+    })
+    assert.equal(save.status, 200)
+    assert.equal((await save.json()).ok, true)
+    assert.deepEqual(fs.readFileSync(copyBody.file.path), newer)
+    const linkBefore = fs.readFileSync(linkedPath)
+    const saveLink = await fetch(new URL(`api/files/save-pdf?id=${encodeURIComponent(linked.body.file.id)}`, srv.url), {
+      method: 'POST', body: newer,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token },
+    })
+    assert.equal(saveLink.status, 400)
+    assert.match((await saveLink.json()).error, /Linked files are never modified/)
+    assert.deepEqual(fs.readFileSync(linkedPath), linkBefore)
+    const notPdfSave = await fetch(new URL(`api/files/save-pdf?id=${encodeURIComponent(copyBody.file.id)}`, srv.url), {
+      method: 'POST', body: newer,
+      headers: { 'Content-Type': 'text/plain', 'X-Zotlet-Token': srv.token },
+    })
+    assert.equal(notPdfSave.status, 415)
+    await notPdfSave.arrayBuffer()
+    const missingCopy = path.join(home, 'missing-copy.pdf')
+    fs.renameSync(copyBody.file.path, missingCopy)
+    const saveMissing = await fetch(new URL(`api/files/save-pdf?id=${encodeURIComponent(copyBody.file.id)}`, srv.url), {
+      method: 'POST', body: newer,
+      headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token },
+    })
+    assert.equal(saveMissing.status, 404)
+    assert.match((await saveMissing.json()).error, /cannot be found/)
+    assert.equal(fs.existsSync(copyBody.file.path), false, 'a missing stored copy is not recreated')
+    fs.renameSync(missingCopy, copyBody.file.path)
+
+    // A missing linked file is reported, not opened.
+    fs.rmSync(linkedPath)
+    const rawMissing = await fetch(new URL(`api/files/raw?id=${encodeURIComponent(linked.body.file.id)}`, srv.url), { headers: { 'X-Zotlet-Token': srv.token } })
+    assert.equal(rawMissing.status, 404)
+    assert.match((await rawMissing.json()).error, /cannot be found/)
+    const missingCheck = await call(srv, 'files/check', { id: linked.body.file.id })
+    assert.equal(missingCheck.body.missing, true)
+    assert.equal(missingCheck.body.file.exists, false)
+
+    // ocrp notes: GET absent -> {notes:[]}; POST persists and GET returns it; empty notes deletes the file.
+    const fp = '0123456789abcdef0123456789abcdef'
+    const empty = await fetch(new URL(`api/ocrp/notes?fp=${fp}`, srv.url), { headers: { 'X-Zotlet-Token': srv.token } })
+    assert.deepEqual(await empty.json(), { notes: [] })
+    const note = { ocrp: 1, pdf: 'My paper.pdf', fp, notes: [{ k: 'c', t: 'quote', out: 'a comment' }] }
+    const saved = await call(srv, `ocrp/notes?fp=${fp}`, note)
+    assert.equal(saved.status, 200)
+    assert.deepEqual(saved.body, { ok: true, saved: true })
+    const noteFile = path.join(home, 'ocrp-notes', `${fp}.json`)
+    assert.deepEqual(JSON.parse(fs.readFileSync(noteFile, 'utf8')), note)
+    const got = await fetch(new URL(`api/ocrp/notes?fp=${fp}`, srv.url), { headers: { 'X-Zotlet-Token': srv.token } })
+    assert.deepEqual(await got.json(), note)
+    const cleared = await call(srv, `ocrp/notes?fp=${fp}`, { ...note, notes: [] })
+    assert.deepEqual(cleared.body, { ok: true, saved: false })
+    assert.equal(fs.existsSync(noteFile), false)
+    for (const badFp of ['../library', 'a/b', '', 'x'.repeat(81)]) {
+      const res = await fetch(new URL(`api/ocrp/notes?fp=${encodeURIComponent(badFp)}`, srv.url), { headers: { 'X-Zotlet-Token': srv.token } })
+      assert.equal(res.status, 400, JSON.stringify(badFp))
+      await res.arrayBuffer()
+    }
+  } finally { srv.close() }
+})
+
 test('scoped zip export can include stored PDFs and reports missing links', { skip }, async () => {
   const dir = path.join(tempDir(), '.zotlet')
   fs.mkdirSync(dir)

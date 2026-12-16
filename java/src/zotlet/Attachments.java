@@ -469,6 +469,80 @@ public final class Attachments {
         }
     }
 
+    /** Whether one attachment (or the item's primary) has its file present; never opens a dialog or a reader. */
+    public Map<String, Object> check(String itemId, String fileId) throws IOException {
+        synchronized (lock) {
+            Data d = load();
+            Map<String, Object> rec;
+            if (fileId != null && !fileId.isEmpty()) rec = find(d, fileId);
+            else {
+                if (itemId == null || itemId.isEmpty()) throw new UserError("This reference has no PDF", 404);
+                rec = primaryOf(d, itemId);
+                if (rec == null) throw new UserError("This reference has no PDF", 404);
+            }
+            Map<String, Object> v = view(rec, flag(rec.get("primary")));
+            boolean exists = flag(v.get("exists"));
+            return Json.obj("ok", exists, "missing", !exists, "file", v);
+        }
+    }
+
+    /** The bytes handed to the in-app PDF reader. A stored copy must live under files/. */
+    public static final class PdfBytes {
+        public final String id, itemId, filename, mode;
+        public final byte[] bytes;
+        PdfBytes(String id, String itemId, String filename, String mode, byte[] bytes) {
+            this.id = id;
+            this.itemId = itemId;
+            this.filename = filename;
+            this.mode = mode;
+            this.bytes = bytes;
+        }
+    }
+
+    public PdfBytes readBytes(String id) throws IOException {
+        if (id == null || id.isEmpty()) throw new UserError("Missing PDF id");
+        Map<String, Object> rec;
+        synchronized (lock) {
+            Data d = load();
+            rec = find(d, id);
+        }
+        String itemId = rec.get("itemId") instanceof String ? (String) rec.get("itemId") : "";
+        String filename = rec.get("filename") instanceof String ? (String) rec.get("filename") : "file.pdf";
+        String mode = rec.get("mode") instanceof String ? (String) rec.get("mode") : "";
+        String raw = rec.get("path") instanceof String ? (String) rec.get("path") : "";
+        if (raw.isEmpty()) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
+        Path path;
+        try { path = Path.of(raw); } catch (Exception e) { throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404); }
+        if (!Files.isRegularFile(path)) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
+        if ("copy".equals(mode) && !isManaged(path)) throw new UserError("The stored copy is outside the zotlet files folder");
+        try {
+            if (Files.size(path) > MAX_PDF_BYTES) throw new UserError("The PDF is too large (300 MB at most)", 413);
+            return new PdfBytes(id, itemId, filename, mode, Files.readAllBytes(path));
+        } catch (NoSuchFileException e) {
+            throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
+        }
+    }
+
+    /** Replace a stored copy's bytes atomically. Linked files are never modified or deleted. */
+    public Map<String, Object> overwriteCopy(String id, byte[] bytes) throws IOException {
+        if (id == null || id.isEmpty()) throw new UserError("Missing PDF id");
+        assertPdf(bytes, MAX_PDF_BYTES);
+        synchronized (lock) {
+            Data d = load();
+            Map<String, Object> rec = find(d, id);
+            String mode = rec.get("mode") instanceof String ? (String) rec.get("mode") : "";
+            String raw = rec.get("path") instanceof String ? (String) rec.get("path") : "";
+            if (!"copy".equals(mode)) throw new UserError("Only stored copies can be saved in place. Linked files are never modified.");
+            if (raw.isEmpty()) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
+            Path path;
+            try { path = Path.of(raw); } catch (Exception e) { throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404); }
+            if (!Files.isRegularFile(path)) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
+            if (!isManaged(path)) throw new UserError("The stored copy is outside the zotlet files folder");
+            Store.writeAtomic(path, bytes, false);
+            return Json.obj("ok", true, "file", view(rec, flag(rec.get("primary"))));
+        }
+    }
+
     /** Open the primary PDF. A missing file is reported; the opener is not called. */
     public Map<String, Object> open(String itemId, Opener opener) throws Exception {
         Map<String, Object> rec;

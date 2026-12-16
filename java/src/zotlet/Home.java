@@ -7,11 +7,11 @@ import java.nio.file.Paths;
 
 /**
  * Where zotlet's own files are: the web page, the built-in styles, the locale, citeproc-js, the
- * Word templates and the WPS add-in. In a release they sit next to lib/zotlet.jar; in the source tree
+ * Word templates, the WPS add-in and the PDF reader (ocrp). In a release they sit next to lib/zotlet.jar; in the source tree
  * they are in the repository (citeproc in java/build, downloaded by scripts/build-java.sh).
  */
 public final class Home {
-    public final Path root, pub, styles, locale, citeproc, word, wps;
+    public final Path root, pub, styles, locale, citeproc, word, wps, ocrp;
 
     private Home(Path root) {
         this.root = root;
@@ -22,6 +22,7 @@ public final class Home {
             root.resolve("java").resolve("build").resolve("citeproc").resolve("citeproc_commonjs.js"));
         this.word = Files.isDirectory(root.resolve("word")) ? root.resolve("word") : root.resolve("java").resolve("word");
         this.wps = Files.isDirectory(root.resolve("wps")) ? root.resolve("wps") : root.resolve("java").resolve("wps");
+        this.ocrp = Files.isDirectory(root.resolve("ocrp")) ? root.resolve("ocrp") : root.resolve("java").resolve("ocrp");
     }
 
     private static Path first(Path... options) {
@@ -47,7 +48,7 @@ public final class Home {
     }
 
     public void check() {
-        for (Path p : new Path[]{pub.resolve("index.html"), locale, citeproc}) {
+        for (Path p : new Path[]{pub.resolve("index.html"), locale, citeproc, ocrp.resolve("index.html")}) {
             if (!Files.isRegularFile(p)) throw new IllegalStateException("zotlet is incomplete: " + p + " is missing");
         }
     }
