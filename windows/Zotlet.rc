@@ -1,0 +1,36 @@
+// Zotlet.exe resources: the icon, the version block (version substituted by scripts/package-win.sh)
+// and the DPI-aware manifest. Compiled with `zig rc` into Zotlet.res and linked into Zotlet.exe.
+#include <winver.h>
+
+IDI_APPICON ICON "Zotlet.ico"
+
+1 24 "Zotlet.manifest"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION 1,4,0,0
+ PRODUCTVERSION 1,4,0,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904b0"
+        BEGIN
+            VALUE "CompanyName", "Jieqiang He"
+            VALUE "FileDescription", "zotlet - a tiny local reference manager"
+            VALUE "FileVersion", "__VERSION__"
+            VALUE "InternalName", "Zotlet"
+            VALUE "LegalCopyright", "MIT License. (c) 2026 Jieqiang He"
+            VALUE "OriginalFilename", "Zotlet.exe"
+            VALUE "ProductName", "zotlet"
+            VALUE "ProductVersion", "__VERSION__"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

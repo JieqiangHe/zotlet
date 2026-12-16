@@ -2,6 +2,20 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.4.0 — 2026-12-17
+
+- New self-contained **Windows** apps for x64 and arm64: `Zotlet-<version>-windows-<arch>.zip` holds
+  `Zotlet.exe` (a native WebView2 shell, cross-compiled with zig, no MinGW runtime DLLs), the pinned
+  `WebView2Loader.dll`, the same `app\` payload as the macOS app and a `jlink` runtime sliced from pinned
+  Temurin 21.0.12.1 — Windows 10+, no Java or Node install needed. The universal zip stays Java-free.
+- The Windows shell mirrors Zotlet.app: Library (Ctrl+1) and Reader (Ctrl+2) windows, a `[z]` tray icon
+  (Open Library / Open Reader / Show ~/.zotlet / View Log / Quit), closing a window keeps citing alive,
+  downloads ask where to save, and quitting runs `window.__zotletFlush()` first (2.5 s guard) before the
+  child JVM is stopped. A second launch brings the running window back.
+- `word-win.ps1` no longer fails when Java runs without a console (`CREATE_NO_WINDOW`).
+- The release workflow builds the Windows zips on `ubuntu-latest` (zig + pinned Temurin) and publishes all
+  four artifacts together.
+
 ## 1.3.0 — 2026-12-16
 
 - Notes, translations, Q&A and screenshots are saved directly into the stored PDF

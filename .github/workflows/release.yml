@@ -34,9 +34,33 @@ jobs:
         with:
           name: Zotlet-dmg
           path: dist/Zotlet-*-macos-arm64.dmg
+  windows:
+    name: Windows x64 and arm64 zips
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: goto-bus-stop/setup-zig@v2
+        with:
+          version: 0.13.0
+      - run: sudo apt-get update && sudo apt-get install -y librsvg2-bin
+      - name: Build the Windows shells
+        run: |
+          sh scripts/build-java.sh
+          sh scripts/package-win.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zotlet-windows-zips
+          path: dist/Zotlet-*-windows-*.zip
   release:
     name: Publish
-    needs: macos-arm64
+    needs: [macos-arm64, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -59,6 +83,10 @@ jobs:
         with:
           name: Zotlet-dmg
           path: dist
+      - uses: actions/download-artifact@v4
+        with:
+          name: Zotlet-windows-zips
+          path: dist
       - name: Release notes from CHANGELOG.md
         run: |
           awk -v v="$VERSION" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
@@ -71,5 +99,6 @@ jobs:
             gh release edit "v$VERSION" --title "zotlet $VERSION" --notes-file notes.md
           else
             gh release create "v$VERSION" "dist/zotlet-$VERSION.zip" "dist/Zotlet-$VERSION-macos-arm64.dmg" \
+              "dist/Zotlet-$VERSION-windows-x64.zip" "dist/Zotlet-$VERSION-windows-arm64.zip" \
               --target "$GITHUB_SHA" --title "zotlet $VERSION" --notes-file notes.md
           fi
