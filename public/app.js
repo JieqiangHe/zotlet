@@ -1739,11 +1739,20 @@ function reveal(...ids) {
 
 // ---------- theme ----------
 
-$('btn-theme').addEventListener('click', () => {
-  const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'
-  document.documentElement.dataset.theme = next
-  store.set('zotlet-theme', next)
-})
+/** The light / dark switch in the top bar (two buttons in one segmented control, as svgcase). */
+function applyTheme(theme) {
+  document.documentElement.dataset.theme = theme
+  store.set('zotlet-theme', theme)
+  for (const [id, name] of [['btn-theme-light', 'light'], ['btn-theme-dark', 'dark']]) {
+    const button = $(id)
+    if (button) button.setAttribute('aria-pressed', String(theme === name))
+  }
+  const thumb = document.querySelector('#theme-seg .seg-thumb')
+  if (thumb) thumb.style.transform = theme === 'dark' ? 'translateX(28px)' : ''
+}
+$('btn-theme-light').addEventListener('click', () => applyTheme('light'))
+$('btn-theme-dark').addEventListener('click', () => applyTheme('dark'))
+applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
 
 // ---------- about ----------
 

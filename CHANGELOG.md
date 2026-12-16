@@ -2,6 +2,13 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.1 — 2026-12-16
+
+- The top bar is one toolbar in the style of svgcase: each control is a recessed 30px track holding a
+  raised 24px button — Add references, the search field, Styles · Export · About · GitHub, and a
+  light/dark switch (two icons with a sliding thumb) — on a 48px bar. The big blue Add references
+  button and the two-column top bar are gone; the sidebar's bottom bar matches the 48px height.
+
 ## 1.1.0 — 2026-12-16
 
 - The bottom version bar (and the blank strip under the list) is gone; the list panel now reaches the

@@ -27,6 +27,16 @@
   --chip-text: #1453b0;
   --chip-border: #c2d7fc;
   --shadow: 0 6px 24px rgb(31 30 28 / 0.12), 0 1px 3px rgb(31 30 28 / 0.08);
+  /* Segmented controls in the top bar (as svgcase): a recessed track (--seg-track) holding raised
+     buttons (--seg-btn, --seg-btn-shadow); the active one is a tinted raised thumb (--seg-on / --seg-onb). */
+  --seg-track: #ebe8e1;
+  --seg-track-border: #d5d0c3;
+  --seg-btn: #faf9f6;
+  --seg-btn-shadow: 0 1px 2px rgb(31 30 28 / 0.14);
+  --seg-btn-hover: #f1eee7;
+  --seg-on: #e8f0fe;
+  --seg-onb: #1a73e8;
+  --seg-text: #57554f;
   --backdrop: rgb(31 30 28 / 0.28);
   --radius: 4px;
   --radius-lg: 6px;
@@ -64,6 +74,14 @@
   --chip-text: #8bb8ff;
   --chip-border: #3d5a8a;
   --shadow: 0 8px 30px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
+  --seg-track: #1b1b1a;
+  --seg-track-border: #3a3936;
+  --seg-btn: #30302e;
+  --seg-btn-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+  --seg-btn-hover: #3a3a38;
+  --seg-on: #2a3a52;
+  --seg-onb: #4c8df6;
+  --seg-text: #c3c1b8;
   --backdrop: rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
@@ -149,35 +167,63 @@ kbd {
 }
 
 /* ---------- top bar ---------- */
-/* Two columns that line up with the panes below: "New" above the projects, search at the list's
-   left edge, actions at its right edge. */
-.topbar {
-  display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center;
-  height: 44px; background: var(--panel); border-bottom: 1px solid var(--border);
-}
-.topbar-side { display: flex; align-items: center; height: 100%; padding: 0 8px; border-right: 1px solid var(--border); }
-.topbar-side #btn-new { width: 100%; justify-content: center; }
-.topbar-main { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; }
+/* One toolbar as in svgcase: a 30px-high recessed track per control holding a raised 24px button
+   (.seg / .seg-btn). Left: Add references, then the search field; right: Styles · Export · About ·
+   GitHub · the light / dark switch. */
+.topbar { flex: none; height: 48px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.topbar-inner { display: flex; align-items: center; gap: 10px 16px; height: 100%; padding: 0 12px; }
+.topbar-left { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
 .topbar-actions { display: flex; align-items: center; gap: 6px; flex: none; }
-.topbar-actions .btn:not(.icon) { width: 78px; padding: 0 8px; } /* Styles, Export, About: one equal width */
-.topbar-sep { width: 1px; height: 18px; margin: 0 2px; background: var(--border); }
-/* Search: a soft filled field that gains the accent ring on focus. */
+.seg {
+  position: relative; display: inline-flex; align-items: center; flex: none;
+  height: 30px; padding: 2px;
+  border: 1px solid var(--seg-track-border); border-radius: 7px; background: var(--seg-track);
+  user-select: none;
+}
+.seg-thumb {
+  position: absolute; top: 2px; bottom: 2px; left: 2px; width: 28px;
+  border-radius: 5px; background: var(--seg-on); box-shadow: inset 0 0 0 1px var(--seg-onb);
+  pointer-events: none; z-index: 0;
+  transition: transform .2s cubic-bezier(.2, .8, .2, 1);
+}
+/* Over the sliding thumb the pressed icon is a see-through button: the thumb is its background. */
+.seg-icon button { width: 28px; padding: 0; background: transparent; box-shadow: none; }
+.seg-icon button:hover { background: var(--seg-btn-hover); }
+.seg-icon button[aria-pressed="true"] { background: transparent; color: var(--accent-ink); font-weight: 600; }
+.seg-icon button[aria-pressed="true"]:hover { background: transparent; }
+.seg button, .seg-btn {
+  position: relative; z-index: 1;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 24px; padding: 0 10px; border: 0; border-radius: 5px;
+  background: var(--seg-btn); box-shadow: var(--seg-btn-shadow);
+  color: var(--seg-text); font: 500 12px/1.35 var(--font); text-decoration: none; white-space: nowrap;
+  cursor: pointer; transition: background-color .15s, color .15s;
+}
+.seg button:hover, .seg-btn:hover { background: var(--seg-btn-hover); color: var(--text); }
+.seg button:focus-visible, .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg button svg, .seg-btn svg { width: 13.5px; height: 13.5px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.seg-btn svg.fill { fill: currentColor; stroke: none; }
+.seg-single .seg-btn { padding: 0 9px; }
+.seg-add svg { stroke: var(--accent); stroke-width: 1.8; }
+.seg-single .seg-link { width: 28px; padding: 0; }
+.topbar-actions > .seg:nth-child(2) .seg-btn, .topbar-actions > .seg:nth-child(3) .seg-btn { width: 62px; padding: 0; } /* Export, About: one width */
+/* Search: a recessed track that gains the accent ring on focus. */
 .search {
   position: relative; display: flex; align-items: center;
-  flex: 0 1 480px; min-width: 140px;
+  flex: 0 1 420px; min-width: 140px; height: 30px;
 }
 .search > .i { position: absolute; left: 10px; color: var(--muted); pointer-events: none; transition: color .12s; }
 .search input {
   height: 30px; padding-left: 32px; padding-right: 34px;
-  border-color: transparent; border-radius: var(--radius-lg);
-  background: var(--hover); transition: background-color .12s, border-color .12s, box-shadow .12s;
+  border-color: var(--seg-track-border); border-radius: 7px;
+  background: var(--seg-track); transition: background-color .12s, border-color .12s, box-shadow .12s;
 }
 .search input:hover { border-color: var(--border-strong); }
 .search input:focus { background: var(--panel); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .search:focus-within > .i { color: var(--accent); }
 .search input::placeholder { color: var(--muted); }
 .search input::-webkit-search-cancel-button { display: none; }
-.search kbd { position: absolute; right: 8px; pointer-events: none; border-color: var(--border-strong); background: var(--panel); }
+.search kbd { position: absolute; right: 7px; pointer-events: none; border-color: var(--seg-track-border); background: var(--seg-btn); color: var(--seg-text); }
 .search input:focus ~ kbd, .search input:not(:placeholder-shown) ~ kbd { display: none; }
 .search-clear {
   position: absolute; right: 5px; display: flex; align-items: center; justify-content: center;
@@ -270,7 +316,7 @@ kbd {
 .sidebar-actions {
   /* Same height as the top bar, buttons the same size as every other control. */
   display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center;
-  flex: none; height: 44px; padding: 0 8px; border-top: 1px solid var(--border); background: var(--panel);
+  flex: none; height: 48px; padding: 0 8px; border-top: 1px solid var(--border); background: var(--panel);
 }
 .sidebar-actions .btn { width: 100%; padding: 0 4px; }
 
@@ -456,7 +502,7 @@ kbd {
   #list-hint { display: none; }
 }
 @media (max-width: 860px) {
-  .topbar { grid-template-columns: 180px minmax(0, 1fr); }
+  .topbar-inner { padding: 0 8px; gap: 8px; }
   .search { min-width: 100px; }
     .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px; }
   .row > :nth-child(5) { display: none; }

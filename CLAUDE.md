@@ -55,17 +55,17 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   inspired by Claude's interface: warm neutral canvas and a blue accent (svguest's main colour: #1a73e8 light /
   #4c8df6 dark, with the darker/lighter ink #1453b0 / #8bb8ff for text on tints), in light and dark.
   No app name or wordmark in the page. Since 1.1.0 (the user: "主题的边上应该加上About以及github的logo",
-  like svguest) an **About** button and a GitHub mark link sit next to the theme toggle.
+  like svguest) an **About** button and a GitHub mark link sit next to the light/dark switch.
 
 - Density:
   Compact enough for personal daily use, but not so small that text becomes hard to read.
   Medium-compact sizing is preferred.
 
-- Dark mode: toggle in the top bar, persisted in localStorage.
+- Dark mode: light / dark switch in the top bar, persisted in localStorage.
 
-- Top bar: clean and ordered (Add references, Search, Styles, Export, About, GitHub link, theme toggle), aligned with
-  the panes below. Keep the UI minimal: writing happens in the word processor, zotlet only collects,
-  cites and exports.
+- Top bar: one toolbar in the style of svgcase — Add references, Search, Styles, Export, About,
+  GitHub link, light/dark switch. Keep the UI minimal: writing happens in the word processor, zotlet
+  only collects, cites and exports.
 
 - List columns (Title, Authors, Year, Journal, Added) sort by clicking the header; Added = import time.
 
@@ -521,15 +521,19 @@ the sandbox could not test it either), so references come in through what CNKI /
 - Look: warm neutral canvas (`--bg`), warm off-white panels, blue accent (`--accent`, #1a73e8 light /
   #4c8df6 dark, matching svguest; `--accent-hover` #1765cc / #619bf7, `--accent-ink` #1453b0 / #8bb8ff for accent text
   on soft tints, `--accent-soft` #e8f0fe / #2a3a52, chips in the same blue), 1px borders, 4px radius (6px panels/menus), 12px base font, 28px controls, 30px rows,
-  44px top bar. Text colors keep ≥ 4.5:1 contrast (muted ≈ 4.5). Every color is a CSS variable in
+  48px top bar, 30px rows. Text colors keep ≥ 4.5:1 contrast (muted ≈ 4.5). Every color is a CSS variable in
   `:root` and overridden in `:root[data-theme="dark"]` (toast and on-danger colors included) —
-  never hard-code colors in rules.
-- Top bar = a grid matching the layout: a 220px column above the sidebar holding **Add references**
-  (`#btn-new`, full width), then Search starting at the list panel's left edge, a spacer, and
-  Styles · Export · About · | · GitHub mark · theme ending at the panel's right edge (1.1.0, the user asked
-  to order it: text buttons together, then a divider, then the two icon buttons; Styles / Export / About
-  are the same width, 78px). `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`,
-  `btn-export`, `btn-about`, `btn-github`, `btn-theme`), the equal widths, the divider and the alignment. Keep `.topbar` and `.layout` column widths in sync (220px; 180px ≤ 860px).
+  never hard-code colors in rules. The segmented controls have their own track / button variables
+  (`--seg-track`, `--seg-btn`, `--seg-on` / `--seg-onb`, …; svgcase's palette).
+- Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"): one 48px toolbar
+  (`.topbar-inner`, flex), not a grid: left `#btn-new` Add references, then the search field; right
+  Styles · Export · About · GitHub · the light/dark switch (`#theme-seg`), ending at the panel's right
+  edge. Every control is svgcase's segmented control: a 30px recessed track (`.seg`) holding a raised
+  24px button (`.seg-btn` / `.seg button`, shadow, hover); the switch is two 28px icon buttons with a
+  sliding `.seg-thumb` (28px, accent-soft, accent outline) moved by `applyTheme()`; `aria-pressed`
+  marks the current theme. `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`,
+  `btn-export`, `btn-about`, `btn-github`, `btn-theme-light`, `btn-theme-dark`), the 30px / 24px tracks
+  and the alignment. `.layout` still has the 220px sidebar (180px ≤ 860px).
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
   processor), the status bar, the export format menu, and Clear selection (Esc clears).
   **1.1.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip
@@ -550,9 +554,9 @@ the sandbox could not test it either), so references come in through what CNKI /
   sixth column; picker rows keep five.
 - Project actions are three direct buttons at the bottom of the sidebar; Rename/Delete are disabled
   when no project is selected. No overflow menus for them (they can get clipped).
-- Buttons are uniform: every toolbar / sidebar button is a full 28px control (`.btn`; `.btn.sm` only
-  inside the list's selection bar and dialogs). The project buttons are text-only, equal width, in a
-  44px bar that mirrors the top bar; Styles and Export share a min width.
+- Buttons are uniform: every sidebar / dialog button is a full 28px control (`.btn`; `.btn.sm` only
+  inside the list's selection bar and dialogs); the top bar uses the segmented controls above. The
+  project buttons are text-only, equal width, in a 48px bar that mirrors the top bar.
 - Export scope: the selection if any, else everything currently visible (library, project, or
   search results); shown in the Export button's tooltip and the toast. Export is one zip
   (`Export.toZip`: RIS + CSL JSON + BibTeX + README). Dropping a CSL JSON file imports it

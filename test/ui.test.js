@@ -116,27 +116,21 @@ async function movedToast(page, text) {
 }
 
 test('library loads with the top bar in the required order', { skip }, async () => {
-  const order = await page.$$eval('.topbar .btn, .topbar .search', (nodes) => nodes.map((n) => n.id || n.className))
-  assert.deepEqual(order, ['btn-new', 'search', 'btn-styles', 'btn-export', 'btn-about', 'btn-github', 'btn-theme'])
-  const textWidths = await page.$$eval('#btn-styles, #btn-export, #btn-about', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().width)))
-  assert.equal(new Set(textWidths).size, 1, `the three text buttons have one equal width: ${textWidths}`)
-  const separated = await page.evaluate(() => {
-    const sep = document.querySelector('.topbar-sep').getBoundingClientRect()
-    const about = document.getElementById('btn-about').getBoundingClientRect()
-    const gh = document.getElementById('btn-github').getBoundingClientRect()
-    return sep.left >= about.right && sep.right <= gh.left
-  })
-  assert.ok(separated, 'the divider sits between the text buttons and the icon buttons')
+  const order = await page.$$eval('.topbar .seg-btn, .topbar .search, .topbar #theme-seg button', (nodes) => nodes.map((n) => n.id || n.className))
+  assert.deepEqual(order, ['btn-new', 'search', 'btn-styles', 'btn-export', 'btn-about', 'btn-github', 'btn-theme-light', 'btn-theme-dark'])
+  // Every control is a 30px recessed track with a 24px raised button, like svgcase's toolbar.
+  const shape = await page.$$eval('.topbar .seg', (segs) => segs.map((s) => [Math.round(s.getBoundingClientRect().height), Math.round(s.firstElementChild.getBoundingClientRect().height)]))
+  assert.ok(shape.length >= 6 && shape.every(([track, btn]) => track === 30 && btn === 24), `tracks 30px, buttons 24px: ${JSON.stringify(shape)}`)
   assert.equal(await page.$('.brand'), null, 'no name wordmark in the top bar')
   assert.equal(await page.getAttribute('#btn-github', 'href'), 'https://github.com/JieqiangHe/zotlet')
   assert.equal(await page.getAttribute('#btn-github', 'target'), '_blank')
   assert.equal(await page.getAttribute('#btn-github', 'rel'), 'noopener')
-  // New sits above the projects; search starts at the list panel's left edge.
+  // Add references first, then the search field; the switch ends at the list panel's right edge.
   const box = (sel) => page.$eval(sel, (n) => n.getBoundingClientRect().toJSON())
-  const [sidebar, panel, search, theme] = await Promise.all(['.sidebar', '.panel', '.search', '#btn-theme'].map(box))
-  assert.ok(Math.abs(search.left - panel.left) <= 1, `search ${search.left} vs panel ${panel.left}`)
+  const [panel, search, theme, add] = await Promise.all(['.panel', '.search', '#theme-seg', '#btn-new'].map(box))
   assert.ok(Math.abs(theme.right - panel.right) <= 1, `theme ${theme.right} vs panel ${panel.right}`)
-  assert.ok((await box('#btn-new')).right <= sidebar.right)
+  assert.ok(search.left > add.right, 'Add references, then the search field')
+  assert.equal(Math.round((await box('.topbar')).height), 48)
   assert.equal((await page.$$('.statusbar, #style-select, #btn-bib')).length, 0, 'removed for simplicity')
   assert.equal((await rowTitles()).length, 2)
   assert.equal(await page.textContent('#count-all'), '2')
@@ -258,16 +252,20 @@ test('search filters the list and shows an empty state', { skip }, async () => {
   assert.equal(await page.getAttribute('#search', 'placeholder'), 'Search all references…')
 })
 
-test('dark mode toggle persists across reloads', { skip }, async () => {
+test('dark mode switch persists across reloads', { skip }, async () => {
   const theme = () => page.evaluate(() => document.documentElement.dataset.theme)
+  const pressed = () => page.$$eval('#theme-seg button', (bs) => bs.map((b) => b.getAttribute('aria-pressed')))
   const start = await theme()
-  await page.click('#btn-theme')
+  assert.deepEqual(await pressed(), start === 'dark' ? ['false', 'true'] : ['true', 'false'], 'the current theme is the pressed button')
+  await page.click(`#${start === 'dark' ? 'btn-theme-light' : 'btn-theme-dark'}`)
   const flipped = await theme()
   assert.notEqual(flipped, start)
+  assert.deepEqual(await pressed(), flipped === 'dark' ? ['false', 'true'] : ['true', 'false'])
   await page.reload()
   await page.waitForSelector('.rows .row')
   assert.equal(await theme(), flipped)
-  if (flipped !== 'dark') await page.click('#btn-theme')
+  assert.deepEqual(await pressed(), flipped === 'dark' ? ['false', 'true'] : ['true', 'false'], 'the switch shows the stored theme after a reload')
+  if (flipped !== 'dark') await page.click('#btn-theme-dark')
   await shot('08-dark')
   await page.click('#btn-new')
   await page.click('[data-tab="manual"]')
