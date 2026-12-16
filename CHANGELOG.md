@@ -2,6 +2,13 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.6 — 2026-12-16
+
+- The **About** dialog is svguest's compact card now: 276px, centered, logo and a copyable version
+  chip, a one-line description, GitHub · Releases · License links and small thanks/license lines.
+- The GitHub mark and the light/dark button moved to the right of the search field, at the far right
+  of the top bar.
+
 ## 1.1.5 — 2026-12-16
 
 - The top bar lines up with the panes below again: the logo sits in a 220px sidebar column (its left

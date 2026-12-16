@@ -150,7 +150,8 @@ kbd {
 
 /* ---------- top bar ---------- */
 /* A compact 32px menu bar as in svguest (#mMenuBar): the logo, flat 24px buttons and two short
-   separators on the left; the search field alone at the far right (margin-left: auto). */
+   separators on the left; the search field pushed to the right (margin-left: auto), then the GitHub
+   mark and the light/dark button at the far right. */
 .topbar {
   display: flex; align-items: center; gap: 3px; flex: none;
   height: 32px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--border);
@@ -173,7 +174,7 @@ kbd {
 .tbtn-add svg { stroke: var(--accent); stroke-width: 1.8; }
 .tbtn-add:hover { background: var(--accent-soft); color: var(--accent-ink); }
 .tbtn-icon { width: 24px; padding: 0; }
-/* Search: a compact field alone at the far right (svguest's #mKb). */
+/* Search: a compact field at the right, before the GitHub mark and the theme button. */
 .search {
   position: relative; display: flex; align-items: center;
   margin-left: auto; height: 24px; flex: 0 1 230px; min-width: 108px;
@@ -562,11 +563,32 @@ body.pick.done .pick-foot, body.pick.done .topbar > * { display: none; }
 .pick-option { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; color: var(--text-2); cursor: pointer; }
 .pick-option span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-option:has(input:disabled) { color: var(--muted); cursor: default; }
-/* About dialog */
-.about-head { margin: 0; display: flex; align-items: baseline; gap: 6px; font-size: 14px; }
-.about-text { margin: 0; }
-.about-links { margin: 0; }
-.about-links a { color: var(--accent-ink); text-decoration: none; }
-.about-links a:hover { text-decoration: underline; }
-.about-credits { margin: 0; font-size: 11px; }
+/* About dialog: the compact centered card of svguest's #mAbout (logo + copyable version, links,
+   small meta lines), not a full dialog with a header and footer. */
+#about-dialog {
+  --ab-on: #1a73e816; --ab-onfg: #1453b0;
+  width: min(276px, calc(100vw - 24px)); max-height: calc(100dvh - 24px);
+  border: 0; border-radius: 11px; background: var(--panel); box-shadow: var(--shadow);
+}
+:root[data-theme="dark"] #about-dialog { --ab-on: #4c8df61f; --ab-onfg: #8bb8ff; }
+#about-dialog::backdrop { background: var(--backdrop); backdrop-filter: blur(1.5px); }
+#about-dialog:focus { outline: none; }
+#about-dialog[open] { animation: aboutIn .18s cubic-bezier(.2, .8, .2, 1); }
+@keyframes aboutIn { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+#about-dialog .ab-shell { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; padding: 16px 14px 14px; background: var(--panel); font-size: 11px; line-height: 1.45; overflow-y: auto; max-height: calc(100dvh - 24px); }
+#about-dialog .ab-x { position: absolute; top: 7px; right: 7px; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--muted); font-size: 15px; line-height: 1; display: grid; place-items: center; cursor: pointer; }
+#about-dialog .ab-x:hover { background: var(--hover); color: var(--text); }
+#about-dialog .ab-head { display: flex; align-items: center; justify-content: center; gap: 6px; }
+#about-dialog .ab-logo { display: inline-flex; align-items: center; color: var(--text); }
+#about-dialog .ab-logo svg { height: 20px; width: auto; display: block; }
+#about-dialog .ab-ver { padding: 2px 5px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); font: inherit; font-size: 11px; line-height: 1.2; font-variant-numeric: tabular-nums; cursor: pointer; transition: background-color .12s, color .12s; }
+#about-dialog .ab-ver:hover { background: var(--hover); color: var(--text); }
+#about-dialog .ab-ver.hi { background: var(--ab-on); color: var(--ab-onfg); }
+#about-dialog .ab-desc { margin: 8px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--text-2); }
+#about-dialog .ab-links { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 2px 4px; margin-top: 9px; font-size: 10.5px; color: var(--muted); }
+#about-dialog .ab-links a { padding: 1px 0; border: 0; border-radius: 4px; background: none; color: var(--text-2); font: inherit; font-size: 10.5px; text-decoration: none; transition: color .1s; }
+#about-dialog .ab-links a:hover { color: var(--ab-onfg); text-decoration: underline; }
+#about-dialog .ab-meta { display: flex; flex-direction: column; gap: 1px; margin-top: 11px; font-size: 10px; color: var(--muted); line-height: 1.45; }
+#about-dialog .ab-meta a { color: var(--text-2); text-decoration: none; }
+#about-dialog .ab-meta a:hover { color: var(--text); text-decoration: underline; }
 .pick-chosen { min-height: 22px; }

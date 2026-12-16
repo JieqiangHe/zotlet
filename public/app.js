@@ -1758,10 +1758,17 @@ applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light',
 
 // ---------- about ----------
 
+function aboutVersion() { return state.version ? `v${state.version}` : '' }
 $('btn-about').addEventListener('click', () => {
-  $('about-version').textContent = state.version || ''
+  $('about-version').textContent = aboutVersion()
   const dialog = $('about-dialog')
   if (!dialog.open) dialog.showModal()
+})
+$('about-version').addEventListener('click', async () => {
+  const text = `zotlet ${state.version || ''}`.trim(), button = $('about-version')
+  try { await navigator.clipboard.writeText(text) } catch { return }
+  button.textContent = 'Copied'; button.classList.add('hi')
+  setTimeout(() => { button.textContent = aboutVersion(); button.classList.remove('hi') }, 1200)
 })
 
 // ---------- keyboard ----------

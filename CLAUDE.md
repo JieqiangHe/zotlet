@@ -512,8 +512,11 @@ the sandbox could not test it either), so references come in through what CNKI /
   styles cannot be removed or replaced. Styles are checked with citeproc before they are saved.
 - No app name or brand wordmark in the UI (no favicon, no name in the top bar). The GitHub mark link
   (`.i.fill` icon, opens the repository in a new tab) and the About button are the exception by the
-  user's request (1.1.0); About opens `#about-dialog` (name, version from `state.version`, GitHub
-  link, license and credits), written like svguest's About.
+  user's request (1.1.0); About opens `#about-dialog`, redone in 1.1.6 as svguest's compact `#mAbout`
+  card: 276px, radius 11, centered, × close at the top right, logo lockup + a clickable version chip
+  (copies `zotlet <version>`, flashes `Copied`), one-line description, links GitHub · Releases ·
+  License, then tiny meta lines (Thanks to Zotero · CSL; citeproc-js/Rhino/CSL/Word templates
+  licenses; © 2026 Jieqiang He · MIT).
 
 ## UI conventions
 
@@ -530,18 +533,19 @@ the sandbox could not test it either), so references come in through what CNKI /
 - Top bar (compact layout, the user's spec: "Web UI 顶部区域重构为与 svguest 菜单栏（#mMenuBar）完全一致的
   紧凑布局"): a single flex row 32px high (`gap: 3px; padding: 0 6px`), not a grid. Left to right:
   `.brand` (logo lockup, 16px high, padding 0 6px), a short `.topbar-sep`, `#btn-new` (+ Add
-  references, accent-ink, hover accent-soft), `#btn-styles`, `#btn-export`, `#btn-about`, a second
-  `.topbar-sep`, `#btn-github`, `#btn-theme` (one 24×24 button toggling light ↔ dark: `.only-light`
+  references, accent-ink, hover accent-soft), `#btn-styles`, `#btn-export`, `#btn-about`, then the
+  `<label class="search">` pushed right with `margin-left: auto` (height 24px, `flex: 0 1 230px`,
+  input 24px, 1px border radius 6, `--panel-2`, 13px icon at left 8px, `kbd` 15px high, clear 18×18),
+  then the second `.topbar-sep`, `#btn-github` and `#btn-theme` at the far right (the user: "github和主题
+  放在search的right side"). `#btn-theme` is one 24×24 button toggling light ↔ dark: `.only-light`
   shows the moon in light theme, `.only-dark` the sun in dark; `dataset.themeState`, `aria-label` and
-  `title` updated by `applyTheme()` in app.js; `theme.js` still sets the theme before paint). Buttons
-  are `.tbtn` (24px high, flat, radius 5px, 12px; `.tbtn-icon` 24×24; hover `var(--hover)`). The
-  `<label class="search">` is the last child with `margin-left: auto` (height 24px, `flex: 0 1 230px`,
-  input 24px, 1px border radius 6, `--panel-2`, 13px icon at left 8px, `kbd` 15px high, clear 18×18).
-  `test/ui.test.js` asserts the order (`btn-new`, `btn-styles`, `btn-export`, `btn-about`,
-  `btn-github`, `btn-theme`, `search`), 32px bar, 24px buttons, 16px logo, the search field alone at
-  the right (`topbar.right - search.right <= 8`) and the panel seamless against sidebar and window
-  bottom. `body.pick .topbar` keeps the picker's own 38px bar and `body.pick .search { margin-left: 0;
-  flex: 1 1 360px }`.
+  `title` updated by `applyTheme()` in app.js; `theme.js` still sets the theme before paint. Buttons
+  are `.tbtn` (24px high, flat, radius 5px, 12px; `.tbtn-icon` 24×24; hover `var(--hover)`).
+  `test/ui.test.js` asserts the order (`btn-new`, `btn-styles`, `btn-export`, `btn-about`, `search`,
+  `btn-github`, `btn-theme`), 32px bar, 24px buttons, 16px logo, GitHub and theme to the right of the
+  search field with the theme button at the right edge (`topbar.right - theme.right <= 8`), and the
+  panel seamless against sidebar and window bottom. `body.pick .topbar` keeps the picker's own 38px
+  bar and `body.pick .search { margin-left: 0; flex: 1 1 360px }`.
 - Seamless panes: `.main { padding: 0 }`, `.panel { border: 0; border-radius: 0 }`, `.layout` sidebar
   column 196px (168px ≤ 860px); listbar 28px, `#view-title` 12px/600, `.btn.sm` 22px, `.row.head`
   26px, `--row` 28px, `.nav` padding 6px, `.nav-item` 26px, `.sidebar-actions` 36px (buttons 24px).
