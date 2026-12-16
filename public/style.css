@@ -167,15 +167,16 @@ kbd {
 }
 
 /* ---------- top bar ---------- */
-/* One 48px toolbar as in svguest: the logo, Add references, the search field, then flat text buttons
-   (hover shows a tint) and icon buttons; only the search field and the light/dark switch (svgcase's
-   segmented control) have a track of their own. */
-.topbar { flex: none; height: 48px; background: var(--panel); border-bottom: 1px solid var(--border); }
-.topbar-inner { display: flex; align-items: center; gap: 10px 16px; height: 100%; padding: 0 12px; }
-.topbar-left { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
-.topbar-actions { display: flex; align-items: center; gap: 4px; flex: none; }
-.brand { display: inline-flex; align-items: center; flex: none; margin-right: 6px; color: var(--text); }
+/* Two columns that line up with the panes below (as in 1.1.0): a 220px column above the sidebar
+   holding the logo, the main column starting at the list panel's left edge with Add references, the
+   search field and, at the right edge, the flat menu-bar buttons (svguest's look: hover tint, no
+   boxes) and the light/dark switch. */
+.topbar { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center; flex: none; height: 48px; background: var(--panel); border-bottom: 1px solid var(--border); }
+.topbar-side { display: flex; align-items: center; height: 100%; padding: 0 8px; border-right: 1px solid var(--border); }
+.brand { display: inline-flex; align-items: center; flex: none; color: var(--text); }
 .brand svg { height: 22px; width: auto; display: block; }
+.topbar-main { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; }
+.topbar-actions { display: flex; align-items: center; gap: 4px; flex: none; }
 .tbtn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   height: 30px; padding: 0 9px; border: 0; border-radius: 6px;
@@ -511,10 +512,11 @@ kbd {
   #list-hint { display: none; }
 }
 @media (max-width: 860px) {
-  .topbar-inner { padding: 0 8px; gap: 8px; }
+  .topbar { grid-template-columns: 180px minmax(0, 1fr); }
+  .topbar-main { padding: 0 12px; gap: 6px; }
   .tbtn { padding: 0 6px; }
   .brand svg { height: 20px; }
-  .search { min-width: 100px; }
+  .search { min-width: 80px; }
     .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px; }
   .row > :nth-child(5) { display: none; }
   .table .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px 146px; }

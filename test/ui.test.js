@@ -128,10 +128,13 @@ test('library loads with the top bar in the required order', { skip }, async () 
   assert.equal(await page.getAttribute('#btn-github', 'href'), 'https://github.com/JieqiangHe/zotlet')
   assert.equal(await page.getAttribute('#btn-github', 'target'), '_blank')
   assert.equal(await page.getAttribute('#btn-github', 'rel'), 'noopener')
-  // Add references first, then the search field; the switch ends at the list panel's right edge.
+  // The top bar lines up with the panes below: the logo with the sidebar items, Add references at the
+  // list panel's left edge, About at its right edge.
   const box = (sel) => page.$eval(sel, (n) => n.getBoundingClientRect().toJSON())
-  const [panel, search, about, add] = await Promise.all(['.panel', '.search', '#btn-about', '#btn-new'].map(box))
+  const [panel, search, about, add, brandBox, navBox] = await Promise.all(['.panel', '.search', '#btn-about', '#btn-new', '.brand', '.nav-section'].map(box))
   assert.ok(Math.abs(about.right - panel.right) <= 1, `About ${about.right} vs panel ${panel.right}`)
+  assert.ok(Math.abs(add.left - panel.left) <= 1, `Add references ${add.left} vs panel ${panel.left}`)
+  assert.ok(Math.abs(brandBox.left - navBox.left) <= 1, `logo ${brandBox.left} vs sidebar items ${navBox.left}`)
   assert.ok(search.left > add.right, 'Add references, then the search field')
   assert.equal(Math.round((await box('.topbar')).height), 48)
   assert.equal((await page.$$('.statusbar, #style-select, #btn-bib')).length, 0, 'removed for simplicity')

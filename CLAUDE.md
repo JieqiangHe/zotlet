@@ -527,18 +527,19 @@ the sandbox could not test it either), so references come in through what CNKI /
   `:root` and overridden in `:root[data-theme="dark"]` (toast and on-danger colors included) —
   never hard-code colors in rules. The segmented controls have their own track / button variables
   (`--seg-track`, `--seg-btn`, `--seg-on` / `--seg-onb`, …; svgcase's palette).
-- Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"; **1.1.4**, the user:
-  "现在最上方一行菜单栏感觉很不协调…学习一下别的软件"): one 48px toolbar (`.topbar-inner`, flex): left the
-  zotlet logo lockup (`.brand`), `#btn-new` Add references (accent text, flat), then the search field;
-  right Styles · Export · GitHub · the light/dark switch (`#theme-seg`) · About, ending at the panel's
-  right edge. The buttons are flat like svguest's menu bar (`.tbtn`: 30px, no border, hover tint;
-  Add references is accent-ink with the accent plus); only the search field (a recessed track) and the
+- Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"; **1.1.4**, "+ 显示一行菜单栏感觉很不协调…学习一下别的软件"; **1.1.5**, "都没有对齐"): a 48px bar that is a two-column
+  grid matching the layout below: a 220px `.topbar-side` above the sidebar (padding 8px, border-right
+  continuing the sidebar's) holding the zotlet logo lockup (`.brand`, 22px, left edge at 8px like the
+  sidebar items); then `.topbar-main` starting at the list panel's left edge: `#btn-new` Add references,
+  the search field, a spacer, and at the panel's right edge Styles · Export · GitHub · the light/dark
+  switch (`#theme-seg`) · About. The buttons are flat like svguest's menu bar (`.tbtn`: 30px, no
+  border, hover tint; Add references accent-ink with the accent plus); only the search field and the
   light/dark switch (svgcase's segmented control: 30px track, two 28×24 icon buttons, a sliding
   `.seg-thumb` moved by `applyTheme()`, `aria-pressed` on the current theme) have a track of their
   own. `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`, `btn-export`,
   `btn-github`, `btn-theme-light`, `btn-theme-dark`, `btn-about`), the flat 30px buttons, the 30/24
-  switch and the alignment (About at the panel's right edge). `.layout` still has the 220px sidebar
-  (180px ≤ 860px). `.layout` still has the 220px sidebar (180px ≤ 860px).
+  switch, the logo at the sidebar items' left edge, Add references at the panel's left edge and About at
+  its right edge. `.layout` and `.topbar` share the 220px sidebar column (180px ≤ 860px). `.layout` still has the 220px sidebar (180px ≤ 860px).
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
   processor), the status bar, the export format menu, and Clear selection (Esc clears).
   **1.1.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip

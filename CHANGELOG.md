@@ -2,6 +2,12 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.5 — 2026-12-16
+
+- The top bar lines up with the panes below again: the logo sits in a 220px sidebar column (its left
+  edge with the sidebar items, its border continuing the sidebar's), Add references starts at the list
+  panel's left edge, and About ends at its right edge.
+
 ## 1.1.4 — 2026-12-16
 
 - The top bar is a calm, flat menu bar like svguest's: the logo, Add references, the search field and
