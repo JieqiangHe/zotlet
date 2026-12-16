@@ -755,7 +755,11 @@ app that starts with the user's own Java, and cites in Word and WPS.
   subsystem for Zotlet.exe, `.rsrc`, and zero libstdc++/libgcc/libwinpthread imports). The child JVM runs
   under a Job object (KILL_ON_JOB_CLOSE), stdout is piped into `~/.zotlet/zotlet.log`, the port comes from
   the printed `zotlet · http://127.0.0.1:<port>` line, window bounds persist in `HKCU\Software\zotlet`,
-  and the WebView2 user-data folder is `%LOCALAPPDATA%\zotlet\WebView2`. Not yet run on real Windows
+  and the WebView2 user-data folder is `%LOCALAPPDATA%\zotlet\WebView2`. Each window's WebView2
+  controller is created once (`creating` guard; the completion handler navigates to the queued URL), the
+  tray uses `NOTIFYICON_VERSION_4` (event in `LOWORD(lParam)`), accelerators are routed through
+  `GetAncestor(msg.hwnd, GA_ROOT)` because WebView2's HWNDs are grandchildren, `WM_ENDSESSION` flushes
+  synchronously, and the COM callbacks answer `IAgileObject`. Not yet run on real Windows
   (cross-compiled and PE-checked only — like the Word COM path).
 - `scripts/package-mac-arm64.sh` → `dist/Zotlet-<v>-macos-arm64.dmg`: probes a working `swiftc`, verifies
   an arm64 JDK, renders the iconset from `logo/zotlet.svg` with `rsvg-convert`, compiles
