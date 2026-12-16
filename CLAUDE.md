@@ -527,13 +527,14 @@ the sandbox could not test it either), so references come in through what CNKI /
   (`--seg-track`, `--seg-btn`, `--seg-on` / `--seg-onb`, …; svgcase's palette).
 - Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"): one 48px toolbar
   (`.topbar-inner`, flex), not a grid: left `#btn-new` Add references, then the search field; right
-  Styles · Export · About · GitHub · the light/dark switch (`#theme-seg`), ending at the panel's right
-  edge. Every control is svgcase's segmented control: a 30px recessed track (`.seg`) holding a raised
-  24px button (`.seg-btn` / `.seg button`, shadow, hover); the switch is two 28px icon buttons with a
-  sliding `.seg-thumb` (28px, accent-soft, accent outline) moved by `applyTheme()`; `aria-pressed`
-  marks the current theme. `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`,
-  `btn-export`, `btn-about`, `btn-github`, `btn-theme-light`, `btn-theme-dark`), the 30px / 24px tracks
-  and the alignment. `.layout` still has the 220px sidebar (180px ≤ 860px).
+  Styles · Export · GitHub · the light/dark switch (`#theme-seg`) · About, ending at the panel's right
+  edge — ordered like svguest, with About last (1.1.2, the user: "顺序的部分…可以参照svguest"). Every control
+  is svgcase's segmented control: a 30px recessed track (`.seg`) holding a raised 24px button
+  (`.seg-btn` / `.seg button`, shadow, hover); the switch is two 28px icon buttons with a sliding
+  `.seg-thumb` (28px, accent-soft, accent outline) moved by `applyTheme()`; `aria-pressed` marks the
+  current theme. `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`, `btn-export`,
+  `btn-github`, `btn-theme-light`, `btn-theme-dark`, `btn-about`), the 30px / 24px tracks and the
+  alignment (About at the panel's right edge). `.layout` still has the 220px sidebar (180px ≤ 860px).
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
   processor), the status bar, the export format menu, and Clear selection (Esc clears).
   **1.1.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip

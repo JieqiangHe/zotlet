@@ -2,6 +2,11 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.2 — 2026-12-16
+
+- The top bar's order follows svguest now: Styles · Export · GitHub · light/dark switch · About —
+  About is the last button at the right end.
+
 ## 1.1.1 — 2026-12-16
 
 - The top bar is one toolbar in the style of svgcase: each control is a recessed 30px track holding a
