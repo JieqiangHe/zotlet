@@ -5,6 +5,8 @@
   Asset names come from scripts/package-java.sh and scripts/package-mac-arm64.sh and include the version,
   so they are not stable across releases. These links point at the v1.3.0 files. A version bump changes
   the two download URLs, the filenames in the copy, and "v1.3.0" in the footer together.
+  The hero mark is assets/mark.js (three.js r187, MIT, assets/vendor/). The SVG stays when WebGL
+  is missing or motion is reduced.
   releases/latest/download/<asset> only works while that exact filename is on the latest release.
 -->
 <html lang="en">
@@ -154,8 +156,26 @@ h1 {
 .go:active, .ghost:active { transform: scale(.98); }
 .go svg, .ghost svg { flex: none; }
 .hint { flex-basis: 100%; font-size: 12px; line-height: 1.6; color: var(--muted); }
-.art { display: grid; place-items: center end; }
-.art img { grid-area: 1 / 1; width: min(240px, 100%); height: auto; }
+.art {
+  width: min(240px, 100%);
+  aspect-ratio: 1;
+  justify-self: end;
+  align-self: center;
+  display: grid;
+  overflow: hidden;
+}
+.art > img, #zmark { grid-area: 1 / 1; width: 100%; height: 100%; }
+.art > img.for-light { display: block; }
+.art > img.for-dark { display: none; }
+[data-theme="dark"] .art > img.for-light { display: none; }
+[data-theme="dark"] .art > img.for-dark { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .art > img.for-light { display: none; }
+  :root:not([data-theme]) .art > img.for-dark { display: block; }
+}
+#zmark { display: block; visibility: hidden; touch-action: pan-y; }
+.art.is-live #zmark { visibility: visible; }
+.art.is-live > img { visibility: hidden; }
 .points {
   list-style: none;
   display: grid;
@@ -192,8 +212,7 @@ h1 {
   h1 { font-size: clamp(40px, 11vw, 52px); margin-top: 14px; }
   .sub { margin-top: 16px; font-size: 15px; }
   .actions { margin-top: 22px; }
-  .art { justify-items: center; padding-bottom: 4px; }
-  .art img { width: 148px; }
+  .art { width: 148px; justify-self: center; padding-bottom: 4px; }
   .hr { gap: 14px; }
   .hr span { display: none; }
 }
@@ -249,6 +268,7 @@ h1 {
       <div class="art" aria-hidden="true">
         <img class="mark for-light" src="logo/zotlet.svg" alt="" width="240" height="240">
         <img class="mark for-dark" src="logo/zotlet-dark.svg" alt="" width="240" height="240">
+        <canvas id="zmark"></canvas>
       </div>
     </section>
 
@@ -320,5 +340,6 @@ h1 {
   })
 })()
 </script>
+<script type="module" src="assets/mark.js"></script>
 </body>
 </html>
