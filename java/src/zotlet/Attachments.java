@@ -539,8 +539,46 @@ public final class Attachments {
             if (!Files.isRegularFile(path)) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
             if (!isManaged(path)) throw new UserError("The stored copy is outside the zotlet files folder");
             Store.writeAtomic(path, bytes, false);
+            Files.deleteIfExists(pendingFile(path));
             return Json.obj("ok", true, "file", view(rec, flag(rec.get("primary"))));
         }
+    }
+
+    /** The stored copy an in-place save or pending notes are about. Copies only; a link is never written. */
+    private Map<String, Object> copyRecord(String id) throws IOException {
+        if (id == null || id.isEmpty()) throw new UserError("Missing PDF id");
+        Data d = load();
+        Map<String, Object> rec = find(d, id);
+        if (!"copy".equals(rec.get("mode"))) throw new UserError("Only stored copies can be changed in place. Linked files are never modified.");
+        String raw = rec.get("path") instanceof String ? (String) rec.get("path") : "";
+        if (raw.isEmpty()) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
+        Path path;
+        try { path = Path.of(raw); } catch (Exception e) { throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404); }
+        if (!isManaged(path)) throw new UserError("The stored copy is outside the zotlet files folder");
+        return rec;
+    }
+
+    private Path pendingTarget(String id) throws IOException {
+        Map<String, Object> rec;
+        synchronized (lock) { rec = copyRecord(id); }
+        Path path = Path.of((String) rec.get("path"));
+        if (!Files.isRegularFile(path)) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
+        return pendingFile(path);
+    }
+
+    /** Notes the reader could not write into the PDF yet: <file>.pending.json, next to the stored copy. */
+    public static Path pendingFile(Path pdf) { return pdf.resolveSibling(pdf.getFileName() + ".pending.json"); }
+
+    /** Up to 10 MB of notes kept beside a stored copy until the reader can bake them into the PDF. */
+    public void writePending(String id, byte[] json) throws IOException {
+        if (json.length > 10_000_000L) throw new UserError("Request is too large", 413);
+        Store.writeAtomic(pendingTarget(id), json, true);
+    }
+
+    /** The pending notes of a stored copy, or null when there are none. */
+    public byte[] readPending(String id) throws IOException {
+        Path file = pendingTarget(id);
+        return Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
     }
 
     /** Open the primary PDF. A missing file is reported; the opener is not called. */

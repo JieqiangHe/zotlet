@@ -13,7 +13,7 @@ BUILD=java/build
 NAME="zotlet-$VERSION"
 STAGE="$BUILD/$NAME"
 rm -rf "$STAGE" "dist/$NAME.zip"
-mkdir -p "$STAGE/lib" "$STAGE/citeproc" "$STAGE/word" "$STAGE/wps" "$STAGE/ocrp" dist
+mkdir -p "$STAGE/lib" "$STAGE/citeproc" "$STAGE/word" "$STAGE/wps" "$STAGE/ocrp" "$STAGE/pdfjs" dist
 
 # The application folder: the page, the styles, citeproc-js, the Word templates, the WPS add-in and the PDF reader.
 cp -R public styles locales "$STAGE/"
@@ -21,6 +21,7 @@ cp "$BUILD/lib/zotlet.jar" "$BUILD"/lib/rhino-*.jar "$STAGE/lib/"
 cp -R java/word/. "$STAGE/word/"
 cp -R java/wps/. "$STAGE/wps/"
 cp -R java/ocrp/. "$STAGE/ocrp/"
+cp "$BUILD"/pdfjs/pdf.min.js "$BUILD"/pdfjs/pdf.worker.min.js "$STAGE/pdfjs/"
 cp "$BUILD/citeproc/citeproc_commonjs.js" "$BUILD/citeproc/LICENSE" "$STAGE/citeproc/"
 cp start-java.sh start-java.command start-java.bat README.md LICENSE "$STAGE/"
 printf '%s\n' "$VERSION" > "$STAGE/VERSION"
@@ -36,6 +37,7 @@ word/mac/, word/win/   Zotero's Word templates (Zotero.dotm, Zotero.scpt) from z
                     github.com/zotero/zotero-word-for-mac-integration, github.com/zotero/zotero-word-for-windows-integration
 wps/   zotlet's own add-in for WPS Office (MIT, like zotlet itself); it speaks Zotero's citation protocol
 ocrp/   ocrp, a single-file PDF reader by Jieqiang He, GNU GPL 3 or later (https://github.com/JieqiangHe/ocrp)
+pdfjs/   pdf.js 3.11.174 by Mozilla, Apache License 2.0 (https://github.com/mozilla/pdf.js)
 EOF
 
 (cd "$BUILD" && zip -qrX -D "../../dist/$NAME.zip" "$NAME")

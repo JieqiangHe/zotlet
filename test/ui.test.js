@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { createRequire } from 'node:module'
-import { fixture, fakeFetch, tempDir, makePdf } from './helpers.js'
+import { fixture, fakeFetch, tempDir, makePdf, pdfObjects } from './helpers.js'
 import { buildOrSkip, startInternet, javaServer, fakeDocument, httpCommand, unzip, unzipRaw } from './zotlet.js'
 
 let playwright = null
@@ -564,19 +564,14 @@ test('drop PDFs: the DOI is read and the reference imported; type a DOI when non
   assert.ok(await page.isVisible('#drop-hint'))
   await shot('40-pdf-drop-hint')
   await page.dispatchEvent('.table', 'drop', { dataTransfer: dt })
-  await page.waitForSelector('#file-mode-dialog[open]')
-  await assertDialogLaidOut('#file-mode-dialog')
-  await page.click('#file-mode-copy')
-  await page.waitForSelector('#pdf-results li.warn')
+  await page.waitForSelector('#pdf-results li.warn')  // a drop is stored as a copy; nothing is asked
   assert.match(await page.textContent('#pdf-results li'), /Already in your library: .*10\.1016\/j\.plaphy\.2026\.111729/)
   await page.waitForSelector('.rows .row[data-has-pdf="1"]')
   assert.ok(await page.isHidden('#drop-hint'))
 
-  // No DOI in the file: type it in the result row. The same copy-or-link question is asked again.
+  // No DOI in the file: type it in the result row.
   const dt2 = await dropPdf('.table', 'notes.pdf', makePdf({ pages: ['(Lab notes without an identifier)Tj'] }))
   await page.dispatchEvent('.table', 'drop', { dataTransfer: dt2 })
-  await page.waitForSelector('#file-mode-dialog[open]')
-  await page.click('#file-mode-copy')
   await page.waitForSelector('#pdf-results li.bad')
   assert.match(await page.textContent('#pdf-results li.bad'), /No DOI found/)
   await assertDialogLaidOut('#pdf-dialog')
@@ -630,19 +625,32 @@ test('double-click opens the primary PDF in ocrp, or the system reader from the 
   await shot('42-pdf-row')
 })
 
-test('Add PDF can link a file from the system chooser without copying it', { skip }, async () => {
+test('Add PDF stores a copy through the page\'s file input; Link external PDF… keeps the original', { skip }, async () => {
+  const item = (await snapshot()).items.find((i) => String(i.title).includes('Statistical Rethinking'))
+  const row = page.locator(`.rows .row[data-id="${item.id}"]`)
+  await row.click()
+  // Add PDF… opens a hidden <input type="file"> (no second process window); the chosen bytes become a stored copy.
+  const [fc] = await Promise.all([page.waitForEvent('filechooser', { timeout: 10000 }), page.click('#btn-add-pdf')])
+  assert.equal(await page.$eval('input[type=file][accept=".pdf,application/pdf"]', (i) => i.hidden && i.multiple), true, 'a hidden multiple .pdf input, created on demand')
+  await fc.setFiles({ name: 'chosen.pdf', mimeType: 'application/pdf', buffer: makePdf({ pages: ['(chosen)Tj'] }) })
+  await page.waitForSelector(`.rows .row[data-id="${item.id}"][data-has-pdf="1"]`)
+  const copies = (await snapshot()).attachments.filter((a) => a.itemId === item.id && a.mode === 'copy')
+  assert.equal(copies.length, 1, JSON.stringify((await snapshot()).attachments))
+  assert.equal(fs.existsSync(copies[0].path), true)
+
+  // Link external PDF… (PDFs submenu) asks the native chooser for a path and never copies the file.
   const pdfPath = path.join(dir, 'linked.pdf')
   fs.writeFileSync(pdfPath, makePdf({ pages: ['(linked)Tj'] }))
   fs.writeFileSync(chooseFile, `${pdfPath}\n`)
-  await page.click('.rows .row:has-text("Statistical Rethinking")')
-  await page.click('#btn-add-pdf')
-  await page.waitForSelector('#file-mode-dialog[open]')
-  await page.click('#file-mode-link')
-  await page.waitForSelector('.rows .row:has-text("Statistical Rethinking")[data-has-pdf="1"]')
-  const att = (await snapshot()).attachments.find((a) => a.mode === 'link' && a.path === pdfPath)
-  assert.ok(att, JSON.stringify((await snapshot()).attachments))
+  await row.click({ button: 'right' })
+  await page.waitForSelector('#row-menu:not([hidden])')
+  assert.equal(await page.$('#row-menu > button:has-text("Link external PDF…")'), null, 'with PDFs, linking sits in the submenu, the top level stays short')
+  await page.click('#row-menu .submenu-trigger:has-text("PDFs")')
+  await page.waitForSelector('#row-menu .submenu:not([hidden]) button:has-text("Link external PDF…")')
+  await page.click('#row-menu .submenu:not([hidden]) button:has-text("Link external PDF…")')
+  await until(async () => (await snapshot()).attachments.some((a) => a.itemId === item.id && a.mode === 'link' && a.path === pdfPath))
   assert.equal(fs.existsSync(pdfPath), true)
-  assert.equal(fs.existsSync(path.join(dir, 'files', att.itemId)), false)
+  assert.equal(fs.readFileSync(pdfPath).length > 0, true)
   fs.writeFileSync(chooseFile, 'cancel\n')
 })
 
@@ -666,6 +674,87 @@ test('a second PDF opens in the already-open ocrp reader through BroadcastChanne
     assert.equal(server.pdfOpens.length, before, 'the system reader is not used')
     await reader.close().catch(() => {})
   } finally { await context.unroute('https://cdnjs.cloudflare.com/**') }
+})
+
+test('ocrp saves notes into the stored PDF itself: a worker autosave, no rewrite on plain open, delete, pending recovery, ⌘S', { skip }, async () => {
+  const item = (await snapshot()).items.find((i) => String(i.title).includes('Statistical Rethinking'))
+  const pdf = makePdf({ pages: ['[(page one words)Tj', '(page two words)Tj'] })
+  const res = await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(item.id)}&mode=copy`, server.url), {
+    method: 'POST', body: pdf, headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': server.token, 'X-File-Name': encodeURIComponent('autosave.pdf') },
+  })
+  const att = (await res.json()).file
+  assert.ok(fs.existsSync(att.path))
+  const reader = await page.context().newPage()
+  const errors = []
+  reader.on('pageerror', (e) => errors.push(String(e)))
+  try {
+    await reader.setViewportSize({ width: 1280, height: 860 })
+    await reader.goto(new URL(`ocrp/#zotlet=${encodeURIComponent(att.id)}&mode=copy`, server.url).href)
+    await reader.waitForSelector('body.pdf', { timeout: 20000 })
+    assert.equal(await reader.evaluate(() => pdfjsLib.GlobalWorkerOptions.workerSrc), '/ocrp/pdf.worker.min.js', 'pdf.js comes from zotlet, not the CDN')
+    assert.equal(await reader.$eval('script[src*="pdf.min.js"]', (n) => n.getAttribute('src')), '/ocrp/pdf.min.js')
+    // Opening alone never rewrites the file.
+    const original = fs.readFileSync(att.path)
+    await new Promise((r) => setTimeout(r, 2200))
+    assert.deepEqual(fs.readFileSync(att.path), original, 'opening an untouched copy does not rewrite it')
+    // A comment (typed) is written into the PDF by the worker within the debounce, with a standard Highlight and the notes file.
+    await reader.evaluate(() => { comment('page one words', [[1, 50, 300, 200, 11]], null) })
+    await reader.fill('.item.c textarea.ce', 'saved in place')
+    await until(async () => Buffer.compare(fs.readFileSync(att.path), original) !== 0)
+    let text = pdfObjects(fs.readFileSync(att.path))
+    assert.match(text, /\/Subtype \/Highlight|\/Highlight/)
+    assert.match(text, /ocrp-notes\.json/)
+    assert.match(text, /saved in place/)
+    assert.equal(fs.existsSync(att.path + '.pending.json'), false)
+    const annotated = fs.readFileSync(att.path)
+    // what the file on disk shows to any reader (Preview, iPad, Zotero): parsed with the reader's own pdf.js
+    const onDisk = () => reader.evaluate(async (id) => { const bytes = await (await fetch('/api/files/raw?id=' + encodeURIComponent(id), { headers: { 'X-Zotlet-Token': zTok } })).arrayBuffer(); const d = await pdfjsLib.getDocument({ data: bytes }).promise; return { annots: (await (await d.getPage(1)).getAnnotations()).map((a) => a.subtype), files: Object.keys(await d.getAttachments() || {}), text: await (await d.getAttachment ? null : null) } }, att.id)
+    assert.deepEqual(await onDisk(), { annots: ['Highlight'], files: ['ocrp-notes.json'], text: null }, 'a standard PDF Highlight annotation and the notes file, as any reader sees them')
+    // Reopening restores from the PDF and leaves the bytes alone; deleting the last note strips Highlight and attachment.
+    await reader.reload(); await reader.waitForSelector('body.pdf', { timeout: 20000 })
+    await until(async () => (await reader.evaluate(() => N.length)) === 1)
+    await new Promise((r) => setTimeout(r, 2000))
+    assert.deepEqual(fs.readFileSync(att.path), annotated, 'reopening an annotated copy does not rewrite it')
+    const afterReopen = await reader.evaluate(() => ({ zotId, zotMode, zBase: zBase && zBase.byteLength, N: N.length, has: N.filter(has).length }))
+    assert.deepEqual(afterReopen, { zotId: att.id, zotMode: 'copy', zBase: annotated.length, N: 1, has: 1 }, 'the reopened tab keeps the file as its clean base')
+    await reader.evaluate(() => kill(N[0]))
+    // pdf-lib keeps the old objects as unreferenced ones in its object stream, so ask the reader's own pdf.js what the
+    // file shows: no annotations and no attachments on the page any more.
+    await until(async () => { const v = await onDisk(); return v.annots.length === 0 && v.files.length === 0 })
+    assert.deepEqual(await onDisk(), { annots: [], files: [], text: null })
+    const clean = fs.readFileSync(att.path)
+    // Quitting (Zotlet.app calls window.__zotletFlush): the active tab is saved into the PDF at once…
+    await reader.evaluate(() => { comment('page one words', [[1, 50, 300, 200, 11]], null) })
+    await reader.fill('.item.c textarea.ce', 'saved on quit')
+    await reader.evaluate(() => { clearTimeout(zNoteT['pdf:' + zotId]); delete zQ[zotId] }) // the debounce never gets its turn
+    assert.equal(await reader.evaluate(() => window.__zotletFlush()), 1, 'the flush handled the dirty tab')
+    await until(async () => /saved on quit/.test(pdfObjects(fs.readFileSync(att.path))))
+    assert.equal(fs.existsSync(att.path + '.pending.json'), false, 'a tab that could save left nothing pending')
+    // …a background tab whose save cannot run (the reader is going away) leaves its notes beside the PDF, and the
+    // next open bakes them in and removes that file.
+    const secondBytes = makePdf({ pages: ['[(second document)Tj'] })
+    const second = (await (await fetch(new URL(`api/files/attach?itemId=${encodeURIComponent(item.id)}&mode=copy`, server.url), {
+      method: 'POST', body: secondBytes, headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': server.token, 'X-File-Name': 'second.pdf' },
+    })).json()).file
+    await reader.evaluate((id) => zOpen(id, 'copy'), second.id)
+    await until(async () => (await reader.evaluate(() => TABS.length)) === 2 && (await reader.evaluate(() => zotId)) === second.id)
+    await reader.evaluate(() => { comment('second document', [[1, 50, 300, 200, 11]], null) })
+    await reader.fill('.item.c textarea.ce', 'recovered note')
+    await reader.evaluate(() => { zDirty = true; clearTimeout(zNoteT['pdf:' + zotId]); delete zQ[zotId]; tabGo(0) }) // switch away before the save
+    assert.equal(await reader.evaluate(() => window.__zotletFlush()), 1, 'the flush handled the dirty background tab')
+    assert.equal(JSON.parse(fs.readFileSync(second.path + '.pending.json', 'utf8')).notes[0].out, 'recovered note')
+    assert.deepEqual(fs.readFileSync(second.path), secondBytes, 'a background tab that could not save left the PDF alone')
+    await reader.evaluate((id) => zOpen(id, 'copy'), second.id)
+    await until(async () => (await reader.evaluate(() => zotId)) === second.id && !fs.existsSync(second.path + '.pending.json'))
+    await until(async () => (await reader.evaluate(() => N.filter(has).length)) === 1)
+    assert.equal(await reader.evaluate(() => zDirty), false, 'the baked-in pending notes count as saved')
+    // ⌘S flushes at once instead of waiting for the debounce.
+    await reader.evaluate(() => { N[0].out = 'flushed by hand'; zDirty = true; clearTimeout(zNoteT['pdf:' + zotId]); delete zQ[zotId] })
+    await reader.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, code: 'KeyS', bubbles: true, cancelable: true })))
+    await until(async () => /flushed by hand/.test(pdfObjects(fs.readFileSync(second.path))))
+    assert.equal(await reader.evaluate(() => zDirty), false)
+    assert.deepEqual(errors, [])
+  } finally { await reader.close().catch(() => {}) }
 })
 
 test('drop a CSL JSON file (e.g. exported from Zotero) to import its references', { skip }, async () => {

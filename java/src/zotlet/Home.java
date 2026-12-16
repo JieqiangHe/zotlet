@@ -11,7 +11,7 @@ import java.nio.file.Paths;
  * they are in the repository (citeproc in java/build, downloaded by scripts/build-java.sh).
  */
 public final class Home {
-    public final Path root, pub, styles, locale, citeproc, word, wps, ocrp;
+    public final Path root, pub, styles, locale, citeproc, word, wps, ocrp, pdfjs;
 
     private Home(Path root) {
         this.root = root;
@@ -23,6 +23,9 @@ public final class Home {
         this.word = Files.isDirectory(root.resolve("word")) ? root.resolve("word") : root.resolve("java").resolve("word");
         this.wps = Files.isDirectory(root.resolve("wps")) ? root.resolve("wps") : root.resolve("java").resolve("wps");
         this.ocrp = Files.isDirectory(root.resolve("ocrp")) ? root.resolve("ocrp") : root.resolve("java").resolve("ocrp");
+        // pdf.js (a folder): in a release next to the jar; in the source tree downloaded by scripts/build-java.sh
+        Path pdf = root.resolve("pdfjs");
+        this.pdfjs = Files.isDirectory(pdf) ? pdf : root.resolve("java").resolve("build").resolve("pdfjs");
     }
 
     private static Path first(Path... options) {

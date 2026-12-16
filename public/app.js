@@ -1235,17 +1235,9 @@ async function importPdfs(files) {
   const jsons = files.filter((f) => /\.json$/i.test(f.name) || f.type === 'application/json')
   const refs = files.filter((f) => !pdfs.includes(f) && !jsons.includes(f) && (REF_FILE.test(f.name) || f.type === 'text/plain'))
   if (!pdfs.length && !jsons.length && !refs.length) { toast('Drop PDFs or reference files (CNKI / EndNote / RIS / BibTeX export, CSL JSON)', 'error'); return }
-  let mode = null
-  if (pdfs.length) {
-    mode = await chooseMode({
-      title: pdfs.length === 1 ? 'Keep this PDF' : `Keep ${pdfs.length} PDFs`,
-      text: pdfs.length === 1
-        ? 'Store a copy of this PDF in zotlet, or only remember where the original file is? A linked file is never copied or deleted. This is asked every time.'
-        : `Store copies of these ${pdfs.length} PDFs in zotlet, or only remember where the original files are? Linked files are never copied or deleted. This is asked every time.`,
-    })
-    if (!mode) pdfs = []
-  }
-  if (!pdfs.length && !jsons.length && !refs.length) return
+  // Dropped PDFs are stored as copies under ~/.zotlet/files (the reader saves notes into them there); linking is
+  // a row-menu action (Link external PDF…), so nothing is asked here.
+  const mode = pdfs.length ? 'copy' : null
   const project = currentProject()
   const others = jsons.length + refs.length
   $('pdf-title').textContent = others && !pdfs.length ? (others === 1 ? 'Import references' : `Import ${others} files`) : `Import ${pdfs.length === 1 && !others ? 'PDF' : `${pdfs.length + others} files`}`
@@ -1559,27 +1551,6 @@ function askDeleteTopic({ title, text }) {
   })
 }
 
-/** Copy or link. Nothing is pre-selected: Enter does not pick either. */
-function chooseMode({ title, text }) {
-  $('file-mode-title').textContent = title
-  $('file-mode-text').textContent = text
-  const dialog = $('file-mode-dialog')
-  dialog.returnValue = ''
-  dialog.showModal()
-  return new Promise((resolve) => {
-    const copy = () => dialog.close('copy')
-    const link = () => dialog.close('link')
-    $('file-mode-copy').addEventListener('click', copy)
-    $('file-mode-link').addEventListener('click', link)
-    dialog.addEventListener('close', () => {
-      $('file-mode-copy').removeEventListener('click', copy)
-      $('file-mode-link').removeEventListener('click', link)
-      const value = dialog.returnValue
-      resolve(value === 'copy' || value === 'link' ? value : null)
-    }, { once: true })
-  })
-}
-
 function askAboutCopies(items, copies) {
   const copyText = copies === 1 ? '1 stored PDF copy' : `${copies} stored PDF copies`
   $('copies-text').textContent = `Delete ${plural(items, 'reference')}? ${copyText} will be removed only if you ask. Linked original files are never deleted. Keeping the copies leaves them in zotlet’s files folder.`
@@ -1631,59 +1602,53 @@ async function uploadAttachment(file, itemId) {
   return data
 }
 
-/** After a drop: copy uses the bytes already read; link asks the system chooser for a real path. */
+/** After a drop the bytes the browser already read become the stored copy. */
 async function keepDropped(file, itemId, mode) {
-  if (!itemId || !mode) return null
-  if (mode === 'copy') {
-    await uploadAttachment(file, itemId)
-    return 'A copy is stored with this reference.'
-  }
-  toast('Choose the original PDF in the file window zotlet just opened. The path from the drop is not used.')
-  const chosen = await api('files/choose', { title: `Link “${file.name}”` })
-  if (chosen.cancelled) return 'The PDF was not linked.'
-  await api('files/attach', { itemId, mode: 'link', path: chosen.path })
-  return 'Linked to the original file.'
-}
-
-async function addPdfTo(itemId) {
-  const item = state.items.find((i) => i.id === itemId)
-  const mode = await chooseMode({
-    title: 'Add a PDF',
-    text: `Add a PDF to “${plain(item?.title || 'this reference')}”. Store a copy, or only link to the original file? A linked file is never copied or deleted. This is asked every time.`,
-  })
-  if (!mode) return
-  toast('Choose the PDF in the file window zotlet just opened.')
-  try {
-    const chosen = await api('files/choose', { title: 'Choose a PDF' })
-    if (chosen.cancelled) return
-    await api('files/attach', { itemId, mode, path: chosen.path })
-    await refresh()
-    toast(mode === 'copy' ? 'Stored a copy of the PDF' : 'Linked the PDF')
-  } catch (error) { fail(error) }
+  if (!itemId || mode !== 'copy') return null
+  await uploadAttachment(file, itemId)
+  return 'A copy is stored with this reference.'
 }
 
 async function attachDropped(itemId, pdfs) {
-  const item = state.items.find((i) => i.id === itemId)
-  const mode = await chooseMode({
-    title: pdfs.length === 1 ? 'Add this PDF' : `Add ${pdfs.length} PDFs`,
-    text: `Add ${pdfs.length === 1 ? 'this PDF' : 'these PDFs'} to “${plain(item?.title || 'this reference')}”. Store a copy, or only link to the original file? A linked file is never copied or deleted.`,
-  })
-  if (!mode) return
   let kept = 0
   for (const file of pdfs) {
-    try {
-      if (mode === 'copy') await uploadAttachment(file, itemId)
-      else {
-        toast('Choose the original PDF in the file window zotlet just opened.')
-        const chosen = await api('files/choose', { title: `Link “${file.name}”` })
-        if (chosen.cancelled) continue
-        await api('files/attach', { itemId, mode: 'link', path: chosen.path })
-      }
-      kept++
-    } catch (error) { fail(error) }
+    try { await uploadAttachment(file, itemId); kept++ } catch (error) { fail(error) }
   }
   await refresh()
-  if (kept) toast(mode === 'copy' ? (kept === 1 ? 'Stored 1 copy' : `Stored ${kept} copies`) : (kept === 1 ? 'Linked 1 PDF' : `Linked ${kept} PDFs`))
+  if (kept) toast(kept === 1 ? 'Stored 1 copy' : `Stored ${kept} copies`)
+}
+
+/** Add PDF…: the browser's own file picker, so the page keeps the focus (no second process window); copies are stored. */
+let pdfInput = null
+function addPdfTo(itemId) {
+  if (!pdfInput) {
+    pdfInput = el('input', { type: 'file', accept: '.pdf,application/pdf', multiple: '', hidden: '' })
+    pdfInput.addEventListener('change', async () => {
+      const files = [...pdfInput.files]
+      pdfInput.value = ''
+      if (!files.length) return
+      let kept = 0
+      for (const file of files) {
+        try { await uploadAttachment(file, itemId); kept++ } catch (error) { fail(error) }
+      }
+      await refresh()
+      if (kept) toast(kept === 1 ? 'Stored 1 copy' : `Stored ${kept} copies`)
+    })
+    document.body.append(pdfInput)
+  }
+  pdfInput.click()
+}
+
+/** Link external PDF…: the native chooser gives a real path; the original is never copied or changed. */
+async function linkExternalPdf(itemId) {
+  toast('Choose the original PDF in the file window zotlet just opened.')
+  try {
+    const chosen = await api('files/choose', { title: 'Link a PDF' })
+    if (chosen.cancelled) return
+    await api('files/attach', { itemId, mode: 'link', path: chosen.path })
+    await refresh()
+    toast('Linked the PDF')
+  } catch (error) { fail(error) }
 }
 
 async function openSystemPdf(itemId) {
@@ -1773,6 +1738,7 @@ function openRowMenu(itemId, x, y) {
   const parts = []
   if (files.length) parts.push(itemBtn('Open PDF', null, () => openInOcrp(itemId)))
   parts.push(itemBtn('Add PDF…', null, () => addPdfTo(itemId)))
+  if (!files.length) parts.push(itemBtn('Link external PDF…', null, () => linkExternalPdf(itemId)))
   if (files.length) {
     parts.push(flyout(`PDFs (${files.length})`, [
       ...files.map((file) => {
@@ -1788,6 +1754,7 @@ function openRowMenu(itemId, x, y) {
           el('button', { type: 'button', class: 'mini danger', onclick: () => { closeMenus(); detachFile(file) } }, 'Remove'))
       }),
       el('div', { class: 'sep' }),
+      el('button', { type: 'button', role: 'menuitem', class: 'pdf-link', onclick: () => { closeMenus(); linkExternalPdf(itemId) } }, 'Link external PDF…'),
       el('button', { type: 'button', role: 'menuitem', class: 'pdf-system', onclick: () => { closeMenus(); openSystemPdf(itemId) } }, 'Open in system reader'),
     ]))
   }

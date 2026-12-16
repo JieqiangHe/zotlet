@@ -58,7 +58,11 @@ public final class Server {
     private static final String CSP_WPS = "default-src 'self' 'unsafe-inline' 'unsafe-eval'; script-src 'self' 'unsafe-inline' 'unsafe-eval'; style-src 'self' 'unsafe-inline'; "
         + "img-src 'self' data:; connect-src 'self' http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'";
     // Only /ocrp (the in-app PDF reader, a standalone page): its inline script/style and the pdf.js CDN.
-    private static final String CSP_OCRP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    // With pdf.js served from /ocrp/ (a release or a full build) nothing leaves the machine; the CDN stays allowed
+    // for a source tree without java/build/pdfjs.
+    private static final String CSP_OCRP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    private static final String CSP_OCRP_CDN = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
+    private static final String PDFJS_CDN = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/";
     // ocrp's PDF fingerprints are short hex strings, seen only as a query parameter (?fp=...).
     private static final Pattern OCRP_FP = Pattern.compile("^[A-Za-z0-9._-]{1,80}$");
     private static final Map<String, String> WPS_TYPES = new HashMap<>();
@@ -336,6 +340,7 @@ public final class Server {
         if (req.method.equals("GET") && pathname.equals("/api/ping")) return json(200, obj("app", "zotlet", "version", Version.current(), "session", session));
         if ((req.method.equals("GET") || req.method.equals("HEAD")) && (pathname.equals("/wps") || pathname.startsWith("/wps/"))) return wpsFile(pathname);
         if ((req.method.equals("GET") || req.method.equals("HEAD")) && (pathname.equals("/ocrp") || pathname.equals("/ocrp/"))) return ocrpPage();
+        if ((req.method.equals("GET") || req.method.equals("HEAD")) && pathname.startsWith("/ocrp/")) return ocrpFile(pathname);
         if (req.method.equals("GET") && STATIC.containsKey(pathname)) {
             String[] file = STATIC.get(pathname);
             Path source = options.home.pub.resolve(file[0]);
@@ -378,6 +383,24 @@ public final class Server {
             byte[] bytes;
             try { bytes = HttpLite.readBody(req, MAX_PDF_BYTES); } catch (HttpLite.TooLarge e) { throw new UserError("The PDF is too large (300 MB at most)", 413); }
             return json(200, attachments.overwriteCopy(id, bytes));
+        }
+        if (req.method.equals("GET") && pathname.equals("/api/files/pending-notes")) {
+            byte[] pending = attachments.readPending(query(query).get("id"));
+            Reply r = new Reply();
+            r.body = pending == null ? Json.stringify(obj("notes", null)).getBytes(StandardCharsets.UTF_8) : pending;
+            return r;
+        }
+        if (req.method.equals("POST") && pathname.equals("/api/files/pending-notes")) {
+            String id = query(query).get("id");
+            String type = req.header("content-type");
+            if (type == null || !JSON_TYPE.matcher(type).find()) throw new UserError("Expected application/json", 415);
+            byte[] raw;
+            try { raw = HttpLite.readBody(req, 10_000_000L); } catch (HttpLite.TooLarge e) { throw new UserError("Request is too large", 413); }
+            Object parsed;
+            try { parsed = Json.parse(raw.length == 0 ? "{}" : new String(raw, StandardCharsets.UTF_8)); } catch (Json.ParseException e) { throw new UserError("Invalid JSON"); }
+            if (!(parsed instanceof Map)) throw new UserError("Expected a JSON object");
+            attachments.writePending(id, (Json.stringify(parsed) + "\n").getBytes(StandardCharsets.UTF_8));
+            return json(200, obj("ok", true));
         }
         if (req.method.equals("GET") && pathname.equals("/api/ocrp/notes")) {
             Path note = ocrpNoteFile(query(query).get("fp"));
@@ -441,6 +464,23 @@ public final class Server {
         return file;
     }
 
+    /** pdf.js (3.11.174, Apache 2.0) served next to the reader when the build downloaded it; else null. */
+    private Path pdfjsFile(String name) {
+        if (!name.equals("pdf.min.js") && !name.equals("pdf.worker.min.js")) return null;
+        Path file = options.home.pdfjs.resolve(name);
+        return Files.isRegularFile(file) ? file : null;
+    }
+
+    /** /ocrp/pdf.min.js and /ocrp/pdf.worker.min.js: the reader's engine, from the app's own files. */
+    private Reply ocrpFile(String pathname) throws IOException {
+        Path file = pdfjsFile(pathname.substring("/ocrp/".length()));
+        if (file == null) return json(404, obj("error", "Not found"));
+        Reply r = new Reply();
+        r.type = "text/javascript";
+        r.body = Files.readAllBytes(file);
+        return r;
+    }
+
     /** ocrp, the in-app PDF reader, a standalone page with the per-process token injected. */
     private Reply ocrpPage() throws IOException {
         Path source = options.home.ocrp.resolve("index.html");
@@ -454,9 +494,11 @@ public final class Server {
         String content = new String(Files.readAllBytes(source), StandardCharsets.UTF_8);
         String metas = "<meta name=\"zotlet-token\" content=\"" + token + "\"><meta name=\"zotlet-session\" content=\"" + session + "\">";
         content = content.replaceFirst("(?i)<head>", java.util.regex.Matcher.quoteReplacement("<head>" + metas));
+        boolean local = pdfjsFile("pdf.min.js") != null && pdfjsFile("pdf.worker.min.js") != null;
+        if (local) content = content.replace(PDFJS_CDN, "/ocrp/");
         Reply r = new Reply();
         r.type = "text/html";
-        r.csp = CSP_OCRP;
+        r.csp = local ? CSP_OCRP : CSP_OCRP_CDN;
         r.body = content.getBytes(StandardCharsets.UTF_8);
         return r;
     }

@@ -66,3 +66,23 @@ export function makePdf({ pages = [], xmp = '', info = '' } = {}) {
   return Buffer.concat(parts)
 }
 
+
+/** Every object of a PDF as text, with its Flate streams inflated, so annotations and embedded files in object streams can be read. */
+export function pdfObjects(bytes) {
+  const text = Buffer.from(bytes).toString('latin1')
+  const out = [text.replace(/stream\r?\n[\s\S]*?endstream/g, 'stream')]
+  const re = /stream\r?\n/g
+  let m
+  while ((m = re.exec(text))) {
+    const start = m.index + m[0].length
+    const end = text.indexOf('endstream', start)
+    if (end < 0) continue
+    try { out.push(zlib.inflateSync(Buffer.from(text.slice(start, end), 'latin1')).toString('latin1')) } catch { /* not deflate */ }
+  }
+  // pdf-lib writes text strings as UTF-16BE with a BOM (<FEFF0074…>): decode them so notes and titles can be read.
+  return out.join('\n').replace(/<FEFF([0-9A-Fa-f]*)>/g, (_, hex) => {
+    const bytes = Buffer.from(hex, 'hex')
+    if (bytes.length % 2) bytes.slice(0, -1)
+    return Buffer.from(bytes.subarray(0, bytes.length - (bytes.length % 2))).swap16().toString('utf16le')
+  })
+}

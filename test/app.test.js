@@ -465,7 +465,8 @@ test('API: store a PDF copy or link the original, and never delete a linked file
   } finally { srv.close() }
 })
 
-const OCRP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdnjs.cloudflare.com; worker-src 'self' blob: https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+// pdf.js is served from /ocrp/ (java/build/pdfjs, downloaded by the build): nothing leaves the machine.
+const OCRP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
 test('ocrp is served with the token and CSP_OCRP; its PDF and notes API works without the system reader', { skip }, async () => {
   const home = path.join(tempDir(), '.zotlet')
@@ -483,7 +484,18 @@ test('ocrp is served with the token and CSP_OCRP; its PDF and notes API works wi
       assert.ok(html.includes('name="zotlet-session"'))
       assert.ok(html.includes('id="mPlib"'))
       assert.ok(html.includes('zotlet bridge'))
+      assert.ok(html.includes('src="/ocrp/pdf.min.js"'), 'pdf.js is loaded from zotlet itself, not cdnjs')
+      assert.ok(!html.includes('cdnjs.cloudflare.com/ajax/libs/pdf.js'))
     }
+    for (const name of ['pdf.min.js', 'pdf.worker.min.js']) {
+      const js = await fetch(new URL(`ocrp/${name}`, srv.url))
+      assert.equal(js.status, 200, name)
+      assert.match(js.headers.get('content-type'), /javascript/)
+      assert.ok((await js.arrayBuffer()).byteLength > 100000, name)
+    }
+    const outside = await fetch(new URL('ocrp/..%2Fpackage.json', srv.url))
+    assert.equal(outside.status, 404, 'only the two pdf.js files are served under /ocrp/')
+    await outside.arrayBuffer()
     const app = await fetch(srv.url)
     assert.notEqual(app.headers.get('content-security-policy'), OCRP_CSP)
     await app.arrayBuffer()
@@ -554,6 +566,23 @@ test('ocrp is served with the token and CSP_OCRP; its PDF and notes API works wi
     })
     assert.equal(notPdfSave.status, 415)
     await notPdfSave.arrayBuffer()
+
+    // pending notes: notes the reader could not write into the PDF yet, beside a stored copy only.
+    const pendingUrl = (id) => new URL(`api/files/pending-notes?id=${encodeURIComponent(id)}`, srv.url)
+    assert.deepEqual(await (await fetch(pendingUrl(copyBody.file.id), { headers: { 'X-Zotlet-Token': srv.token } })).json(), { notes: null })
+    const pendingFile = copyBody.file.path + '.pending.json'
+    const put = await fetch(pendingUrl(copyBody.file.id), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zotlet-Token': srv.token }, body: JSON.stringify({ ocrp: 1, pdf: 'My paper.pdf', fp: 'abc', notes: [{ k: 'c', t: 'x', out: 'kept' }] }) })
+    assert.deepEqual(await put.json(), { ok: true })
+    assert.deepEqual(JSON.parse(fs.readFileSync(pendingFile, 'utf8')).notes, [{ k: 'c', t: 'x', out: 'kept' }])
+    assert.deepEqual((await (await fetch(pendingUrl(copyBody.file.id), { headers: { 'X-Zotlet-Token': srv.token } })).json()).notes[0].out, 'kept')
+    const saveAgain = await fetch(new URL(`api/files/save-pdf?id=${encodeURIComponent(copyBody.file.id)}`, srv.url), { method: 'POST', body: newer, headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token } })
+    assert.equal(saveAgain.status, 200)
+    assert.equal(fs.existsSync(pendingFile), false, 'a completed in-place save removes the pending notes')
+    const linkPending = await fetch(pendingUrl(linked.body.file.id), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zotlet-Token': srv.token }, body: '{}' })
+    assert.equal(linkPending.status, 400, 'a linked original never gets notes written beside it')
+    assert.match((await linkPending.json()).error, /Linked files are never modified/)
+    const noId = await fetch(new URL('api/files/pending-notes', srv.url), { headers: { 'X-Zotlet-Token': srv.token } })
+    assert.equal(noId.status, 400)
     const missingCopy = path.join(home, 'missing-copy.pdf')
     fs.renameSync(copyBody.file.path, missingCopy)
     const saveMissing = await fetch(new URL(`api/files/save-pdf?id=${encodeURIComponent(copyBody.file.id)}`, srv.url), {
