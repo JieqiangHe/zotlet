@@ -2,6 +2,12 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.4 — 2026-12-16
+
+- The top bar is a calm, flat menu bar like svguest's: the logo, Add references, the search field and
+  the right-hand Styles · Export · GitHub · light/dark switch · About are flat buttons (hover shows a
+  tint) instead of one outlined box per button; only the search field and the switch have a track.
+
 ## 1.1.3 — 2026-12-16
 
 - The zotlet logo (the [z] mark and word, `logo/zotlet-lockup.svg`) is in the top bar again, at the

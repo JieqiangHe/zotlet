@@ -527,17 +527,18 @@ the sandbox could not test it either), so references come in through what CNKI /
   `:root` and overridden in `:root[data-theme="dark"]` (toast and on-danger colors included) —
   never hard-code colors in rules. The segmented controls have their own track / button variables
   (`--seg-track`, `--seg-btn`, `--seg-on` / `--seg-onb`, …; svgcase's palette).
-- Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"): one 48px toolbar
-  (`.topbar-inner`, flex), not a grid: left the zotlet logo (`.brand`), `#btn-new` Add references, then
-  the search field; right
-  Styles · Export · GitHub · the light/dark switch (`#theme-seg`) · About, ending at the panel's right
-  edge — ordered like svguest, with About last (1.1.2, the user: "顺序的部分…可以参照svguest"). Every control
-  is svgcase's segmented control: a 30px recessed track (`.seg`) holding a raised 24px button
-  (`.seg-btn` / `.seg button`, shadow, hover); the switch is two 28px icon buttons with a sliding
-  `.seg-thumb` (28px, accent-soft, accent outline) moved by `applyTheme()`; `aria-pressed` marks the
-  current theme. `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`, `btn-export`,
-  `btn-github`, `btn-theme-light`, `btn-theme-dark`, `btn-about`), the 30px / 24px tracks and the
-  alignment (About at the panel's right edge). `.layout` still has the 220px sidebar (180px ≤ 860px).
+- Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"; **1.1.4**, the user:
+  "现在最上方一行菜单栏感觉很不协调…学习一下别的软件"): one 48px toolbar (`.topbar-inner`, flex): left the
+  zotlet logo lockup (`.brand`), `#btn-new` Add references (accent text, flat), then the search field;
+  right Styles · Export · GitHub · the light/dark switch (`#theme-seg`) · About, ending at the panel's
+  right edge. The buttons are flat like svguest's menu bar (`.tbtn`: 30px, no border, hover tint;
+  Add references is accent-ink with the accent plus); only the search field (a recessed track) and the
+  light/dark switch (svgcase's segmented control: 30px track, two 28×24 icon buttons, a sliding
+  `.seg-thumb` moved by `applyTheme()`, `aria-pressed` on the current theme) have a track of their
+  own. `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`, `btn-export`,
+  `btn-github`, `btn-theme-light`, `btn-theme-dark`, `btn-about`), the flat 30px buttons, the 30/24
+  switch and the alignment (About at the panel's right edge). `.layout` still has the 220px sidebar
+  (180px ≤ 860px). `.layout` still has the 220px sidebar (180px ≤ 860px).
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
   processor), the status bar, the export format menu, and Clear selection (Esc clears).
   **1.1.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip

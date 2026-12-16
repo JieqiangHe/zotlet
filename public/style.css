@@ -167,15 +167,32 @@ kbd {
 }
 
 /* ---------- top bar ---------- */
-/* One toolbar as in svgcase: a 30px-high recessed track per control holding a raised 24px button
-   (.seg / .seg-btn). Left: Add references, then the search field; right: Styles · Export · About ·
-   GitHub · the light / dark switch. */
+/* One 48px toolbar as in svguest: the logo, Add references, the search field, then flat text buttons
+   (hover shows a tint) and icon buttons; only the search field and the light/dark switch (svgcase's
+   segmented control) have a track of their own. */
 .topbar { flex: none; height: 48px; background: var(--panel); border-bottom: 1px solid var(--border); }
 .topbar-inner { display: flex; align-items: center; gap: 10px 16px; height: 100%; padding: 0 12px; }
-.topbar-left { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; }
-.brand { display: inline-flex; align-items: center; flex: none; margin-right: 4px; color: var(--text); }
+.topbar-left { display: flex; align-items: center; gap: 6px; flex: 1 1 auto; min-width: 0; }
+.topbar-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.brand { display: inline-flex; align-items: center; flex: none; margin-right: 6px; color: var(--text); }
 .brand svg { height: 22px; width: auto; display: block; }
-.topbar-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.tbtn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 30px; padding: 0 9px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--text-2);
+  font: 500 12.5px/1.35 var(--font); text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: background-color .12s, color .12s;
+}
+.tbtn:hover { background: var(--hover); color: var(--text); }
+.tbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tbtn svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tbtn svg.fill { fill: currentColor; stroke: none; }
+.tbtn-add { color: var(--accent-ink); font-weight: 600; }
+.tbtn-add svg { stroke: var(--accent); stroke-width: 1.8; }
+.tbtn-add:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.tbtn-icon { width: 30px; padding: 0; }
+/* The light / dark switch: svgcase's segmented control (a 30px recessed track, 24px icon buttons, a
+   sliding accent-soft thumb). */
 .seg {
   position: relative; display: inline-flex; align-items: center; flex: none;
   height: 30px; padding: 2px;
@@ -188,27 +205,17 @@ kbd {
   pointer-events: none; z-index: 0;
   transition: transform .2s cubic-bezier(.2, .8, .2, 1);
 }
-/* Over the sliding thumb the pressed icon is a see-through button: the thumb is its background. */
-.seg-icon button { width: 28px; padding: 0; background: transparent; box-shadow: none; }
-.seg-icon button:hover { background: var(--seg-btn-hover); }
-.seg-icon button[aria-pressed="true"] { background: transparent; color: var(--accent-ink); font-weight: 600; }
-.seg-icon button[aria-pressed="true"]:hover { background: transparent; }
-.seg button, .seg-btn {
+.seg-icon button {
   position: relative; z-index: 1;
-  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 24px; padding: 0 10px; border: 0; border-radius: 5px;
-  background: var(--seg-btn); box-shadow: var(--seg-btn-shadow);
-  color: var(--seg-text); font: 500 12px/1.35 var(--font); text-decoration: none; white-space: nowrap;
-  cursor: pointer; transition: background-color .15s, color .15s;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 24px; padding: 0; border: 0; border-radius: 5px;
+  background: transparent; color: var(--seg-text); cursor: pointer;
+  transition: color .15s;
 }
-.seg button:hover, .seg-btn:hover { background: var(--seg-btn-hover); color: var(--text); }
-.seg button:focus-visible, .seg-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.seg button svg, .seg-btn svg { width: 13.5px; height: 13.5px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-.seg-btn svg.fill { fill: currentColor; stroke: none; }
-.seg-single .seg-btn { padding: 0 9px; }
-.seg-add svg { stroke: var(--accent); stroke-width: 1.8; }
-.seg-single .seg-link { width: 28px; padding: 0; }
-.topbar-actions > .seg:nth-child(2) .seg-btn, .topbar-actions > .seg:nth-child(3) .seg-btn { width: 62px; padding: 0; } /* Export, About: one width */
+.seg-icon button:hover { color: var(--text); }
+.seg-icon button[aria-pressed="true"] { color: var(--accent-ink); }
+.seg-icon button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.seg-icon button svg { width: 13.5px; height: 13.5px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 /* Search: a recessed track that gains the accent ring on focus. */
 .search {
   position: relative; display: flex; align-items: center;
@@ -505,6 +512,8 @@ kbd {
 }
 @media (max-width: 860px) {
   .topbar-inner { padding: 0 8px; gap: 8px; }
+  .tbtn { padding: 0 6px; }
+  .brand svg { height: 20px; }
   .search { min-width: 100px; }
     .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px; }
   .row > :nth-child(5) { display: none; }

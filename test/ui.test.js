@@ -116,11 +116,13 @@ async function movedToast(page, text) {
 }
 
 test('library loads with the top bar in the required order', { skip }, async () => {
-  const order = await page.$$eval('.topbar .seg-btn, .topbar .search, .topbar #theme-seg button', (nodes) => nodes.map((n) => n.id || n.className))
+  const order = await page.$$eval('.topbar .tbtn, .topbar .search, .topbar #theme-seg button', (nodes) => nodes.map((n) => n.id || n.className))
   assert.deepEqual(order, ['btn-new', 'search', 'btn-styles', 'btn-export', 'btn-github', 'btn-theme-light', 'btn-theme-dark', 'btn-about'])
-  // Every control is a 30px recessed track with a 24px raised button, like svgcase's toolbar.
+  // Flat 30px buttons (svguest's menu bar); the light/dark switch keeps svgcase's 30/24 segmented control.
+  const flat = await page.$$eval('.topbar .tbtn', (bs) => bs.map((b) => Math.round(b.getBoundingClientRect().height)))
+  assert.equal(flat.length, 5, 'Add references, Styles, Export, GitHub, About') && assert.ok(flat.every((h) => h === 30), `flat buttons 30px: ${JSON.stringify(flat)}`)
   const shape = await page.$$eval('.topbar .seg', (segs) => segs.map((s) => [Math.round(s.getBoundingClientRect().height), Math.round(s.firstElementChild.getBoundingClientRect().height)]))
-  assert.ok(shape.length >= 6 && shape.every(([track, btn]) => track === 30 && btn === 24), `tracks 30px, buttons 24px: ${JSON.stringify(shape)}`)
+  assert.deepEqual(shape, [[30, 24]], 'the theme switch track / icon buttons')
   const brand = await page.$eval('.brand', (n) => { const r = n.getBoundingClientRect(); return { w: r.width, h: r.height, svg: !!n.querySelector('svg'), label: n.getAttribute('aria-label') } })
   assert.ok(brand.svg && brand.w > 20 && Math.abs(brand.h - 22) <= 1 && brand.label === 'zotlet', `the zotlet logo lockup sits in the top bar: ${JSON.stringify(brand)}`)
   assert.equal(await page.getAttribute('#btn-github', 'href'), 'https://github.com/JieqiangHe/zotlet')
@@ -128,10 +130,8 @@ test('library loads with the top bar in the required order', { skip }, async () 
   assert.equal(await page.getAttribute('#btn-github', 'rel'), 'noopener')
   // Add references first, then the search field; the switch ends at the list panel's right edge.
   const box = (sel) => page.$eval(sel, (n) => n.getBoundingClientRect().toJSON())
-  const [panel, search, aboutSeg, add] = await Promise.all(['.panel', '.search', '#btn-about', '#btn-new'].map(box))
-  const aboutTrack = await page.$eval('#btn-about', (n) => n.parentElement.getBoundingClientRect().right)
-  assert.ok(Math.abs(aboutTrack - panel.right) <= 1, `About's track ${aboutTrack} vs panel ${panel.right}`)
-  assert.ok(aboutSeg.right < aboutTrack, 'About sits inside its track')
+  const [panel, search, about, add] = await Promise.all(['.panel', '.search', '#btn-about', '#btn-new'].map(box))
+  assert.ok(Math.abs(about.right - panel.right) <= 1, `About ${about.right} vs panel ${panel.right}`)
   assert.ok(search.left > add.right, 'Add references, then the search field')
   assert.equal(Math.round((await box('.topbar')).height), 48)
   assert.equal((await page.$$('.statusbar, #style-select, #btn-bib')).length, 0, 'removed for simplicity')
