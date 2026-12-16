@@ -759,8 +759,13 @@ app that starts with the user's own Java, and cites in Word and WPS.
   controller is created once (`creating` guard; the completion handler navigates to the queued URL), the
   tray uses `NOTIFYICON_VERSION_4` (event in `LOWORD(lParam)`), accelerators are routed through
   `GetAncestor(msg.hwnd, GA_ROOT)` because WebView2's HWNDs are grandchildren, `WM_ENDSESSION` flushes
-  synchronously, and the COM callbacks answer `IAgileObject`. Not yet run on real Windows
-  (cross-compiled and PE-checked only — like the Word COM path).
+  synchronously, and the COM callbacks answer `IAgileObject`. The JVM's stdin is a real `NUL` handle
+  (`STARTF_USESTDHANDLES` with a null stdin is what made `[Console]::InputEncoding` throw in the Word
+  helper), the server start polls on a 30 s budget, and a destroyed window's handles are cleared. The zips
+  unpack to a top-level `Zotlet\`; `verify-pe.py` also reads `Zotlet.exe`'s version resource and compares
+  it with `package.json` (`--version=`). The Linux host JDK digest is pinned, so CI cross-jlinks without
+  a preinstalled Temurin 21.0.12.1. Not yet run on real Windows (cross-compiled and PE-checked only —
+  like the Word COM path).
 - `scripts/package-mac-arm64.sh` → `dist/Zotlet-<v>-macos-arm64.dmg`: probes a working `swiftc`, verifies
   an arm64 JDK, renders the iconset from `logo/zotlet.svg` with `rsvg-convert`, compiles
   `macos/ZotletApp.swift` (`swiftc -target arm64-apple-macos13.0 -O -framework Cocoa -framework WebKit`),

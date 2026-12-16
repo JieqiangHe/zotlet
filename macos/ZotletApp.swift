@@ -56,9 +56,7 @@ final class Server {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: useEnv ? "/usr/bin/env" : bundled.path)
         p.arguments = (useEnv ? ["java"] : []) + ["-Dzotlet.home=\(appHome.path)", "-jar", jar.path, "web", "--port", "\(port)"]
-        var env = ProcessInfo.processInfo.environment
-        env["ZOTLET_NO_BROWSER"] = "1"  // never --open: the window is here
-        p.environment = env
+        // no --open: the browser is not opened because the window is this one (Main.java opens it only with --open)
         p.currentDirectoryURL = appHome
         let out = Pipe()
         p.standardOutput = out

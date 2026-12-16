@@ -166,16 +166,18 @@ static bool StartServer() {
     STARTUPINFOW si = {}; si.cb = sizeof(si);
     si.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
     si.wShowWindow = SW_HIDE;
-    si.hStdOutput = outWrite; si.hStdError = outWrite; si.hStdInput = nullptr;
+    si.hStdOutput = outWrite; si.hStdError = outWrite;
+    si.hStdInput = CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, nullptr);  // a real handle: the JVM and PowerShell must not see an invalid one
     PROCESS_INFORMATION pi = {};
     std::wstring cwd = exe + L"\\app";
-    SetEnvironmentVariableW(L"ZOTLET_NO_BROWSER", L"1");  // never --open: the window is here
+    // no --open: the browser is not opened because the window is this one (Main.java opens it only with --open)
     if (!CreateProcessW(nullptr, &args[0], nullptr, nullptr, TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, cwd.c_str(), &si, &pi)) {
         Log(L"server: could not start Java (error " + std::to_wstring(GetLastError()) + L")");
         CloseHandle(outRead); CloseHandle(outWrite);
         return false;
     }
     CloseHandle(outWrite);
+    if (si.hStdInput && si.hStdInput != INVALID_HANDLE_VALUE) CloseHandle(si.hStdInput);
     if (g_job && !AssignProcessToJobObject(g_job, pi.hProcess)) Log(L"server: could not add Java to the job object");
     ResumeThread(pi.hThread);
     CloseHandle(pi.hThread);
@@ -184,7 +186,8 @@ static bool StartServer() {
     HANDLE reader = CreateThread(nullptr, 0, ReadChildOutput, nullptr, 0, nullptr);
     if (reader) CloseHandle(reader);
     g_ownsServer = true;
-    for (int i = 0; i < 60; ++i) {  // ~30 s
+    ULONGLONG deadline = GetTickCount64() + 30000;
+    while (GetTickCount64() < deadline) {
         Sleep(200);
         if (g_port == 0) { int n = PortFromOutput(); if (n > 0) g_port = n; }
         if (g_port > 0 && Ping(g_port)) { Log(L"server: started on port " + std::to_wstring(g_port)); return true; }
@@ -528,6 +531,8 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp) { g_terminating = true; FlushSynchronously(2000); SaveBounds(&g_lib); SaveBounds(&g_reader); StopServer(); }
             return TRUE;
         case WM_DESTROY:
+            // a destroyed window's handle is no longer valid: nothing may read its rectangle afterwards
+            if (w && w->hwnd == hwnd) { w->hwnd = nullptr; w->web = nullptr; w->controller = nullptr; }
             return 0;
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -650,7 +655,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int show) {
     }
     EnsureWebView(&g_lib, BaseUrl() + L"/");
     ShowWindow(g_lib.hwnd, show);
-    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+    for (;;) {
+        BOOL got = GetMessageW(&msg, nullptr, 0, 0);
+        if (got <= 0) break;  // WM_QUIT (0) or an error (-1): either way the loop is over
         // Only the top-level window that owns the focused control handles the shortcuts (Ctrl+W closes that
         // one, F11 that one). WebView2's own HWNDs are grandchildren of our windows, so walk up to the root.
         if (msg.hwnd) {

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.4.0.0" processorArchitecture="*" name="zotlet.Zotlet" type="win32"/>
+  <assemblyIdentity version="__VERSION4DOT__" processorArchitecture="*" name="zotlet.Zotlet" type="win32"/>
   <description>zotlet</description>
   <!-- PerMonitorV2: the windows scale crisply when moved between displays of different DPIs -->
   <compatibility xmlns="urn:schemas-microsoft-com:compatibility.v1">

@@ -20,8 +20,9 @@ def pe_info(data):
     magic = struct.unpack_from("<H", data, opt)[0]
     subsystem = struct.unpack_from("<H", data, opt + 68)[0]
     dd = opt + (112 if magic == 0x20B else 96)
+    # data directories: 0 Export, 1 Import, 2 Resource, 3 Exception … (8 bytes each)
     imp_rva, imp_size = struct.unpack_from("<II", data, dd + 8)
-    res_rva, res_size = struct.unpack_from("<II", data, dd + 24)
+    res_rva, res_size = struct.unpack_from("<II", data, dd + 16)
     sections = []
     for i in range(nsec):
         o = opt + opt_size + i * 40
@@ -53,11 +54,51 @@ def imported_dlls(data, info):
         off += 20
     return dlls
 
+def version_info(data, info):
+    """The VS_FIXEDFILEINFO of a Zotlet.exe (or None): ((fv ms/ls), (pv ms/ls)) as four WORDs each."""
+    rva, size = info["resources"]
+    if not rva:
+        return None
+    res_base = rva_to_off(rva, info["sections"])
+    if res_base is None:
+        return None
+    def entries(dir_file_off):
+        # IMAGE_RESOURCE_DIRECTORY: 16-byte header, then IMAGE_RESOURCE_DIRECTORY_ENTRY (Name/Id, OffsetToData)
+        named, ids = struct.unpack_from("<HH", data, dir_file_off + 12)
+        out = []
+        for i in range(named + ids):
+            name, target = struct.unpack_from("<II", data, dir_file_off + 16 + i * 8)
+            out.append((name, target))
+        return out
+    for name, target in entries(res_base):
+        if name != 16:  # RT_VERSION
+            continue
+        for _, t2 in entries(res_base + (target & 0x7FFFFFFF)):
+            for _, t3 in entries(res_base + (t2 & 0x7FFFFFFF)):
+                data_rva, size2 = struct.unpack_from("<II", data, res_base + (t3 & 0x7FFFFFFF))
+                d = rva_to_off(data_rva, info["sections"])
+                if d is None:
+                    continue
+                # VS_VERSIONINFO: wLength, wValueLength, wType, szKey (L"VS_VERSION_INFO"), 32-bit padding, the fixed block
+                base = d + 6 + len("VS_VERSION_INFO\0".encode("utf-16-le"))
+                base = (base + 3) & ~3
+                if struct.unpack_from("<I", data, base)[0] != 0xFEEF04BD:
+                    continue
+                # VS_FIXEDFILEINFO: dwFileVersionMS (major<<16|minor), dwFileVersionLS (build<<16|patch), same for product
+                fvms, fvls, pvms, pvls = struct.unpack_from("<IIII", data, base + 8)
+                words = lambda ms, ls: (ms >> 16, ms & 0xFFFF, ls >> 16, ls & 0xFFFF)
+                return words(fvms, fvls), words(pvms, pvls)
+    return None
+
 def main():
     if len(sys.argv) < 3:
         print(__doc__)
         return 1
     arch, files = sys.argv[1], sys.argv[2:]
+    want_version = None
+    if len(files) and files[-1].startswith("--version="):
+        want_version = tuple(int(x) for x in files[-1].split("=", 1)[1].split("."))
+        files = files[:-1]
     want = MACHINE[arch]
     bad = 0
     mingw_dlls = ("libstdc++", "libgcc", "libwinpthread")
@@ -85,6 +126,15 @@ def main():
             for need in ("user32.dll", "winhttp.dll"):
                 if need not in dlls:
                     problems.append(f"does not import {need}")
+        if want_version and path.endswith("Zotlet.exe"):
+            vi = version_info(data, info)
+            if vi is None:
+                problems.append("no VS_FIXEDFILEINFO in the version resource")
+            else:
+                fv, pv = vi
+                want4 = (want_version + (0, 0, 0, 0))[:4]
+                if fv != want4 or pv != want4:
+                    problems.append(f"FILEVERSION/PRODUCTVERSION {fv}/{pv}, want {want4}")
         if problems:
             print(f"FAIL {path}: " + "; ".join(problems))
             bad += 1

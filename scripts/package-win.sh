@@ -65,17 +65,17 @@ if [ "$NO_JRE" = 0 ]; then
       Darwin/arm64) HOST_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_aarch64_mac_hotspot_21.0.12.1_1.tar.gz"
                     HOST_SHA=3623232f33a9c3baadf304480b2535f9a3cba8a58d42ecbb438ba267315d9998; HOST_KIND=tgz ;;
       Linux/x86_64) HOST_URL="https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.12.1%2B1/OpenJDK21U-jdk_x64_linux_hotspot_21.0.12.1_1.tar.gz"
-                    HOST_SHA="$(cat "$DL/host-jdk.sha256" 2>/dev/null || true)"
-                    [ -n "$HOST_SHA" ] || { echo "the Linux host JDK sha256 for $TEMURIN_V is unknown here: put $DL/host-jdk.sha256 (the official Adoptium checksum) or install Temurin $TEMURIN_V on PATH" >&2; exit 1; }
+                    HOST_SHA=ce79869e1307ed8ee1e2baa86a412b1eb5b75d10a01006d788a6f968bcfaee94  # Adoptium's published digest
                     HOST_KIND=tgz ;;
       *) echo "no pinned host JDK for $(uname -s)/$(uname -m): install Temurin $TEMURIN_V (jlink $TEMURIN_V on PATH) or pass --no-jre" >&2; exit 1 ;;
     esac
-    fetch "$HOST_URL" "$DL/host-jdk-$TEMURIN_V.tar.gz" "$HOST_SHA"
+    HOST_FILE="$DL/host-jdk-$(basename "$HOST_URL")"
+    fetch "$HOST_URL" "$HOST_FILE" "$HOST_SHA"
     rm -rf "$BUILD/host-jdk"; mkdir -p "$BUILD/host-jdk"
     if [ "$HOST_KIND" = tgz ]; then
       # a macOS/Linux tarball: Contents/Home on macOS, one top folder elsewhere
-      top="$(tar -tzf "$DL/host-jdk-$TEMURIN_V.tar.gz" | head -1 | cut -d/ -f1)"
-      tar -xzf "$DL/host-jdk-$TEMURIN_V.tar.gz" -C "$BUILD/host-jdk"
+      top="$(tar -tzf "$HOST_FILE" | head -1 | cut -d/ -f1)"
+      tar -xzf "$HOST_FILE" -C "$BUILD/host-jdk"
       HOST_JDK="$BUILD/host-jdk/$top"
       [ -d "$HOST_JDK/Contents/Home" ] && HOST_JDK="$HOST_JDK/Contents/Home"
     else
@@ -118,9 +118,11 @@ for base in 16 32 48 64 128 256; do "$RSVG" -w "$base" -h "$base" "$RES/icon.svg
 "$PYTHON" scripts/make-ico.py "$RES/Zotlet.ico" "$RES"/icon-*.png
 
 # ---------- the resources (icon, version, manifest) ----------
-sed -e "s/__VERSION__/$VERSION/g" windows/Zotlet.rc > "$RES/Zotlet.rc"
-cp windows/Zotlet.manifest windows/include/EventToken.h "$RES/" 2>/dev/null || true
-cp windows/Zotlet.manifest "$RES/Zotlet.manifest"
+# the version block: "1.4.1" -> 1,4,1,0 (FILEVERSION) and 1.4.1.0 (the manifest's assembly version)
+V4="$(printf '%s' "$VERSION" | awk -F. '{ printf "%d,%d,%d,0", $1, $2, $3 }')"
+V4D="$(printf '%s' "$VERSION" | awk -F. '{ printf "%d.%d.%d.0", $1, $2, $3 }')"
+sed -e "s/__VERSION__/$VERSION/g" -e "s/__VERSION4__/$V4/g" windows/Zotlet.rc > "$RES/Zotlet.rc"
+sed -e "s/__VERSION4DOT__/$V4D/g" windows/Zotlet.manifest > "$RES/Zotlet.manifest"
 "$ZIG" rc "$RES/Zotlet.rc" "$RES/Zotlet.res"
 
 # the WebView2 headers (extracted once) and the architecture-matched loader DLLs
@@ -170,12 +172,12 @@ for arch in $ARCHS; do
 
   echo "Verifying PE files ($arch)"
   if [ "$NO_JRE" = 0 ]; then
-    "$PYTHON" scripts/verify-pe.py "$PE_ARCH" "$BUNDLE/Zotlet/Zotlet.exe" "$BUNDLE/Zotlet/WebView2Loader.dll" "$BUNDLE/Zotlet/jre/bin/java.exe"
+    "$PYTHON" scripts/verify-pe.py "$PE_ARCH" "$BUNDLE/Zotlet/Zotlet.exe" "$BUNDLE/Zotlet/WebView2Loader.dll" "$BUNDLE/Zotlet/jre/bin/java.exe" "--version=$VERSION"
   else
-    "$PYTHON" scripts/verify-pe.py "$PE_ARCH" "$BUNDLE/Zotlet/Zotlet.exe" "$BUNDLE/Zotlet/WebView2Loader.dll"
+    "$PYTHON" scripts/verify-pe.py "$PE_ARCH" "$BUNDLE/Zotlet/Zotlet.exe" "$BUNDLE/Zotlet/WebView2Loader.dll" "--version=$VERSION"
   fi
 
-  (cd "$BUILD" && zip -qrX -D "../../dist/Zotlet-$VERSION-windows-$arch.zip" "Zotlet-$VERSION-windows-$arch")
+  (cd "$BUNDLE" && zip -qrX -D "$OLDPWD/dist/Zotlet-$VERSION-windows-$arch.zip" "Zotlet")  # top-level folder: Zotlet/
   echo "Built dist/Zotlet-$VERSION-windows-$arch.zip ($(du -h "dist/Zotlet-$VERSION-windows-$arch.zip" | cut -f1))"
 done
 rm -rf "$RES"

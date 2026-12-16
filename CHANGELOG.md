@@ -2,6 +2,16 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.4.2 — 2026-12-17
+
+- Windows shell, second review: the JVM gets a real `NUL` stdin handle (the root cause of the Word
+  helper's invalid-console-handle error), the server start polls on a 30 s budget, a destroyed window's
+  handle is never read again, and `GetMessageW` errors end the loop cleanly.
+- The Windows zips unpack to a top-level `Zotlet\` folder; `Zotlet.exe` carries the real version in its
+  version resource and manifest (checked by `scripts/verify-pe.py` against `package.json`).
+- `scripts/package-win.sh` pins Adoptium's digest for the Linux host JDK too, so CI on `ubuntu-latest`
+  cross-`jlink`s without a preinstalled Temurin 21.0.12.1; `--arch x64|arm64` and `--no-jre` compose.
+
 ## 1.4.1 — 2026-12-17
 
 - Windows shell fixes before its first real use: the Library and Reader windows now actually load their
