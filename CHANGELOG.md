@@ -2,6 +2,22 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.3.0 — 2026-12-16
+
+- Notes, translations, Q&A and screenshots are saved directly into the stored PDF
+  (`~/.zotlet/files/<item-id>/<file>.pdf`) in the background, as standard PDF Highlights plus the
+  embedded `ocrp-notes.json` attachment Preview, iPad and Zotero can read. Opening a PDF writes
+  nothing; deleting the last note removes its annotations; `⌘S` saves at once; unsaved notes left by
+  a crash live beside it in `.pending.json` and are baked in at the next open. Linked PDFs stay
+  read-only.
+- Dropping a PDF or **Add PDF…** stores a copy under `~/.zotlet/files/` without asking; **Add PDF…**
+  uses the page's own file input. **Link external PDF…** stays under the row menu's **PDFs** submenu.
+- pdf.js is bundled and served by zotlet (`/ocrp/`): reading works offline.
+- New **Zotlet.app** (macOS Apple Silicon) and `Zotlet-1.3.0-macos-arm64.dmg`: a native shell with
+  Library and Reader windows, the `[z]` menu bar item, downloads through a Save panel and a safe
+  flush on quit. The universal zip stays Java-free; the app bundles its own minimal runtime.
+- The packaging skill covers both artifacts, the cross-repo ocrp sync and the environment checks.
+
 ## 1.2.1 — 2026-12-16
 
 - The About dialog description and credits now include the built-in ocrp PDF reader (GPL 3+), and the

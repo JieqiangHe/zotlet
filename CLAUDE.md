@@ -85,11 +85,14 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   more (removed in 1.0.0).
 
 - **Packaging**:
-  A plain zip, `zotlet-<version>.zip`, with the application + launcher scripts (`start-java.command` /
-  `start-java.sh` / `start-java.bat`). The launcher calls the system `java` and opens the browser.
+  Two artifacts. The universal zip `zotlet-<version>.zip` holds the application + launcher scripts
+  (`start-java.command` / `start-java.sh` / `start-java.bat`); it bundles no Java runtime and its launcher
+  calls the system `java`. The macOS Apple Silicon app `Zotlet-<version>-macos-arm64.dmg` (`Zotlet.app`,
+  built by `scripts/package-mac-arm64.sh`) is self-contained and bundles a minimal `jlink` runtime
+  (java.base + java.desktop). 1.3.0 decided this (the user: zip stays unbundled, `.app` bundles).
 
-- **Platform**: macOS ARM is the primary target, but the package itself should be architecture-agnostic
-  (no prebuilt runtime).
+- **Platform**: macOS ARM is the primary target: the zip is architecture-agnostic (no prebuilt runtime),
+  the `.app` is arm64 only (macOS 13+).
 
 - **Launcher behavior**:
   Do not force-close the Terminal window.
@@ -101,7 +104,7 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 ### Non-Goals
 
 - No silent / background-only launcher.
-- No bundled Java or Node runtime.
+- No bundled Java runtime in the universal zip (the macOS app bundles its own minimal one); never bundle Node.
 - No three-pane Zotero clone.
 - No attempt to re-implement the full Zotero connector (web page saving, translators).
 
@@ -116,15 +119,18 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 - Double-clicking the launcher on a machine that already has a JDK starts the server and opens the browser
   (`start-java.command` on macOS, `start-java.bat` on Windows).
 - `java -jar lib/zotlet.jar wps-install` puts the zotlet tab into WPS without touching other add-ins.
+- `Zotlet.app` opens the Library and the Reader, reopens them from the Dock/`[z]` menu bar item after ⌘W,
+  flushes unsaved notes and stops the child JVM on ⌘Q, and reads a PDF offline (bundled pdf.js).
 
 ## What zotlet is
 
 A minimal, personal reference manager: topics on the left, one reference list in the center
 (no right-hand detail pane), DOI/PMID import, citeproc-js citations, CSL JSON / BibTeX / RIS export,
 and live citations in Microsoft Word and WPS Office (documents stay usable in Zotero + Word).
-It is a Java 11 app (`java/src/zotlet/`) + a static frontend (`public/`) + a WPS add-in (`java/wps/`);
-citeproc-js runs inside it on Rhino. Its only dependencies are Rhino and citeproc-js, downloaded by
-`scripts/build-java.sh`. No framework, no bundled runtime.
+It is a Java 11 app (`java/src/zotlet/`) + a static frontend (`public/`) + a WPS add-in (`java/wps/`) +
+the single-file ocrp reader (`java/ocrp/`). citeproc-js runs inside it on Rhino; pdf.js 3.11.174 is
+bundled for ocrp. Dependencies (Rhino, citeproc-js, pdf.js) are downloaded and SHA-256 pinned by
+`scripts/build-java.sh`. No framework; the zip has no bundled runtime, `Zotlet.app` has a jlink one.
 
 Until 0.2.0 zotlet was a Node app (`zotlet.js`, `src/*.js`); it was ported to Java and then removed at the
 user's request ("delete what is not needed"). Its behaviour is preserved in `test/fixtures/golden.json`
@@ -135,8 +141,11 @@ user's request ("delete what is not needed"). Its behaviour is preserved in `tes
 ```bash
 ./start-java.sh                  # build (first time / after changes) and start: java -jar java/build/lib/zotlet.jar web --open
 sh scripts/build-java.sh         # java/build/lib/zotlet.jar (+ Rhino, citeproc-js)
-sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word files, WPS add-in, ocrp, jar, launchers)
+sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word files, WPS add-in, ocrp, pdfjs, jar, launchers)
+sh scripts/package-mac-arm64.sh  # dist/Zotlet-<version>-macos-arm64.dmg (Zotlet.app with a jlink runtime; --no-jre for dev)
 sh scripts/sync-ocrp.sh          # vendor ../ocrp/index.html into java/ocrp/index.html and syntax-check it
+sh .claude/skills/zotlet-package/scripts/check-env.sh   # what the tools need; byte-identity of the ocrp copy
+sh .claude/skills/zotlet-package/scripts/build-all.sh [--sync-ocrp] [--skip-tests] [--no-jre]  # every artifact
 java -jar java/build/lib/zotlet.jar wps-install    # put the zotlet tab into WPS (office-install: Word + WPS)
 npm test                         # node:test (Node is a test tool only): end-to-end, unit and (if Playwright exists) browser tests
 # release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, then run
@@ -175,6 +184,10 @@ java/wps/          zotlet's WPS Office add-in (MIT): ribbon.xml (the zotlet tab:
                    index.html, main.js (the buttons), wps.js (the document side of Zotero's HTTP citing protocol).
 java/ocrp/         ocrp, the in-app PDF reader (GPL-3.0-or-later, one file), kept byte-for-byte identical to
                    ../ocrp/index.html by scripts/sync-ocrp.sh; served at /ocrp/ with the page token injected.
+macos/             ZotletApp.swift (the native Cocoa/WKWebView shell: Library + Reader windows, menu bar item,
+                   quit flush) and Info.plist; built by scripts/package-mac-arm64.sh with swiftc.
+java/build/pdfjs/  pdf.js 3.11.174 (pdf.min.js, pdf.worker.min.js; Apache 2.0), pinned and downloaded by
+                   build-java.sh; packaged as pdfjs/ and served at /ocrp/ so reading works offline.
 java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.java; java/build/ is generated.
 .claude/skills/zotlet-package/  how to set up a machine, build, test, package and release (SKILL.md, check-env.sh).
 public/            index.html, app.js (single ES module), style.css, theme.js (pre-paint theme),
@@ -187,7 +200,7 @@ test/              app.test.js (end to end against golden.json), ui.test.js (Pla
                    word.test.js + fake-word.mjs, wps.test.js + fakewps.js (an in-memory WPS), popup.test.js,
                    chinese.test.js, topics.test.js, applescript.test.js, zotlet.js (starts the jar, fake internet,
                    fake word processor document), helpers.js, fixtures/.
-scripts/           build-java.sh, package-java.sh, sync-ocrp.sh.
+scripts/           build-java.sh, package-java.sh, package-mac-arm64.sh, sync-ocrp.sh.
 start-java.sh      the launcher; start-java.command just execs it (macOS double-click); start-java.bat is the Windows one.
 package.json       version (read by the scripts and the release workflow) and the test script only.
 CHANGELOG.md       release notes, one "## <version>" section per release.
@@ -477,12 +490,13 @@ the sandbox could not test it either), so references come in through what CNKI /
 ## PDFs
 
 - Dropping a PDF on the list still imports by DOI (`POST /api/pdf/import`, raw `application/pdf`,
-  300 MB). The file is no longer discarded: the user is asked every time whether to **store a copy**
-  or **link** the original. No remembered default. Link mode always takes the path from the native
-  chooser (`POST /api/files/choose`), even if the PDF was dropped first — the dropped bytes may be
-  used for the DOI only. Copy mode of a drop uploads those bytes (`POST /api/files/attach?mode=copy`).
-  Add PDF / a drop on a row uses the chooser for both modes; copy then duplicates the chosen file
-  and does not delete the original.
+  300 MB). Since 1.3.0 the dropped bytes are stored as a copy directly (`POST /api/files/attach?mode=copy`)
+  without asking; a drop on a row does the same. **Add PDF…** (selection bar / row menu) opens the page's
+  hidden `<input type="file" accept=".pdf,application/pdf" multiple>` and uploads copies (no second-process
+  AWT dialog, which stole focus in `Zotlet.app`). **Link external PDF…** is inside the row menu's `PDFs`
+  submenu (and the top level when the row has no PDF yet), using the system chooser
+  (`POST /api/files/choose`) + `POST /api/files/attach` `mode: link`; linked originals are never copied,
+  modified or deleted.
 - Metadata is `~/.zotlet/attachments.json` (`itemId`, `mode` `copy|link`, absolute `path`, `filename`,
   `primary`, `added`). Copies are `~/.zotlet/files/<item-id>/<safe name>`. Nothing is written into
   the CSL item. The first file is primary; `POST /api/files/primary` changes it. The main list shows
@@ -493,20 +507,40 @@ the sandbox could not test it either), so references come in through what CNKI /
   any dialog), then sends `{ type: 'open', id, filename, mode, token }` over
   `BroadcastChannel('zotlet-ocrp')`. An open reader answers `{ type: 'ack', id }` within 80 ms and is
   reused (tabs inside ocrp hold the attachment id); only when nobody answers does it open
-  `/ocrp/#zotlet=<att-id>&mode=<copy|link>` in a named window. ocrp checks
-  `meta[name="zotlet-token"]` — standalone/GitHub Pages loads are untouched — streams bytes with
-  `GET /api/files/raw?id=…` (managed-copy check, 300 MB cap, 404 when missing), keeps notes in
-  `~/.zotlet/ocrp-notes/<fp>.json` (`GET`/`POST /api/ocrp/notes?fp=…`, 10 MB body, `notes: []` deletes
-  the file, fingerprint `^[A-Za-z0-9._-]{1,80}$`), and with `P` saves a commented PDF in place through
-  `POST /api/files/save-pdf?id=…` (atomic overwrite; only `mode: copy` — linked files are never
-  modified, and the reader falls back to Save a copy with a warning). `/ocrp` and `/ocrp/` get
-  `CSP_OCRP` (inline script/style, cdnjs pdf.js, blob workers) and no other path does.
+  `/ocrp/#zotlet=<att-id>&mode=<copy|link>` in a named window (the hash stays, so reloading reopens the
+  same PDF). ocrp checks `meta[name="zotlet-token"]` — standalone/GitHub Pages loads are untouched —
+  streams bytes with `GET /api/files/raw?id=…` (managed-copy check, 300 MB cap, 404 when missing).
+  `/ocrp` and `/ocrp/` get `CSP_OCRP` (inline script/style, blob workers); when the local pdf.js files
+  exist (always in a release/full build) the page's cdnjs URLs are rewritten to `/ocrp/pdf.min.js` and
+  `/ocrp/pdf.worker.min.js`, served by `Server.ocrpFile`, and the CSP drops the CDN; without them it falls
+  back to `CSP_OCRP_CDN`. pdf.js is version 3.11.174 (Apache 2.0).
   `POST /api/files/open` / `Desktop.open` is kept for the `PDFs (N)` submenu's
   `Open in system reader` item (so `#row-menu` does not grow). With no PDF, double-click still edits;
   Enter and the Edit button / row-menu Edit always edit. A missing file returns `{ missing: true }` and
   the UI lets the user pick a replacement (`POST /api/files/replace`) without changing copy vs link.
   Deleting an item asks, when stored copies exist, whether to delete them (`deleteCopies`); linked
   paths are never deleted.
+- **In-place PDF autosave** (1.3.0): a stored copy (`mode: copy`) is its own source of truth. ocrp keeps
+  a clean `Uint8Array` copy (`zBase`) of the bytes before pdf.js may transfer the buffer (no 40 MB cap),
+  snapshots `zBase`/`zDirty` per tab, and saves through one shared `Blob` Web Worker built from the
+  inlined pdf-lib (`#mPlib`): it strips old `ocrp`/`readaside`/`miniread` annotations (or all markup
+  annotations when `annOff`), clears `/Names/EmbeddedFiles` and the catalog/pages `/AF` arrays, adds
+  `Highlight` annotations (`QuadPoints` computed on the main thread via `page.getViewport({scale:1})`)
+  and attaches `ocrp-notes.json` (`ATT`, the plain note objects without `anns`). An empty note list still
+  saves (stripped) so deleting the last note or Clear cleans the file. Saves are serialized per attachment
+  (one active, one trailing), debounced 1500 ms after real mutations only (typing, picture paste/remove,
+  finished translation/chat, delete, Clear, Undo); opening/restoring notes never marks dirty, and an
+  untouched open does not rewrite the file. `⌘S` flushes immediately; `P` uses the same worker path for a
+  copy and `keep()` for link/standalone. `POST /api/files/save-pdf?id=…` (raw PDF, 300 MB) calls
+  `Attachments.overwriteCopy`: atomic `Store.writeAtomic(path, bytes, false)`, copies only (links 400),
+  managed-path check, missing file 404, and deletes `<file>.pending.json`. Crash safety:
+  `window.__zotletFlush()` (used by `Zotlet.app` on quit) saves the active dirty copy tab and POSTs the
+  notes of dirty background copy tabs to `POST /api/files/pending-notes?id=…` (10 MB JSON, atomically
+  `<file>.pending.json`, copies only); `GET` returns the stored JSON or `{"notes":null}`; `pagehide` and
+  `tabClose` leave pending notes the same way. `openPdf` load precedence for a copy: pending notes
+  (baked in and the pending file removed), else the embedded `ATT` (clean), else the legacy
+  `~/.zotlet/ocrp-notes/<fp>.json` or localStorage mirror (migrated into the PDF, legacy file deleted).
+  Link tabs keep the old notes-file route (`POST /api/ocrp/notes?fp=…`) and never write the PDF.
 - `extractDOI`: XMP / document-info metadata first, else the most frequent DOI in the inflated page
   text (headers/footers repeat the article's own DOI; reference-list DOIs appear once), earliest first
   on ties. Checked on real BMC/Hindawi PDFs; tests use synthetic PDFs (`makePdf` in helpers).
@@ -533,7 +567,7 @@ the sandbox could not test it either), so references come in through what CNKI /
   user's request (1.1.0); About opens `#about-dialog`, redone in 1.1.6 as svguest's compact `#mAbout`
   card: 276px, radius 11, centered, × close at the top right, logo lockup + a clickable version chip
   (copies `zotlet <version>`, flashes `Copied`), one-line description, links GitHub · Releases ·
-  License, then tiny meta lines (Thanks to Zotero · CSL; citeproc-js/Rhino/CSL/Word templates/ocrp
+  License, then tiny meta lines (Thanks to Zotero · CSL; citeproc-js/Rhino/CSL/Word templates/ocrp/pdf.js
   licenses; © 2026 Jieqiang He · MIT).
 
 ## UI conventions
@@ -649,12 +683,16 @@ the sandbox could not test it either), so references come in through what CNKI /
     removed (1.0.0 re-recorded the five WPS-session entries and dropped the TCP ones). When behaviour changes on
     purpose, update the golden entries by hand (or record them again from the jar: `ZOTLET_RECORD=1 node --test
     test/app.test.js`, then read `git diff test/fixtures/golden.json`) and say so in the commit.
-    It also checks data-file invariants, the PubMed fallback, `/ocrp` (token + CSP), its PDF endpoints
-    (`files/check`, `files/raw`, `files/save-pdf`) and the notes store directly.
+    It also checks data-file invariants, the PubMed fallback, `/ocrp` (token + CSP, local pdf.js),
+    its PDF endpoints (`files/check`, `files/raw`, `files/save-pdf`, `files/pending-notes`) and the notes
+    store directly.
   - `test/ui.test.js`: the page in Chromium against the jar (pickers are opened through an HTTP command,
     as the WPS add-in does; Playwright is found through `NODE_PATH` when it is installed elsewhere).
     Also covers opening a PDF in ocrp, reusing the open reader for a second reference via BroadcastChannel,
-    the system-reader fallback item and the row menu staying scroll-free.
+    the system-reader fallback item and the row menu staying scroll-free; dropping/Add PDF storing copies
+    and `Link external PDF…`; and the in-place autosave round trip through the real pdf-lib worker (worker
+    save, no rewrite on open, deleting the last note stripping annotations/attachments, pending recovery
+    from a background tab and the quit flush, `⌘S`).
   - `test/unit.test.js`: `java/test/UnitTest.java` (picker request/answer, the WPS installer and the
     document-data pieces, JSON numbers) and syntax checks of the add-in.
   - `test/word.test.js`: Microsoft Word (see that section).
@@ -696,13 +734,42 @@ app that starts with the user's own Java, and cites in Word and WPS.
   `ZOTLET_OPEN_LOG=stdout` (print picker URLs and alerts), `ZOTLET_WPS_ADDONS_DIR` (where the WPS
   installer puts the add-in), `ZOTLET_WORD_HELPER` / `ZOTLET_WORD_MODE` (a stand-in for Word),
   `--http-port` (0 = any port).
-- Build: `scripts/build-java.sh` (javac, Rhino from Maven Central and citeproc from the npm registry,
-  both SHA-256 pinned) → `java/build/lib/`. `scripts/package-java.sh` → `dist/zotlet-<v>.zip`
-  (`public/`, `styles/`, `locales/`, `word/`, `wps/`, `ocrp/`, `lib/`, `citeproc/`, `start-java.command` /
-  `start-java.sh` / `start-java.bat`, README, LICENSE, THIRD-PARTY.txt, VERSION; the launchers find a JDK
-  incl. Homebrew, SDKMAN and micromamba envs, on Windows also Adoptium, Java, Microsoft and Scoop).
-- The release workflow (`.github/workflows/release.yml`) runs `test/applescript.test.js` on a Mac,
-  then `npm test` and the packaging on Ubuntu, and attaches `dist/zotlet-<v>.zip` to the GitHub release.
+- Build: `scripts/build-java.sh` (javac, Rhino from Maven Central, citeproc from the npm registry and
+  pdf.js from cdnjs, all SHA-256 pinned) → `java/build/lib/` + `java/build/pdfjs/`.
+  `scripts/package-java.sh` → `dist/zotlet-<v>.zip` (`public/`, `styles/`, `locales/`, `word/`, `wps/`,
+  `ocrp/`, `pdfjs/`, `lib/`, `citeproc/`, `start-java.command` / `start-java.sh` / `start-java.bat`,
+  README, LICENSE, THIRD-PARTY.txt, VERSION; the launchers find a JDK incl. Homebrew, SDKMAN and
+  micromamba envs, on Windows also Adoptium, Java, Microsoft and Scoop).
+- `scripts/package-mac-arm64.sh` → `dist/Zotlet-<v>-macos-arm64.dmg`: probes a working `swiftc`, verifies
+  an arm64 JDK, renders the iconset from `logo/zotlet.svg` with `rsvg-convert`, compiles
+  `macos/ZotletApp.swift` (`swiftc -target arm64-apple-macos13.0 -O -framework Cocoa -framework WebKit`),
+  slices `Contents/Resources/jre` with `jlink --add-modules java.base,java.desktop` (`--compress zip-6` on
+  JDK 21+, `2` on JDK 17; `--no-jre` skips it for dev), copies the zip payload into
+  `Contents/Resources/app/`, strips xattrs, ad-hoc signs (`codesign --force --deep --sign -`), verifies
+  (`codesign --verify --deep --strict`) and writes the DMG with an `/Applications` symlink.
+- `Zotlet.app` (`macos/ZotletApp.swift`): talks to `http://127.0.0.1:23121/api/ping`; reuses a running
+  zotlet (`ownsServer = false`, `⌘Q` leaves it alive), otherwise starts
+  `Contents/Resources/jre/bin/java -Dzotlet.home=…/app -jar …/lib/zotlet.jar web --port 23121` (or `0`
+  when another program holds the port; reads the printed URL; falls back to `java` on PATH if no `jre/`
+  was bundled), logging to `~/.zotlet/zotlet.log`. Two WKWebViews sharing `WKWebsiteDataStore.default()`:
+  Library (1120×740, autosave `ZotletLibrary`) and Reader (1280×860, autosave `ZotletReader`, title
+  tracked from `webView.title`); `window.open` for `/ocrp` loads/focuses the single Reader window (so
+  BroadcastChannel reuses its tabs), other http(s) URLs open in the browser. Menu: About, Hide, Quit; File
+  (Library ⌘1, Reader ⌘2, Close ⌘W); Edit responder actions; View (Reload ⌘R, Full Screen ⌃⌘F) — no ⌘S /
+  ⌘O / ⌘F so the pages handle them. `WKUIDelegate` file/alert/confirm, `WKDownloadDelegate` → `NSSavePanel`.
+  `applicationShouldTerminateAfterLastWindowClosed` is false so Word/WPS citations stay up; Dock reopen
+  and the `[z]` `NSStatusItem` menu (Open Library, Open Reader, Show ~/.zotlet, View Log, Quit) bring
+  windows back. `applicationShouldTerminate` returns `.terminateLater`, evaluates
+  `window.__zotletFlush()` in both web views with a 2.5 s guard, then replies and sends SIGTERM to its
+  child JVM (only when `ownsServer`). `Info.plist` has `com.jieqianghe.zotlet`, `LSArchitecturePriority`
+  arm64 and `NSAppleEventsUsageDescription` for Word automation.
+- The release workflow (`.github/workflows/release.yml`) has a `macos-arm64` job (temurin 21 arm64:
+  `node --test test/applescript.test.js`, `brew install librsvg`, build DMG, upload artifact) and a
+  `release` job (`needs: macos-arm64`, ubuntu, `npm test`, package zip, download the dmg) that creates one
+  release with both assets; a re-run only edits notes.
+- Packaging runbook for people and agents: `.claude/skills/zotlet-package/SKILL.md`; `check-env.sh` checks
+  the JDK/jlink arch, working `swiftc`, `codesign`/`iconutil`/`hdiutil`/`rsvg-convert`, and the ocrp
+  sibling + byte identity; `build-all.sh` syncs, builds, tests and packages both artifacts.
 
 ## History: the 2026-11 rebuild
 

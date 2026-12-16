@@ -24,5 +24,5 @@ Add/Edit Citation, Add/Edit Bibliography, Refresh, Document Preferences and Unli
 ## License
 
 MIT. Bundled CSL styles and locales CC BY-SA 3.0; citeproc-js CPAL / AGPL; Rhino MPL 2.0; Zotero's
-Word templates GPL 3+; [ocrp](https://github.com/JieqiangHe/ocrp) GPL 3+. Thanks to
+Word templates GPL 3+; [ocrp](https://github.com/JieqiangHe/ocrp) GPL 3+; pdf.js Apache 2.0. Thanks to
 [Zotero](https://www.zotero.org) and [CSL](https://citationstyles.org).

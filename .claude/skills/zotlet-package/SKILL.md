@@ -1,22 +1,38 @@
 ---
 name: zotlet-package
-description: Set up the tools, build, test, package and distribute zotlet — the stand-alone Java app (zotlet-X.Y.Z.zip) with the Word integration files and the WPS Office add-in — and publish a GitHub release. Use whenever the user asks to build, package, test, release, publish, ship or distribute zotlet, or to set up a machine or agent to do so — even without saying "package".
+description: Set up the tools, sync ocrp, build, test, package and distribute zotlet — the universal Java 11+ zip (zotlet-X.Y.Z.zip) and the native Apple Silicon macOS app (Zotlet-X.Y.Z-macos-arm64.dmg) with Word/WPS citation integration and the in-app ocrp PDF reader — and publish a GitHub release. Use whenever the user asks to build, package, test, release, publish, ship or distribute zotlet, to update the macOS app, or to set up a machine or agent to do so — even without saying "package".
 ---
 
 # Packaging and distributing zotlet
 
 zotlet is a Java 11 app (`java/src/zotlet/`) with a static page (`public/`), Zotero's Word templates
-(`java/word/`) and zotlet's own WPS Office add-in (`java/wps/`). It is distributed one way, built by
-one script:
+(`java/word/`), zotlet's own WPS Office add-in (`java/wps/`) and the single-file **ocrp** PDF reader
+(`java/ocrp/`, vendored from the sibling `../ocrp` repository). It is distributed two ways:
 
 | What | File | Who uses it |
 |---|---|---|
-| Stand-alone app | `dist/zotlet-X.Y.Z.zip` (also: a plain copy of the repository) | anyone with Java 11+: double-click `start-java.command` (macOS) / `start-java.bat` (Windows) or run `start-java.sh` |
+| Universal app | `dist/zotlet-X.Y.Z.zip` | anyone with Java 11+: double-click `start-java.command` (macOS) / `start-java.bat` (Windows) or run `start-java.sh` |
+| Apple Silicon app | `dist/Zotlet-X.Y.Z-macos-arm64.dmg` (`Zotlet.app`) | macOS 13+ on arm64, self-contained: bundles a `jlink` runtime (java.base + java.desktop), no Java install needed |
 
-The zip holds `public/`, `styles/`, `locales/`, `word/`, `wps/`, `lib/zotlet.jar` + `lib/rhino-*.jar`,
-`citeproc/`, the three launchers, `README.md`, `LICENSE`, `THIRD-PARTY.txt` and `VERSION`, under one
-folder `zotlet-X.Y.Z/`. Nothing bundles a Java runtime. Node is only a test tool. There is no TBtools
-plugin any more (removed in 1.0.0).
+The zip holds `public/`, `styles/`, `locales/`, `word/`, `wps/`, `ocrp/`, `pdfjs/` (pdf.js 3.11.174, so
+reading works offline), `lib/zotlet.jar` + `lib/rhino-*.jar`, `citeproc/`, the three launchers,
+`README.md`, `LICENSE`, `THIRD-PARTY.txt` and `VERSION`, under one folder `zotlet-X.Y.Z/`. It bundles **no**
+Java runtime. The `.app` has the same payload under `Contents/Resources/app/`, its own runtime in
+`Contents/Resources/jre/`, a native Swift shell (`macos/ZotletApp.swift`) as `Contents/MacOS/Zotlet`, and the
+icon from `logo/zotlet.svg`. Node is only a test tool.
+
+## Cross-repo ocrp rule
+
+`java/ocrp/index.html` is a byte-for-byte copy of `../ocrp/index.html` (a single file, all-English, dense; all
+code above `<script type="text/plain" id="mPlib">`). Edit the reader in `../ocrp/index.html`, then:
+
+```bash
+sh scripts/sync-ocrp.sh      # copies (OCRP_DIR overrides ../ocrp) and syntax-checks its inline scripts
+cmp -s ../ocrp/index.html java/ocrp/index.html
+```
+
+`check-env.sh` reports the byte-identity status. Every zotlet hook inside ocrp is gated on
+`<meta name="zotlet-token">` (injected only when zotlet serves `/ocrp/`), so GitHub Pages (`ocrp`) is unchanged.
 
 ## 1. Set up the machine (once per machine or agent)
 
@@ -24,121 +40,111 @@ plugin any more (removed in 1.0.0).
 sh .claude/skills/zotlet-package/scripts/check-env.sh
 ```
 
-It lists what is missing and how to get it. Needed: a **JDK 11+** (`javac`, `jar`; a JRE is not
-enough), `curl`, `zip`, `unzip`. For the tests: **Node 18+**; Playwright with Chromium is optional
-(browser tests skip themselves without it). Examples:
+It lists what is missing and how to get it. Needed: a **JDK 11+** (`javac`, `jar`; for `Zotlet.app` also
+`jlink`, an arm64 JDK 17+); `curl`, `zip`, `unzip`. For tests: **Node 18+**; Playwright/Chromium is optional
+(browser tests skip without it). On macOS for the app: a **working `swiftc`** (tested with
+`swiftc -version`; the `/usr/bin` stub can be broken), `codesign`, `iconutil`, `hdiutil`, `rsvg-convert`
+(icon rendering). Prefer micromamba envs rather than system-wide installs, e.g.:
 
-- macOS: `brew install openjdk node`, or a micromamba env (`micromamba create -n jdk openjdk nodejs`;
-  the JDK is then in `envs/jdk/lib/jvm/bin` on macOS, `envs/jdk/bin` on Linux — put it first on `PATH`).
-- Debian/Ubuntu: `sudo apt install openjdk-21-jdk zip unzip nodejs`.
-- Cloud sandboxes usually have a JDK and Node already; Rhino and citeproc-js come from Maven Central
-  and the npm registry, which package-registry network policies allow.
+- `micromamba create -n openjdk -c conda-forge openjdk` (macOS JDK is in `envs/openjdk/lib/jvm/bin`, put it first on `PATH`)
+- `micromamba create -n nodejs -c conda-forge nodejs`, `micromamba create -n playwright -c conda-forge playwright` + Chromium (`PLAYWRIGHT_BROWSERS_PATH`), `micromamba create -n tools -c conda-forge librsvg gh`
+- Playwright elsewhere: `NODE_PATH=~/.../envs/playwright/lib/node_modules npm test`
 
-Playwright installed elsewhere (e.g. in a micromamba env) is found by the browser tests when its
-`node_modules` is on `NODE_PATH`:
-`NODE_PATH=~/micromamba/envs/playwright/lib/node_modules npm test`.
-
-## 2. Build and test
+## 2. Build, test and sync
 
 ```bash
-sh scripts/build-java.sh      # java/build/lib/zotlet.jar + rhino jar + java/build/citeproc/ (SHA-256 pinned downloads)
-npm test                      # everything below; about a minute
+sh scripts/build-java.sh      # java/build/lib/zotlet.jar + rhino + citeproc + pdfjs (all SHA-256 pinned)
+sh scripts/sync-ocrp.sh       # only when ../ocrp changed; verify with cmp -s
+npm test                      # everything; about a minute
 ```
+
+One-step runner for agents and humans:
+
+```bash
+sh .claude/skills/zotlet-package/scripts/build-all.sh [--sync-ocrp] [--skip-tests] [--no-jre]
+```
+
+It syncs ocrp when asked (and `../ocrp/index.html` exists), builds the jars/pins, runs `npm test`, packages
+the universal zip, and on macOS arm64 with a working `swiftc` builds the `.dmg` (forwarding `--no-jre` for a
+quick ~4 MB dev app without a runtime). Never commit `dist/` or `java/build/`.
 
 `npm test` runs, against the real jar:
 
-- `test/app.test.js` — API, exports, PDFs, styles, and word-processor sessions over the HTTP citing
-  protocol (a WPS session on a Word document, a document whose style is missing, the plain protocol),
-  compared with `test/fixtures/golden.json` (recorded from the original implementation).
-- `test/word.test.js` — Microsoft Word: the Mac template's HTTP call and the Windows window event through
-  `test/fake-word.mjs`; the real Mac adapter/process route through `test/fake-osascript.mjs`; parsing,
-  document/selection binding, fields/bookmarks and error recovery in `java/test/WordMacTest.java`;
-  `zotlet word-install`. The stand-ins do not validate real Word or the native clipboard.
-- `test/wps.test.js` — WPS Office: the CORS rules for the add-in, `/wps/`, `zotlet wps-install` /
-  `office-install`, and the real add-in (`java/wps/wps.js`) in an in-memory WPS (`test/fakewps.js`)
-  against the jar, including a WPS → Word → WPS round trip. Real WPS is not validated here.
-- `test/ui.test.js` — the page in Chromium (skipped without Playwright).
-- `test/unit.test.js` — `java/test/UnitTest.java` (picker request/answer, the WPS installer,
-  document-data pieces) and syntax checks of the add-in.
-- `test/popup.test.js` — Java's citation pop-up on Xvfb (skipped without Xvfb).
-- `test/applescript.test.js` — handler/variable binding checks, plus the range-binding probe in the
-  real AppleScript interpreter on macOS. The release workflow runs it on a Mac before publishing;
-  it does not exercise actual Word or the clipboard.
+- `test/app.test.js` — API, exports, PDFs (incl. `/ocrp` serving, local pdf.js, `files/save-pdf`,
+  `files/pending-notes`), styles, word-processor sessions over the HTTP citing protocol vs
+  `test/fixtures/golden.json`.
+- `test/word.test.js`, `test/wps.test.js`, `test/popup.test.js`, `test/applescript.test.js`,
+  `test/chinese.test.js`, `test/topics.test.js`, `test/unit.test.js` — see CLAUDE.md › Testing notes.
+- `test/ui.test.js` — Chromium: the page, the reader opening/reuse, and the full in-place PDF autosave
+  round trip (worker save, no rewrite on open, delete stripping annotations, pending recovery, `⌘S`).
 
-All tests must pass before packaging for release. The Mac AppleScript (`java/word/word-mac.applescript`)
-and COM (`java/word/word-win.ps1`) parts only run with Word: on a machine with PowerShell 7
-(`dotnet tool install -g PowerShell`), the parse + C# compile check in "Word helpers" below still applies.
+All tests must pass before packaging a release.
 
 ## 3. Package
 
 ```bash
-sh scripts/package-java.sh
+sh scripts/package-java.sh                       # dist/zotlet-X.Y.Z.zip (ZOTLET_SKIP_BUILD=1 reuses the built jar)
+sh scripts/package-mac-arm64.sh [--no-jre]        # dist/Zotlet-X.Y.Z-macos-arm64.dmg
 ```
 
-Outputs `dist/zotlet-X.Y.Z.zip` (the version comes from `package.json`; `ZOTLET_SKIP_BUILD=1` keeps the
-jar the tests built). Check before committing:
+The macOS script probes a working `swiftc`, checks the JDK is arm64 with `jlink`, renders the iconset from
+`logo/zotlet.svg`, slices the runtime with `jlink --add-modules java.base,java.desktop` (choosing `--compress
+zip-6` on JDK 21+ or `2` on JDK 17), builds the bundle, strips xattrs, ad-hoc signs and verifies with
+`codesign --verify --deep --strict`, and builds the DMG with an `/Applications` symlink. Check the outputs:
 
 ```bash
-unzip -Z1 dist/zotlet-X.Y.Z.zip | grep -E '^zotlet-[^/]+/(word|wps|lib)/' | head   # the Word files, the WPS add-in, the jars
-unzip -Z1 dist/zotlet-X.Y.Z.zip | grep -E 'start-java\.(command|bat|sh)$'          # the three launchers
+unzip -Z1 dist/zotlet-X.Y.Z.zip | grep -E '^zotlet-[^/]+/(ocrp|pdfjs|word|wps|lib)/'
+codesign --verify --deep --strict /Applications/Zotlet.app
 ```
 
-Never commit `dist/` or `java/build/`.
+## 4. Try it by hand (what tests cannot reach)
 
-## 4. Try it by hand (the parts tests cannot reach)
+On a Mac / Windows machine with Word and/or WPS Office:
 
-On a Mac or Windows machine with Word and/or WPS Office:
-
-1. Word: zotlet installs Zotero's template at start (log line `Word: installed the Zotero tab…`; on macOS 15
-   Finder may open the template and Word's startup folder to drag it once). Restart Word, then use the
-   Zotero tab. macOS asks once to allow controlling Microsoft Word. Problems: `~/.zotlet/word.log`.
-2. WPS: zotlet installs its add-in at start (log line `WPS: installed the zotlet tab…`; `zotlet wps-install`
-   by hand). Restart WPS; the **zotlet** tab has Add/Edit Citation, Add/Edit Bibliography, Refresh,
-   Document Preferences, Unlink Citations. The add-in is loaded from `http://127.0.0.1:23121/wps/`, so
-   zotlet must be running. Check: the tab appears, the first citation opens the pop-up, the bibliography
-   has its tab stop and hanging indent, and a document written in Word refreshes in WPS (and back).
-   If WPS does not show the tab, look at `jsaddons/publish.xml` in WPS's folder (see CLAUDE.md › WPS Office).
-3. Export downloads with a Save dialog; *Styles › Add .csl file* opens a file dialog.
-4. Stand-alone: unzip `zotlet-X.Y.Z.zip`, double-click `start-java.command` (macOS) or
-   `start-java.bat` (Windows), or run `./start-java.sh`.
+1. **Zotlet.app** (macOS): open the DMG, drag `Zotlet.app` to Applications, launch it. Library window
+   (`1120×740`) and Reader window (`1280×860`) open; ⌘1 / ⌘2 switch; the `[z]` menu bar item reopens them
+   after ⌘W (the app stays in the Dock/menu bar so Word/WPS citations on 127.0.0.1:23119 keep working).
+   First Word citation: macOS prompts *allow zotlet to control Microsoft Word* — the prompt is bound to
+   `Zotlet.app` (`NSAppleEventsUsageDescription` in `macos/Info.plist`); allow it. The log is `~/.zotlet/zotlet.log`.
+2. **In-place PDF autosave**: attach/drop a PDF (stored copy), open it in the Reader, add a comment or
+   translation, wait ~2 s, quit with ⌘Q and reopen: the PDF on disk must contain a standard Highlight and the
+   `ocrp-notes.json` attachment (Preview/iPad/Zotero show the highlight); deleting the last note removes them;
+   a linked PDF (`Link external PDF…`) stays untouched. `⌘S` flushes at once. A crash leaves
+   `<pdf>.pending.json`, baked in at the next open.
+3. **Word** (zip or app): zotlet installs Zotero's template at start (log `Word: installed the Zotero tab…`).
+   Restart Word and use the Zotero tab. Problems: `~/.zotlet/word.log`.
+4. **WPS**: the **zotlet** tab appears (add-in loaded from `http://127.0.0.1:23121/wps/`, zotlet must run);
+   check citation, bibliography layout, and a Word ↔ WPS round trip.
+5. **Exports/downloads**: zip export and Markdown notes use a Save panel inside `Zotlet.app`; in the browser
+   they download normally.
 
 ## 5. Release
 
-Versions: **new features → minor** (`1.0.0` → `1.1.0`); **bug fixes and small UX tweaks (optimisation)
-→ patch** (`1.0.0` → `1.0.1`). The version is in `package.json` (+ lock file). An already published
-release is finished: never move its tag, replace its asset or add changes to it — cut the next version
-and publish that (the user, 2026-12-16).
+Versions: **new features → minor** (`1.0.0` → `1.1.0`); **bug fixes and small UX tweaks → patch**
+(`1.0.0` → `1.0.1`). The version is in `package.json` (+ `package-lock.json`). An already published release
+is finished: never move its tag, replace its asset or add changes to it — cut the next version.
+
+Write the `## X.Y.Z — YYYY-MM-DD` section of `CHANGELOG.md` (it becomes the release notes). Run `npm test`,
+commit (no AI attribution), push `main`. Then publish **both** artifacts together:
 
 ```bash
 new=X.Y.Z
-sed -i "s/\"version\": \"[0-9.]*\"/\"version\": \"$new\"/" package.json   # macOS: sed -i ''
-sed -i "s/\"version\": \"[0-9.]*\"/\"version\": \"$new\"/g" package-lock.json
+sh .claude/skills/zotlet-package/scripts/build-all.sh      # both dist files
+awk -v v="$new" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > /tmp/notes.md
+gh release create "v$new" "dist/zotlet-$new.zip" "dist/Zotlet-$new-macos-arm64.dmg" \
+  --target main --title "zotlet $new" --notes-file /tmp/notes.md
 ```
 
-Write the `## X.Y.Z — YYYY-MM-DD` section of `CHANGELOG.md` (it becomes the release notes; user terms,
-claims matching the app). Run `npm test`, commit (no AI attribution), push `main`.
-
-Then publish with the **release** GitHub Actions workflow (`.github/workflows/release.yml`): it checks out
-`main`, runs the AppleScript test on a Mac, `npm test` with Java 17 on Ubuntu, runs `package-java.sh`,
-and creates the GitHub release `vX.Y.Z` with `zotlet-X.Y.Z.zip`, notes from the CHANGELOG section. Start
-it by pushing the tag, or by hand (it creates the tag):
-
-```bash
-git tag vX.Y.Z && git push origin vX.Y.Z                    # or:
-gh workflow run release.yml --ref main                       # or the GitHub MCP tool actions_run_trigger (run_workflow)
-gh release view vX.Y.Z                                       # assets: the zip
-```
-
-Some cloud sandboxes cannot push tags (the git proxy refuses): use the workflow by hand. Rerunning the
-workflow for an existing version only updates the notes.
+`.github/workflows/release.yml` builds the DMG on `macos-14` (temurin 21 arm64) and publishes both assets
+from `ubuntu-latest` in one `gh release create` (re-runs on an existing tag only update notes). If the
+macOS runner queues in a sandbox, the manual step above is the same output; cancel the queued tag run.
 
 ## Word helpers
 
 - `java/word/mac/Zotero.dotm`, `mac/Zotero.scpt`, `win/Zotero.dotm` are Zotero's templates, unchanged
-  (GPL 3+, see `java/word/NOTICE.md`). To update them, copy from zotero/zotero-word-for-mac-integration
-  and …-for-windows-integration (`install/`) and record the commits in NOTICE.md.
-- `WordMac.java` + `word-mac.applescript` (plain osascript AppleScript; no JXA) and `word-win.ps1`
-  (Windows PowerShell 5.1 + C# via Add-Type, COM) are zotlet's. Check the PowerShell one where PowerShell 7 is available:
+  (GPL 3+, see `java/word/NOTICE.md`).
+- `WordMac.java` + `word-mac.applescript` (plain osascript, no JXA) and `word-win.ps1` (Windows PowerShell
+  5.1 + C# COM) are zotlet's. PowerShell 7 check:
 
 ```bash
 pwsh -NoProfile -Command '$t=$null;$e=$null;$a=[System.Management.Automation.Language.Parser]::ParseFile("java/word/word-win.ps1",[ref]$t,[ref]$e);$e;
@@ -147,11 +153,12 @@ pwsh -NoProfile -Command '$t=$null;$e=$null;$a=[System.Management.Automation.Lan
 
 ## Troubleshooting
 
-- `javac not found`: a JRE is installed, not a JDK. Install a JDK.
-- `Checksum mismatch` in build-java.sh: a proxy changed the download; retry, or fetch the jar/tgz by hand
-  and compare with the SHA-256 in the script. Never change a checksum without checking the file.
-- The browser tests are skipped (`Playwright is not installed`): `npm i -g playwright && npx playwright install chromium`,
-  or point `NODE_PATH` at an existing Playwright (`node_modules` folder) as shown in step 1.
-- The WPS tab does not appear: is zotlet running (the add-in is loaded from its port)? Does WPS's
-  `jsaddons/publish.xml` contain the `name="zotlet"` entry (see CLAUDE.md › WPS Office for the folder)?
-  Restart WPS after the install.
+- `javac not found`: a JRE is installed, not a JDK.
+- `Checksum mismatch` in build-java.sh: a proxy changed the download; retry, or fetch by hand and compare
+  with the SHA-256 in the script. Never change a checksum without checking the file.
+- Browser tests skipped: `npm i -g playwright && npx playwright install chromium`, or set `NODE_PATH`.
+- `swiftc` stub fails (`swiftc -version` exits non-zero): `xcode-select --install` or install Xcode; the
+  macOS package script refuses to continue rather than produce a broken app.
+- jlink refuses `--compress zip-6`: older JDK 17 uses `--compress=2` (the script falls back automatically).
+- WPS tab missing: is zotlet running? Does WPS's `jsaddons/publish.xml` contain `name="zotlet"` (see
+  CLAUDE.md › WPS Office)? Restart WPS after install.
