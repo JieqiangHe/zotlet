@@ -27,21 +27,11 @@
   --chip-text: #1453b0;
   --chip-border: #c2d7fc;
   --shadow: 0 6px 24px rgb(31 30 28 / 0.12), 0 1px 3px rgb(31 30 28 / 0.08);
-  /* Segmented controls in the top bar (as svgcase): a recessed track (--seg-track) holding raised
-     buttons (--seg-btn, --seg-btn-shadow); the active one is a tinted raised thumb (--seg-on / --seg-onb). */
-  --seg-track: #ebe8e1;
-  --seg-track-border: #d5d0c3;
-  --seg-btn: #faf9f6;
-  --seg-btn-shadow: 0 1px 2px rgb(31 30 28 / 0.14);
-  --seg-btn-hover: #f1eee7;
-  --seg-on: #e8f0fe;
-  --seg-onb: #1a73e8;
-  --seg-text: #57554f;
   --backdrop: rgb(31 30 28 / 0.28);
   --radius: 4px;
   --radius-lg: 6px;
   --control: 28px;
-  --row: 30px;
+  --row: 28px;
   --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Roboto, Helvetica, Arial, sans-serif;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   color-scheme: light;
@@ -74,14 +64,6 @@
   --chip-text: #8bb8ff;
   --chip-border: #3d5a8a;
   --shadow: 0 8px 30px rgb(0 0 0 / 0.5), 0 1px 3px rgb(0 0 0 / 0.4);
-  --seg-track: #1b1b1a;
-  --seg-track-border: #3a3936;
-  --seg-btn: #30302e;
-  --seg-btn-shadow: 0 1px 2px rgb(0 0 0 / 0.5);
-  --seg-btn-hover: #3a3a38;
-  --seg-on: #2a3a52;
-  --seg-onb: #4c8df6;
-  --seg-text: #c3c1b8;
   --backdrop: rgb(0 0 0 / 0.5);
   color-scheme: dark;
 }
@@ -137,8 +119,8 @@ h1, h2 { margin: 0; font-weight: 600; }
 .btn.ghost { border-color: transparent; background: transparent; }
 .btn.ghost:hover:not(:disabled) { background: var(--hover); }
 .btn.icon { width: var(--control); padding: 0; }
-.btn.sm { height: 24px; padding: 0 8px; }
-.btn.sm.icon { width: 24px; }
+.btn.sm { height: 22px; padding: 0 7px; font-size: 11.5px; }
+.btn.sm.icon { width: 22px; }
 
 .select {
   height: var(--control); padding: 0 26px 0 8px;
@@ -167,81 +149,56 @@ kbd {
 }
 
 /* ---------- top bar ---------- */
-/* Two columns that line up with the panes below (as in 1.1.0): a 220px column above the sidebar
-   holding the logo, the main column starting at the list panel's left edge with Add references, the
-   search field and, at the right edge, the flat menu-bar buttons (svguest's look: hover tint, no
-   boxes) and the light/dark switch. */
-.topbar { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: center; flex: none; height: 48px; background: var(--panel); border-bottom: 1px solid var(--border); }
-.topbar-side { display: flex; align-items: center; height: 100%; padding: 0 8px; border-right: 1px solid var(--border); }
-.brand { display: inline-flex; align-items: center; flex: none; color: var(--text); }
-.brand svg { height: 22px; width: auto; display: block; }
-.topbar-main { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 0 12px; }
-.topbar-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+/* A compact 32px menu bar as in svguest (#mMenuBar): the logo, flat 24px buttons and two short
+   separators on the left; the search field alone at the far right (margin-left: auto). */
+.topbar {
+  display: flex; align-items: center; gap: 3px; flex: none;
+  height: 32px; padding: 0 6px; background: var(--panel); border-bottom: 1px solid var(--border);
+}
+.brand { display: inline-flex; align-items: center; flex: none; padding: 0 6px; color: var(--text); }
+.brand svg { height: 16px; width: auto; display: block; }
+.topbar-sep { width: 1px; height: 16px; background: var(--border-strong); margin: 0 3px; flex: none; }
 .tbtn {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
-  height: 30px; padding: 0 9px; border: 0; border-radius: 6px;
+  height: 24px; padding: 0 7px; border: 0; border-radius: 5px;
   background: transparent; color: var(--text-2);
-  font: 500 12.5px/1.35 var(--font); text-decoration: none; white-space: nowrap; cursor: pointer;
+  font: 500 12px/1.35 var(--font); text-decoration: none; white-space: nowrap; cursor: pointer;
   transition: background-color .12s, color .12s;
 }
 .tbtn:hover { background: var(--hover); color: var(--text); }
 .tbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.tbtn svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.tbtn svg { width: 13.5px; height: 13.5px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 .tbtn svg.fill { fill: currentColor; stroke: none; }
 .tbtn-add { color: var(--accent-ink); font-weight: 600; }
 .tbtn-add svg { stroke: var(--accent); stroke-width: 1.8; }
 .tbtn-add:hover { background: var(--accent-soft); color: var(--accent-ink); }
-.tbtn-icon { width: 30px; padding: 0; }
-/* The light / dark switch: svgcase's segmented control (a 30px recessed track, 24px icon buttons, a
-   sliding accent-soft thumb). */
-.seg {
-  position: relative; display: inline-flex; align-items: center; flex: none;
-  height: 30px; padding: 2px;
-  border: 1px solid var(--seg-track-border); border-radius: 7px; background: var(--seg-track);
-  user-select: none;
-}
-.seg-thumb {
-  position: absolute; top: 2px; bottom: 2px; left: 2px; width: 28px;
-  border-radius: 5px; background: var(--seg-on); box-shadow: inset 0 0 0 1px var(--seg-onb);
-  pointer-events: none; z-index: 0;
-  transition: transform .2s cubic-bezier(.2, .8, .2, 1);
-}
-.seg-icon button {
-  position: relative; z-index: 1;
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 28px; height: 24px; padding: 0; border: 0; border-radius: 5px;
-  background: transparent; color: var(--seg-text); cursor: pointer;
-  transition: color .15s;
-}
-.seg-icon button:hover { color: var(--text); }
-.seg-icon button[aria-pressed="true"] { color: var(--accent-ink); }
-.seg-icon button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.seg-icon button svg { width: 13.5px; height: 13.5px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
-/* Search: a recessed track that gains the accent ring on focus. */
+.tbtn-icon { width: 24px; padding: 0; }
+/* Search: a compact field alone at the far right (svguest's #mKb). */
 .search {
   position: relative; display: flex; align-items: center;
-  flex: 0 1 420px; min-width: 140px; height: 30px;
+  margin-left: auto; height: 24px; flex: 0 1 230px; min-width: 108px;
 }
-.search > .i { position: absolute; left: 10px; color: var(--muted); pointer-events: none; transition: color .12s; }
+.search > .i { position: absolute; left: 8px; width: 13px; height: 13px; color: var(--muted); pointer-events: none; transition: color .12s; }
 .search input {
-  height: 30px; padding-left: 32px; padding-right: 34px;
-  border-color: var(--seg-track-border); border-radius: 7px;
-  background: var(--seg-track); transition: background-color .12s, border-color .12s, box-shadow .12s;
+  height: 24px; padding-left: 26px; padding-right: 26px;
+  border: 1px solid var(--border-strong); border-radius: 6px;
+  background: var(--panel-2); font-size: 12px;
+  transition: background-color .12s, border-color .12s, box-shadow .12s;
 }
 .search input:hover { border-color: var(--border-strong); }
-.search input:focus { background: var(--panel); border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.search input:focus { background: var(--panel); border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .search:focus-within > .i { color: var(--accent); }
 .search input::placeholder { color: var(--muted); }
 .search input::-webkit-search-cancel-button { display: none; }
-.search kbd { position: absolute; right: 7px; pointer-events: none; border-color: var(--seg-track-border); background: var(--seg-btn); color: var(--seg-text); }
+.search kbd { position: absolute; right: 5px; height: 15px; line-height: 13px; padding: 0 3px; pointer-events: none; border-color: var(--border); background: var(--panel); color: var(--muted); }
 .search input:focus ~ kbd, .search input:not(:placeholder-shown) ~ kbd { display: none; }
 .search-clear {
-  position: absolute; right: 5px; display: flex; align-items: center; justify-content: center;
-  width: 20px; height: 20px; padding: 0; border: 0; border-radius: 10px;
+  position: absolute; right: 3px; display: flex; align-items: center; justify-content: center;
+  width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px;
   background: transparent; color: var(--muted); cursor: pointer;
 }
 .search-clear:hover { background: var(--border); color: var(--text); }
-.search-clear .i { width: 12px; height: 12px; stroke-width: 1.8; }
+.search-clear .i { width: 11px; height: 11px; stroke-width: 1.8; }
 
 /* ---------- menus ---------- */
 .dropdown { position: relative; flex: none; }
@@ -287,7 +244,7 @@ kbd {
 .menu .pdf-line .mini:hover { background: var(--danger-soft); }
 
 /* ---------- layout ---------- */
-.layout { display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 0; }
+.layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 0; }
 .stale-banner {
   grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 8px 8px 0; padding: 8px 10px;
@@ -299,7 +256,7 @@ kbd {
   display: flex; flex-direction: column; min-height: 0;
   background: var(--panel); border-right: 1px solid var(--border);
 }
-.nav { flex: 1; overflow-y: auto; padding: 8px; }
+.nav { flex: 1; overflow-y: auto; padding: 6px; }
 .nav-section {
   padding: 10px 8px 4px; color: var(--muted);
   font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
@@ -307,7 +264,7 @@ kbd {
 .nav-section:first-child { padding-top: 4px; }
 .nav-item {
   display: flex; align-items: center; gap: 7px;
-  width: 100%; height: 28px; padding: 0 8px;
+  width: 100%; height: 26px; padding: 0 7px;
   border: 1px solid transparent; border-radius: var(--radius);
   background: none; color: var(--text-2); text-align: left; cursor: pointer;
 }
@@ -324,26 +281,25 @@ kbd {
 .nav-item.active .count { color: var(--accent-ink); }
 .nav-empty { margin: 2px 8px; color: var(--muted); }
 .sidebar-actions {
-  /* Same height as the top bar, buttons the same size as every other control. */
-  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-items: center;
-  flex: none; height: 48px; padding: 0 8px; border-top: 1px solid var(--border); background: var(--panel);
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; align-items: center;
+  flex: none; height: 36px; padding: 0 6px; border-top: 1px solid var(--border); background: var(--panel);
 }
-.sidebar-actions .btn { width: 100%; padding: 0 4px; }
+.sidebar-actions .btn { width: 100%; height: 24px; padding: 0 4px; font-size: 11.5px; }
 
 /* ---------- main list ---------- */
-.main { min-width: 0; min-height: 0; padding: 12px 12px 0; display: flex; }
+.main { min-width: 0; min-height: 0; padding: 0; display: flex; }
 .panel {
   flex: 1; min-width: 0; display: flex; flex-direction: column;
-  background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-lg);
+  background: var(--panel); border: 0; border-radius: 0;
   overflow: hidden;
 }
 .listbar {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  height: 40px; padding: 0 12px; flex: none;
+  height: 28px; padding: 0 10px; flex: none;
   border-bottom: 1px solid var(--border);
 }
 .listbar-title { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
-.listbar-title h1 { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.listbar-title h1, #view-title { font-size: 12px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .listbar-title .muted { flex: none; font-variant-numeric: tabular-nums; }
 .listbar-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 #list-hint { font-size: 11px; }
@@ -359,7 +315,7 @@ kbd {
   border-bottom: 1px solid var(--border);
 }
 .row.head {
-  flex: none; height: 28px;
+  flex: none; height: 26px;
   background: var(--panel-2);
   color: var(--muted); font-size: 11px; font-weight: 550;
 }
@@ -512,29 +468,32 @@ kbd {
   #list-hint { display: none; }
 }
 @media (max-width: 860px) {
-  .topbar { grid-template-columns: 180px minmax(0, 1fr); }
-  .topbar-main { padding: 0 12px; gap: 6px; }
-  .tbtn { padding: 0 6px; }
-  .brand svg { height: 20px; }
-  .search { min-width: 80px; }
-    .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px; }
+  .topbar .tbtn { padding: 0 5px; }
+  .topbar .topbar-sep { margin: 0 1px; }
+  .brand svg { height: 15px; }
+  .search { flex: 0 1 170px; min-width: 90px; }
+  .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px; }
   .row > :nth-child(5) { display: none; }
   .table .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px 146px; }
-  .layout { grid-template-columns: 180px minmax(0, 1fr); }
-  .search kbd { display: none; }
+  .layout { grid-template-columns: 168px minmax(0, 1fr); }
 }
 @media (max-width: 640px) {
   .row { grid-template-columns: 32px minmax(0, 1fr) 48px; }
   .row > :nth-child(3) { display: none; }
   .table .row { grid-template-columns: 32px minmax(0, 1fr) 48px; }
   .table .row > :nth-child(6) { display: none; }
-  .main { padding: 8px; }
+  .main { padding: 0; }
   .listbar-actions .muted { display: none; }
 }
 
 /* ---------- citation picker (pick.html, opened by Word / LibreOffice / GenOffice) ---------- */
 body.pick { grid-template-rows: auto minmax(0, 1fr) auto; }
-body.pick .topbar { display: flex; gap: 8px; padding: 0 12px; }
+body.pick .topbar { height: 38px; padding: 0 10px; gap: 8px; }
+body.pick .search { margin-left: 0; flex: 1 1 360px; min-width: 140px; height: 28px; }
+body.pick .search input { height: 28px; padding-left: 28px; padding-right: 30px; border-color: transparent; border-radius: var(--radius-lg); background: var(--hover); font-size: inherit; }
+body.pick .search > .i { left: 9px; width: 14px; height: 14px; }
+body.pick .main { padding: 12px; }
+body.pick .panel { border: 1px solid var(--border); border-radius: var(--radius-lg); }
 body.pick #pick-project { width: 170px; flex: 0 1 170px; min-width: 96px; }
 body.pick #pick-style { width: 170px; flex: 0 1 170px; min-width: 96px; }
 body.pick .rows:focus { outline: none; }

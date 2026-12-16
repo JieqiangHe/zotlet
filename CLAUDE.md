@@ -65,9 +65,10 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 
 - Dark mode: light / dark switch in the top bar, persisted in localStorage.
 
-- Top bar: one toolbar in the style of svgcase — Add references, Search, Styles, Export, About,
-  GitHub link, light/dark switch. Keep the UI minimal: writing happens in the word processor, zotlet
-  only collects, cites and exports.
+- Top bar: one compact 32px menu bar in the style of svguest (`#mMenuBar`) — logo, Add references,
+  Styles, Export, About | GitHub, light/dark button, then the search field alone at the far right.
+  Keep the UI minimal: writing happens in the word processor, zotlet only collects, cites and
+  exports.
 
 - List columns (Title, Authors, Year, Journal, Added) sort by clicking the header; Added = import time.
 
@@ -516,7 +517,7 @@ the sandbox could not test it either), so references come in through what CNKI /
 
 ## UI conventions
 
-- Library rows are one compact line (30px): the PDF mark and the topic chips sit on the title's line, the chips
+- Library rows are one compact line (`--row` 28px): the PDF mark and the topic chips sit on the title's line, the chips
   right after the title (`1.0.0`, the user: "文献和logo等其他信息都在一行，compact一些"; before, chips were a second
   line under the title and a row with topics was 48px). `.cell.title` is a flex row; the title shrinks with an
   ellipsis before the chips do.
@@ -525,21 +526,28 @@ the sandbox could not test it either), so references come in through what CNKI /
   on soft tints, `--accent-soft` #e8f0fe / #2a3a52, chips in the same blue), 1px borders, 4px radius (6px panels/menus), 12px base font, 28px controls, 30px rows,
   48px top bar, 30px rows. Text colors keep ≥ 4.5:1 contrast (muted ≈ 4.5). Every color is a CSS variable in
   `:root` and overridden in `:root[data-theme="dark"]` (toast and on-danger colors included) —
-  never hard-code colors in rules. The segmented controls have their own track / button variables
-  (`--seg-track`, `--seg-btn`, `--seg-on` / `--seg-onb`, …; svgcase's palette).
-- Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"; **1.1.4**, "+ 显示一行菜单栏感觉很不协调…学习一下别的软件"; **1.1.5**, "都没有对齐"): a 48px bar that is a two-column
-  grid matching the layout below: a 220px `.topbar-side` above the sidebar (padding 8px, border-right
-  continuing the sidebar's) holding the zotlet logo lockup (`.brand`, 22px, left edge at 8px like the
-  sidebar items); then `.topbar-main` starting at the list panel's left edge: `#btn-new` Add references,
-  the search field, a spacer, and at the panel's right edge Styles · Export · GitHub · the light/dark
-  switch (`#theme-seg`) · About. The buttons are flat like svguest's menu bar (`.tbtn`: 30px, no
-  border, hover tint; Add references accent-ink with the accent plus); only the search field and the
-  light/dark switch (svgcase's segmented control: 30px track, two 28×24 icon buttons, a sliding
-  `.seg-thumb` moved by `applyTheme()`, `aria-pressed` on the current theme) have a track of their
-  own. `test/ui.test.js` asserts the order (`btn-new`, `search`, `btn-styles`, `btn-export`,
-  `btn-github`, `btn-theme-light`, `btn-theme-dark`, `btn-about`), the flat 30px buttons, the 30/24
-  switch, the logo at the sidebar items' left edge, Add references at the panel's left edge and About at
-  its right edge. `.layout` and `.topbar` share the 220px sidebar column (180px ≤ 860px). `.layout` still has the 220px sidebar (180px ≤ 860px).
+  never hard-code colors in rules.
+- Top bar (compact layout, the user's spec: "Web UI 顶部区域重构为与 svguest 菜单栏（#mMenuBar）完全一致的
+  紧凑布局"): a single flex row 32px high (`gap: 3px; padding: 0 6px`), not a grid. Left to right:
+  `.brand` (logo lockup, 16px high, padding 0 6px), a short `.topbar-sep`, `#btn-new` (+ Add
+  references, accent-ink, hover accent-soft), `#btn-styles`, `#btn-export`, `#btn-about`, a second
+  `.topbar-sep`, `#btn-github`, `#btn-theme` (one 24×24 button toggling light ↔ dark: `.only-light`
+  shows the moon in light theme, `.only-dark` the sun in dark; `dataset.themeState`, `aria-label` and
+  `title` updated by `applyTheme()` in app.js; `theme.js` still sets the theme before paint). Buttons
+  are `.tbtn` (24px high, flat, radius 5px, 12px; `.tbtn-icon` 24×24; hover `var(--hover)`). The
+  `<label class="search">` is the last child with `margin-left: auto` (height 24px, `flex: 0 1 230px`,
+  input 24px, 1px border radius 6, `--panel-2`, 13px icon at left 8px, `kbd` 15px high, clear 18×18).
+  `test/ui.test.js` asserts the order (`btn-new`, `btn-styles`, `btn-export`, `btn-about`,
+  `btn-github`, `btn-theme`, `search`), 32px bar, 24px buttons, 16px logo, the search field alone at
+  the right (`topbar.right - search.right <= 8`) and the panel seamless against sidebar and window
+  bottom. `body.pick .topbar` keeps the picker's own 38px bar and `body.pick .search { margin-left: 0;
+  flex: 1 1 360px }`.
+- Seamless panes: `.main { padding: 0 }`, `.panel { border: 0; border-radius: 0 }`, `.layout` sidebar
+  column 196px (168px ≤ 860px); listbar 28px, `#view-title` 12px/600, `.btn.sm` 22px, `.row.head`
+  26px, `--row` 28px, `.nav` padding 6px, `.nav-item` 26px, `.sidebar-actions` 36px (buttons 24px).
+  The picker page restores its own `.main` padding 12px and `.panel` border/radius. At 860px and
+  below `.topbar .tbtn` padding 0 5px, `.topbar-sep` margin 0 1px, logo 15px, `.search` `flex: 0 1
+  170px; min-width: 90px` — the 700px view has no horizontal overflow.
   Removed on purpose (2026-11): the style menu and Bibliography dialog (citing happens in the word
   processor), the status bar, the export format menu, and Clear selection (Esc clears).
   **1.1.0**: the bottom version bar (`.app-foot` / `#app-version`, "zotlet 1.0.0") and the blank strip
@@ -548,10 +556,10 @@ the sandbox could not test it either), so references come in through what CNKI /
   `serverLooksDifferent()` compares `state.version` with `/api/ping`, no longer DOM text.
   Edit and Add PDF are in the selection bar: double-click opens the primary PDF when one is
   attached, and still edits when there is none. Enter still edits.
-- Search box: soft filled field (`--hover` background, no border at rest), accent border + ring and
-  accent icon on focus, `/` hint, a clear (×) button while it has text (`clearSearch()` is shared
-  with Esc and the no-match empty state). Its placeholder names the scope: `Search in “<project>”…`
-  or `Search all references…`.
+- Search box: compact 24px field at the right end of the top bar (`--panel-2`, 1px border), accent
+  border and ring and accent icon on focus, `/` hint, a clear (×) button while it has text
+  (`clearSearch()` is shared with Esc and the no-match empty state). Its placeholder names the scope:
+  `Search in “<project>”…` or `Search all references…`.
 - Sorting: header buttons Title / Authors / Year / Journal / Added; first click A→Z (Year and Added:
   newest first), second reverses, third returns to the default (newest import first). Saved in
   `localStorage['zotlet-sort']`. Added sorts by library order (= import order, so it works for old
@@ -560,9 +568,9 @@ the sandbox could not test it either), so references come in through what CNKI /
   sixth column; picker rows keep five.
 - Project actions are three direct buttons at the bottom of the sidebar; Rename/Delete are disabled
   when no project is selected. No overflow menus for them (they can get clipped).
-- Buttons are uniform: every sidebar / dialog button is a full 28px control (`.btn`; `.btn.sm` only
-  inside the list's selection bar and dialogs); the top bar uses the segmented controls above. The
-  project buttons are text-only, equal width, in a 48px bar that mirrors the top bar.
+- Buttons are uniform: every sidebar / dialog button is a full 28px control (`.btn`; `.btn.sm` 22px
+  inside the list's selection bar and dialogs); the top bar uses the flat 24px `.tbtn` buttons above.
+  The project buttons are text-only, equal width, in a 36px bar at the sidebar's bottom.
 - Export scope: the selection if any, else everything currently visible (library, project, or
   search results); shown in the Export button's tooltip and the toast. Export is one zip
   (`Export.toZip`: RIS + CSL JSON + BibTeX + README). Dropping a CSL JSON file imports it

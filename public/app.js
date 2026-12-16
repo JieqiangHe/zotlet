@@ -1739,20 +1739,22 @@ function reveal(...ids) {
 
 // ---------- theme ----------
 
-/** The light / dark switch in the top bar (two buttons in one segmented control, as svgcase). */
-function applyTheme(theme) {
-  document.documentElement.dataset.theme = theme
-  store.set('zotlet-theme', theme)
-  for (const [id, name] of [['btn-theme-light', 'light'], ['btn-theme-dark', 'dark']]) {
-    const button = $(id)
-    if (button) button.setAttribute('aria-pressed', String(theme === name))
+/** The theme button in the top bar: light ↔ dark, kept in localStorage (theme.js applies it before paint). */
+function applyTheme(theme, persist = true) {
+  const dark = theme === 'dark'
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light'
+  if (persist) store.set('zotlet-theme', dark ? 'dark' : 'light')
+  const button = $('btn-theme')
+  if (button) {
+    button.dataset.themeState = dark ? 'dark' : 'light'
+    button.setAttribute('aria-label', dark ? 'Switch to light theme' : 'Switch to dark theme')
+    button.title = dark ? 'Theme: dark · click for light' : 'Theme: light · click for dark'
   }
-  const thumb = document.querySelector('#theme-seg .seg-thumb')
-  if (thumb) thumb.style.transform = theme === 'dark' ? 'translateX(28px)' : ''
 }
-$('btn-theme-light').addEventListener('click', () => applyTheme('light'))
-$('btn-theme-dark').addEventListener('click', () => applyTheme('dark'))
-applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light')
+$('btn-theme').addEventListener('click', () => {
+  applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark')
+})
+applyTheme(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light', false)
 
 // ---------- about ----------
 

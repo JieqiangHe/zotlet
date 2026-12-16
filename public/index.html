@@ -13,34 +13,28 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="topbar-side">
-      <span class="brand" role="img" aria-label="zotlet" title="zotlet"><svg viewBox="11 11 148.85 42" aria-hidden="true"><g fill="currentColor"><g><path d="M12 13L12 51A1 1 0 0 0 14 51L14 13A1 1 0 0 0 12 13Z M13 14L19 14A1 1 0 0 0 19 12L13 12A1 1 0 0 0 13 14Z M13 52L19 52A1 1 0 0 0 19 50L13 50A1 1 0 0 0 13 52Z M50 13L50 51A1 1 0 0 0 52 51L52 13A1 1 0 0 0 50 13Z M51 12L45 12A1 1 0 0 0 45 14L51 14A1 1 0 0 0 51 12Z M51 50L45 50A1 1 0 0 0 45 52L51 52A1 1 0 0 0 51 50Z M24.5 24L39.5 24A1 1 0 0 0 39.5 22L24.5 22A1 1 0 0 0 24.5 24Z M38.77 22.316L23.77 38.316A1 1 0 0 0 25.23 39.684L40.23 23.684A1 1 0 0 0 38.77 22.316Z M24.5 40L39.5 40A1 1 0 0 0 39.5 38L24.5 38A1 1 0 0 0 24.5 40Z"/></g><path d="M65.72 41.62V38.08L74.77 25.99H66.45V22.38H80.28V25.96L71.28 37.97H81.15V41.62Z M103.28 31.98Q103.28 36.66 100.68 39.31Q98.09 41.97 93.5 41.97Q89 41.97 86.44 39.3Q83.88 36.64 83.88 31.98Q83.88 27.34 86.44 24.69Q89 22.03 93.61 22.03Q98.32 22.03 100.8 24.6Q103.28 27.17 103.28 31.98ZM98.05 31.98Q98.05 28.55 96.93 27.01Q95.81 25.46 93.68 25.46Q89.13 25.46 89.13 31.98Q89.13 35.2 90.24 36.88Q91.35 38.56 93.45 38.56Q98.05 38.56 98.05 31.98Z M112.16 41.94Q109.96 41.94 108.77 40.74Q107.58 39.54 107.58 37.1V25.76H105.14V22.38H107.83L109.39 17.87H112.52V22.38H116.16V25.76H112.52V35.75Q112.52 37.15 113.05 37.82Q113.58 38.49 114.7 38.49Q115.29 38.49 116.37 38.24V41.33Q114.53 41.94 112.16 41.94Z M119.36 41.62V15.24H124.35V41.62Z M137.35 41.97Q133.01 41.97 130.68 39.4Q128.35 36.83 128.35 31.91Q128.35 27.15 130.72 24.59Q133.08 22.03 137.42 22.03Q141.56 22.03 143.75 24.78Q145.93 27.52 145.93 32.82V32.96H133.6Q133.6 35.77 134.64 37.2Q135.68 38.63 137.6 38.63Q140.24 38.63 140.94 36.34L145.65 36.75Q143.6 41.97 137.35 41.97ZM137.35 25.17Q135.59 25.17 134.64 26.4Q133.69 27.63 133.63 29.83H141.1Q140.95 27.5 139.98 26.34Q139 25.17 137.35 25.17Z M154.64 41.94Q152.44 41.94 151.25 40.74Q150.05 39.54 150.05 37.1V25.76H147.62V22.38H150.3L151.87 17.87H155V22.38H158.64V25.76H155V35.75Q155 37.15 155.53 37.82Q156.06 38.49 157.18 38.49Q157.77 38.49 158.85 38.24V41.33Q157 41.94 154.64 41.94Z"/></g></svg></span>
-    </div>
-    <div class="topbar-main">
-      <button id="btn-new" class="tbtn tbtn-add" title="Add references (N)">
-        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add references</span>
+    <span class="brand" role="img" aria-label="zotlet" title="zotlet"><svg viewBox="11 11 148.85 42" aria-hidden="true"><g fill="currentColor"><g><path d="M12 13L12 51A1 1 0 0 0 14 51L14 13A1 1 0 0 0 12 13Z M13 14L19 14A1 1 0 0 0 19 12L13 12A1 1 0 0 0 13 14Z M13 52L19 52A1 1 0 0 0 19 50L13 50A1 1 0 0 0 13 52Z M50 13L50 51A1 1 0 0 0 52 51L52 13A1 1 0 0 0 50 13Z M51 12L45 12A1 1 0 0 0 45 14L51 14A1 1 0 0 0 51 12Z M51 50L45 50A1 1 0 0 0 45 52L51 52A1 1 0 0 0 51 50Z M24.5 24L39.5 24A1 1 0 0 0 39.5 22L24.5 22A1 1 0 0 0 24.5 24Z M38.77 22.316L23.77 38.316A1 1 0 0 0 25.23 39.684L40.23 23.684A1 1 0 0 0 38.77 22.316Z M24.5 40L39.5 40A1 1 0 0 0 39.5 38L24.5 38A1 1 0 0 0 24.5 40Z"/></g><path d="M65.72 41.62V38.08L74.77 25.99H66.45V22.38H80.28V25.96L71.28 37.97H81.15V41.62Z M103.28 31.98Q103.28 36.66 100.68 39.31Q98.09 41.97 93.5 41.97Q89 41.97 86.44 39.3Q83.88 36.64 83.88 31.98Q83.88 27.34 86.44 24.69Q89 22.03 93.61 22.03Q98.32 22.03 100.8 24.6Q103.28 27.17 103.28 31.98ZM98.05 31.98Q98.05 28.55 96.93 27.01Q95.81 25.46 93.68 25.46Q89.13 25.46 89.13 31.98Q89.13 35.2 90.24 36.88Q91.35 38.56 93.45 38.56Q98.05 38.56 98.05 31.98Z M112.16 41.94Q109.96 41.94 108.77 40.74Q107.58 39.54 107.58 37.1V25.76H105.14V22.38H107.83L109.39 17.87H112.52V22.38H116.16V25.76H112.52V35.75Q112.52 37.15 113.05 37.82Q113.58 38.49 114.7 38.49Q115.29 38.49 116.37 38.24V41.33Q114.53 41.94 112.16 41.94Z M119.36 41.62V15.24H124.35V41.62Z M137.35 41.97Q133.01 41.97 130.68 39.4Q128.35 36.83 128.35 31.91Q128.35 27.15 130.72 24.59Q133.08 22.03 137.42 22.03Q141.56 22.03 143.75 24.78Q145.93 27.52 145.93 32.82V32.96H133.6Q133.6 35.77 134.64 37.2Q135.68 38.63 137.6 38.63Q140.24 38.63 140.94 36.34L145.65 36.75Q143.6 41.97 137.35 41.97ZM137.35 25.17Q135.59 25.17 134.64 26.4Q133.69 27.63 133.63 29.83H141.1Q140.95 27.5 139.98 26.34Q139 25.17 137.35 25.17Z M154.64 41.94Q152.44 41.94 151.25 40.74Q150.05 39.54 150.05 37.1V25.76H147.62V22.38H150.3L151.87 17.87H155V22.38H158.64V25.76H155V35.75Q155 37.15 155.53 37.82Q156.06 38.49 157.18 38.49Q157.77 38.49 158.85 38.24V41.33Q157 41.94 154.64 41.94Z"/></g></svg></span>
+    <i class="topbar-sep" aria-hidden="true"></i>
+    <button id="btn-new" class="tbtn tbtn-add" title="Add references (N)">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span>Add references</span>
+    </button>
+    <button id="btn-styles" class="tbtn" title="Download and manage citation styles">Styles</button>
+    <button id="btn-export" class="tbtn" title="Download CSL JSON, BibTeX and RIS. You can include PDFs.">Export</button>
+    <button id="btn-about" class="tbtn" title="About zotlet">About</button>
+    <i class="topbar-sep" aria-hidden="true"></i>
+    <a id="btn-github" class="tbtn tbtn-icon" href="https://github.com/JieqiangHe/zotlet" target="_blank" rel="noopener" title="zotlet on GitHub" aria-label="zotlet on GitHub"><svg class="i fill" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
+    <button id="btn-theme" class="tbtn tbtn-icon" type="button" title="Theme: light · click for dark" aria-label="Switch to dark theme">
+      <svg class="only-light" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.8 9.9A5.2 5.2 0 0 1 6.1 3.2a5.2 5.2 0 1 0 6.7 6.7z"/></svg>
+      <svg class="only-dark" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.7"/><path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.95.95M11.15 11.15l.95.95M12.1 3.9l-.95.95M4.85 11.15l-.95.95"/></svg>
+    </button>
+    <label class="search">
+      <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
+      <input id="search" type="search" placeholder="Search all references…" aria-label="Search references" title="Title, author, journal, year or DOI" autocomplete="off" spellcheck="false">
+      <kbd title="Press / to search">/</kbd>
+      <button id="search-clear" type="button" class="search-clear" aria-label="Clear search" title="Clear (Esc)" hidden>
+        <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m5 5 6 6M11 5l-6 6"/></svg>
       </button>
-      <label class="search">
-          <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>
-          <input id="search" type="search" placeholder="Search all references…" aria-label="Search references" title="Title, author, journal, year or DOI" autocomplete="off" spellcheck="false">
-          <kbd title="Press / to search">/</kbd>
-          <button id="search-clear" type="button" class="search-clear" aria-label="Clear search" title="Clear (Esc)" hidden>
-            <svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="m5 5 6 6M11 5l-6 6"/></svg>
-          </button>
-        </label>
-      <span class="grow"></span>
-      <div class="topbar-actions">
-        <button id="btn-styles" class="tbtn" title="Download and manage citation styles">Styles</button>
-        <button id="btn-export" class="tbtn" title="Download CSL JSON, BibTeX and RIS. You can include PDFs.">Export</button>
-        <a id="btn-github" class="tbtn tbtn-icon" href="https://github.com/JieqiangHe/zotlet" target="_blank" rel="noopener" title="zotlet on GitHub" aria-label="zotlet on GitHub"><svg class="i fill" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.6 7.6 0 0 1 4 0c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.2c0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg></a>
-        <div id="theme-seg" class="seg seg-icon" role="group" aria-label="Theme">
-          <span class="seg-thumb" aria-hidden="true"></span>
-          <button id="btn-theme-light" type="button" aria-pressed="false" title="Light theme" aria-label="Light theme"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="2.7"/><path d="M8 2.2v1.3M8 12.5v1.3M2.2 8h1.3M12.5 8h1.3M3.9 3.9l.95.95M11.15 11.15l.95.95M12.1 3.9l-.95.95M4.85 11.15l-.95.95"/></svg></button>
-          <button id="btn-theme-dark" type="button" aria-pressed="false" title="Dark theme" aria-label="Dark theme"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M12.8 9.9A5.2 5.2 0 0 1 6.1 3.2a5.2 5.2 0 1 0 6.7 6.7z"/></svg></button>
-        </div>
-        <button id="btn-about" class="tbtn" title="About zotlet">About</button>
-      </div>
-    </div>
+    </label>
   </header>
 
   <div class="layout">
