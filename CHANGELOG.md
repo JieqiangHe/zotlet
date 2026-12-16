@@ -2,6 +2,18 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.2.0 — 2026-12-16
+
+- Attached PDFs open in zotlet's own reader, ocrp (served at `/ocrp/`), instead of the system viewer:
+  double-click a reference, use **Open PDF**, or click the primary file under **PDFs (N)**. A reader
+  window already open is reused for another reference; the token is injected only in zotlet's copy of
+  the page. The **PDFs (N)** submenu still offers **Open in system reader**.
+- Notes written in ocrp are kept with the library (`~/.zotlet/ocrp-notes/`), so they follow the
+  reference rather than only one browser, and existing browser notes migrate on first open.
+- Pressing `P` in ocrp saves the commented PDF in place for stored copies; linked files are never
+  modified (it falls back to saving a copy).
+- A missing PDF still offers to choose the file again before opening.
+
 ## 1.1.8 — 2026-12-16
 
 - The five data columns of the library list can be resized by dragging the dividers between the
