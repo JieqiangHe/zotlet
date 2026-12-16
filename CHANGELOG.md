@@ -2,6 +2,15 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.4.1 — 2026-12-17
+
+- Windows shell fixes before its first real use: the Library and Reader windows now actually load their
+  pages (the WebView2 controllers were created without a navigation), the Reader's `/ocrp/` opens on
+  demand, a second launch and `Ctrl+1`/`Ctrl+2` work from inside the WebView, the tray icon reacts to
+  left click and context menu with `NOTIFYICON_VERSION_4`, and the child JVM is created suspended and put
+  into its kill-on-close job object before it can spawn anything. `WM_ENDSESSION` runs the notes flush
+  synchronously within its budget, and the WebView2 handler objects answer `IAgileObject`.
+
 ## 1.4.0 — 2026-12-17
 
 - New self-contained **Windows** apps for x64 and arm64: `Zotlet-<version>-windows-<arch>.zip` holds
