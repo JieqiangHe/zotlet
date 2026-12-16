@@ -1,6 +1,6 @@
 {
   "name": "zotlet",
-  "version": "1.1.6",
+  "version": "1.1.7",
   "description": "A minimal, personal reference manager (Java 11+) with live citations in Microsoft Word and WPS Office. This file only holds the version and the test script.",
   "license": "MIT",
   "private": true,

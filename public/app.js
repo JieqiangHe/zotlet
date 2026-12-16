@@ -6,6 +6,7 @@ const PAGE_SESSION = document.querySelector('meta[name="zotlet-session"]')?.cont
 const store = {
   get(key) { try { return localStorage.getItem(key) } catch { return null } },
   set(key, value) { try { localStorage.setItem(key, value) } catch { /* private mode */ } },
+  remove(key) { try { localStorage.removeItem(key) } catch { /* private mode */ } },
 }
 
 // ---------- state ----------
@@ -1736,6 +1737,60 @@ function reveal(...ids) {
   row?.scrollIntoView({ block: 'nearest' })
   for (const r of $('rows').children) if (state.selected.has(r.dataset.id)) r.classList.add('flash')
 }
+
+// ---------- sidebar width (drag the handle between the sidebar and the list, like svguest) ----------
+
+const SIDEBAR_DEFAULT = 196, SIDEBAR_MIN = 140, SIDEBAR_MAX = 360
+const sidebarResizer = $('sidebar-resizer'), layoutEl = document.querySelector('.layout')
+function sidebarMax() { return Math.max(SIDEBAR_MIN, Math.min(SIDEBAR_MAX, Math.round(window.innerWidth * 0.45))) }
+function sidebarWidth() { return Math.round(document.querySelector('.sidebar').getBoundingClientRect().width) }
+function setSidebarWidth(width, persist) {
+  const w = Math.max(SIDEBAR_MIN, Math.min(sidebarMax(), Math.round(width)))
+  layoutEl.style.setProperty('--sb-w', w + 'px')
+  sidebarResizer.setAttribute('aria-valuenow', String(w))
+  if (persist) store.set('zotlet-sidebar-w', String(w))
+  return w
+}
+function resetSidebarWidth() {
+  layoutEl.style.removeProperty('--sb-w')
+  store.remove('zotlet-sidebar-w')
+  sidebarResizer.setAttribute('aria-valuenow', String(SIDEBAR_DEFAULT))
+}
+(function initSidebarWidth() {
+  const saved = Number(store.get('zotlet-sidebar-w'))
+  if (saved >= SIDEBAR_MIN) setSidebarWidth(saved, false)
+  let drag = null
+  sidebarResizer.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return
+    drag = { x: e.clientX, w: sidebarWidth() }
+    sidebarResizer.setPointerCapture(e.pointerId)
+    sidebarResizer.classList.add('dragging')
+    document.body.classList.add('resizing')
+    e.preventDefault()
+  })
+  sidebarResizer.addEventListener('pointermove', (e) => {
+    if (drag) setSidebarWidth(drag.w + e.clientX - drag.x, true)
+  })
+  const stop = (e) => {
+    if (!drag) return
+    drag = null
+    sidebarResizer.classList.remove('dragging')
+    document.body.classList.remove('resizing')
+    try { sidebarResizer.releasePointerCapture(e.pointerId) } catch { /* already released */ }
+  }
+  sidebarResizer.addEventListener('pointerup', stop)
+  sidebarResizer.addEventListener('pointercancel', stop)
+  sidebarResizer.addEventListener('dblclick', resetSidebarWidth)
+  sidebarResizer.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      e.preventDefault()
+      setSidebarWidth(sidebarWidth() + (e.key === 'ArrowRight' ? 10 : -10), true)
+    } else if (e.key === 'Home') { e.preventDefault(); resetSidebarWidth() }
+  })
+})()
+window.addEventListener('resize', () => {
+  if (store.get('zotlet-sidebar-w') != null) setSidebarWidth(sidebarWidth(), false)
+})
 
 // ---------- theme ----------
 

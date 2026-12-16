@@ -2,6 +2,14 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.7 — 2026-12-16
+
+- The sidebar can be resized by dragging its right edge, like svguest's column splitters: a 9px
+  handle with an accent line on hover/drag, a remembered width (double-click resets to 196px;
+  Arrow keys nudge it). The list follows the edge.
+- Topic chips in a row can shrink too: the title gives way first, then the chips shorten with an
+  ellipsis (keeping at least a couple of letters; `+N` stays).
+
 ## 1.1.6 — 2026-12-16
 
 - The **About** dialog is svguest's compact card now: 276px, centered, logo and a copyable version

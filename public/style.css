@@ -245,7 +245,20 @@ kbd {
 .menu .pdf-line .mini:hover { background: var(--danger-soft); }
 
 /* ---------- layout ---------- */
-.layout { display: grid; grid-template-columns: 196px minmax(0, 1fr); min-height: 0; }
+/* The sidebar's width is a CSS variable (--sb-w, set by dragging the handle; default 196px, 168px on
+   narrow windows); the resizer straddles the sidebar's right edge like svguest's column splitters. */
+.layout { position: relative; display: grid; grid-template-columns: var(--sb-w, var(--sb-default, 196px)) minmax(0, 1fr); --sb-default: 196px; min-height: 0; }
+.sidebar-resizer {
+  position: absolute; top: 0; bottom: 0; left: var(--sb-w, var(--sb-default, 196px));
+  width: 9px; margin-left: -4px; z-index: 6; cursor: col-resize; touch-action: none;
+}
+.sidebar-resizer::after {
+  content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 3px;
+  background: var(--accent); opacity: 0; transition: opacity .12s;
+}
+.sidebar-resizer:hover::after, .sidebar-resizer.dragging::after, .sidebar-resizer:focus-visible::after { opacity: 1; }
+.sidebar-resizer:focus { outline: none; }
+body.resizing, body.resizing * { cursor: col-resize !important; user-select: none !important; }
 .stale-banner {
   grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
   margin: 8px 8px 0; padding: 8px 10px;
@@ -344,13 +357,13 @@ kbd {
 .rows .row.selected .cell.title { color: var(--text); }
 .cell.title { color: var(--text); font-weight: 500; }
 .table .cell.title { display: flex; flex-direction: row; align-items: center; justify-content: flex-start; gap: 6px; }
-.table .title-line { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 1 auto; }
+.table .title-line { display: flex; align-items: center; gap: 6px; min-width: 0; flex: 0 100000 auto; }
 .table .cell.title .title-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table .cell.title .pdf-mark { flex: none; }
 /* Topic chips sit on the same line as the title (after it), so every row stays one compact line. */
-.topic-tags { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow: hidden; flex: 0 0 auto; }
+.topic-tags { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; overflow: hidden; flex: 0 1 auto; }
 .topic-chip {
-  flex: 0 1 auto; min-width: 0; max-width: 11em; height: 18px; padding: 0 7px;
+  flex: 0 1 auto; min-width: 2.6em; max-width: 11em; height: 18px; padding: 0 7px;
   border: 1px solid var(--chip-border); border-radius: 9px;
   background: var(--chip-bg); color: var(--chip-text);
   font-size: 12px; font-weight: 550; line-height: 16px;
@@ -476,7 +489,7 @@ kbd {
   .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px; }
   .row > :nth-child(5) { display: none; }
   .table .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px 146px; }
-  .layout { grid-template-columns: 168px minmax(0, 1fr); }
+  .layout { --sb-default: 168px; }
 }
 @media (max-width: 640px) {
   .row { grid-template-columns: 32px minmax(0, 1fr) 48px; }
