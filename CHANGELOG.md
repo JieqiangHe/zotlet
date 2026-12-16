@@ -2,6 +2,11 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.3 — 2026-12-16
+
+- The zotlet logo (the [z] mark and word, `logo/zotlet-lockup.svg`) is in the top bar again, at the
+  left before Add references, following the current theme colour.
+
 ## 1.1.2 — 2026-12-16
 
 - The top bar's order follows svguest now: Styles · Export · GitHub · light/dark switch · About —

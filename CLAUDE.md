@@ -54,8 +54,10 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   Restrained and compact (thin borders, small radius, 12 px font, short toolbar), with colors
   inspired by Claude's interface: warm neutral canvas and a blue accent (svguest's main colour: #1a73e8 light /
   #4c8df6 dark, with the darker/lighter ink #1453b0 / #8bb8ff for text on tints), in light and dark.
-  No app name or wordmark in the page. Since 1.1.0 (the user: "主题的边上应该加上About以及github的logo",
-  like svguest) an **About** button and a GitHub mark link sit next to the light/dark switch.
+  The zotlet logo lockup (`logo/zotlet-lockup.svg`, the user's own: [z] mark + word; inlined in the
+  page with `currentColor`, 22px high) sits at the left of the top bar (1.1.3, the user: "我的logo呢").
+  The About button and GitHub mark link (1.1.0, the user: "主题的边上应该加上About以及github的logo",
+  like svguest) sit at the right end of the top bar.
 
 - Density:
   Compact enough for personal daily use, but not so small that text becomes hard to read.
@@ -526,7 +528,8 @@ the sandbox could not test it either), so references come in through what CNKI /
   never hard-code colors in rules. The segmented controls have their own track / button variables
   (`--seg-track`, `--seg-btn`, `--seg-on` / `--seg-onb`, …; svgcase's palette).
 - Top bar (**1.1.1**, the user: "现在最上面的这一栏，你能变得和svgcase一样吗"): one 48px toolbar
-  (`.topbar-inner`, flex), not a grid: left `#btn-new` Add references, then the search field; right
+  (`.topbar-inner`, flex), not a grid: left the zotlet logo (`.brand`), `#btn-new` Add references, then
+  the search field; right
   Styles · Export · GitHub · the light/dark switch (`#theme-seg`) · About, ending at the panel's right
   edge — ordered like svguest, with About last (1.1.2, the user: "顺序的部分…可以参照svguest"). Every control
   is svgcase's segmented control: a 30px recessed track (`.seg`) holding a raised 24px button
