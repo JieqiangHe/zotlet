@@ -170,6 +170,88 @@ test('the sidebar resizes by dragging its edge and remembers the width', { skip 
   assert.equal(await page.evaluate(() => localStorage.getItem('zotlet-sidebar-w')), null)
 })
 
+test('table columns resize by dragging the header dividers, remember, and reset', { skip }, async () => {
+  await page.setViewportSize({ width: 1280, height: 760 })
+  await page.reload()
+  await page.waitForSelector('.rows .row')
+  const widths = () => page.evaluate(() => {
+    const head = [...document.querySelector('.row.head').querySelectorAll('.cell.sort')].map((n) => n.getBoundingClientRect().width)
+    const row = [...document.querySelector('.rows .row').children].slice(1).map((n) => n.getBoundingClientRect().width)
+    const rights = (() => {
+      const hs = [...document.querySelectorAll('.row.head .cell.sort')].map((n) => n.getBoundingClientRect().right)
+      const rs = [...document.querySelector('.rows .row').children].slice(1).map((n) => n.getBoundingClientRect().right)
+      return hs.map((v, i) => Math.abs(v - rs[i]))
+    })()
+    return { head, row, rights }
+  })
+  const resizer = (i) => page.locator('.col-resizer').nth(i)
+  assert.equal(await page.locator('#col-resizers').isVisible(), true)
+  assert.equal(await page.locator('.col-resizer:visible').count(), 4, 'one divider between each pair of the five columns')
+  const sortBefore = await page.evaluate(() => localStorage.getItem('zotlet-sort'))
+  const activeBefore = await page.$$eval('.row.head .cell.sort.active', (n) => n.length)
+
+  // Authors | Year (handle 1) dragged 90px right: Authors grows 90, Year gives down to its 44px
+  // minimum and Journal gives the rest; Title and Added do not move (cascade).
+  const before = await widths()
+  const box = await (await resizer(1).boundingBox())
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width / 2 + 90, box.y + box.height / 2, { steps: 6 })
+  await page.mouse.up()
+  const after = await widths()
+  assert.ok(Math.abs(after.head[1] - (before.head[1] + 90)) <= 2, `Authors grew 90: ${before.head[1]} → ${after.head[1]}`)
+  assert.ok(Math.abs(after.head[2] - 44) <= 1, `Year stops at its minimum: ${after.head[2]}`)
+  const journalGave = 90 - (before.head[2] - 44)
+  assert.ok(Math.abs(after.head[3] - (before.head[3] - journalGave)) <= 2, `Journal gave the rest: ${before.head[3]} → ${after.head[3]}`)
+  assert.ok(Math.abs(after.head[4] - before.head[4]) <= 1, 'Added is untouched')
+  assert.ok(Math.abs(after.head[0] - before.head[0]) <= 1, 'Title is untouched')
+  for (let k = 0; k < 5; k++) assert.ok(Math.abs(after.head[k] - after.row[k]) <= 1, `header and row column ${k} match`)
+  assert.ok(after.rights.every((d) => d <= 1), `right edges line up: ${JSON.stringify(after.rights)}`)
+  const dragged = await (await resizer(1).boundingBox())
+  assert.ok(Math.abs((dragged.x - box.x) - 90) <= 2, 'the divider follows the pointer 1:1')
+  assert.equal(await page.evaluate(() => localStorage.getItem('zotlet-sort')), sortBefore, 'dragging does not sort')
+  assert.equal(await page.$$eval('.row.head .cell.sort.active', (n) => n.length), activeBefore)
+
+  // Title | Authors (handle 0) dragged 40px right: Title takes 40 from Authors.
+  const box0 = await (await resizer(0).boundingBox())
+  await page.mouse.move(box0.x + box0.width / 2, box0.y + box0.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(box0.x + box0.width / 2 + 40, box0.y + box0.height / 2, { steps: 4 })
+  await page.mouse.up()
+  const after2 = await widths()
+  assert.ok(Math.abs(after2.head[0] - (after.head[0] + 40)) <= 2, `Title grew 40: ${after.head[0]} → ${after2.head[0]}`)
+  assert.ok(Math.abs(after2.head[1] - (after.head[1] - 40)) <= 2, `Authors gave 40: ${after.head[1]} → ${after2.head[1]}`)
+  assert.ok(`${await page.evaluate(() => localStorage.getItem('zotlet-cols'))}`.includes('"title"'), 'the shares are stored')
+
+  // Reload: the custom widths come back from localStorage.
+  await page.reload()
+  await page.waitForSelector('.rows .row')
+  const restored = await widths()
+  for (let k = 0; k < 5; k++) assert.ok(Math.abs(restored.head[k] - after2.head[k]) <= 1, `column ${k} restored after reload`)
+  assert.equal(await page.locator('.col-resizer:visible').count(), 4)
+
+  // Narrow window with custom widths: no horizontal overflow, dividers follow the hidden Journal column.
+  await page.setViewportSize({ width: 700, height: 600 })
+  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth <= 0), 'no horizontal overflow at 700px with custom widths')
+  await until(async () => (await page.locator('.col-resizer:visible').count()) === 3)
+  await page.setViewportSize({ width: 1280, height: 760 })
+  await until(async () => (await page.locator('.col-resizer:visible').count()) === 4)
+
+  // Double-click resets to the default widths and clears the stored value.
+  const db = await resizer(1).boundingBox()
+  await page.mouse.dblclick(db.x + db.width / 2, db.y + db.height / 2)
+  assert.equal(await page.evaluate(() => localStorage.getItem('zotlet-cols')), null)
+  const reset = await widths()
+  assert.ok(Math.abs(reset.head[1] - before.head[1]) <= 1 && Math.abs(reset.head[2] - before.head[2]) <= 1 && Math.abs(reset.head[3] - before.head[3]) <= 1, `default widths restored: ${reset.head}`)
+
+  // Header buttons (Year included) still sort after the reset.
+  await page.click('.cell.sort[data-sort="year"]')
+  assert.equal(await page.textContent('.cell.sort[data-sort="year"] .arrow'), '▼')
+  await page.click('.cell.sort[data-sort="year"]')
+  await page.click('.cell.sort[data-sort="year"]')
+  assert.equal(await page.textContent('.cell.sort[data-sort="year"] .arrow'), '', 'back to the default order')
+})
+
 test('DOI / PMID import from the New dialog', { skip }, async () => {
   await page.click('#btn-new')
   await page.fill('#import-text', `${ELSEVIER}\nPMID 31452104\nbogus`)

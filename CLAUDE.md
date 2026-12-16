@@ -558,6 +558,25 @@ the sandbox could not test it either), so references come in through what CNKI /
   Dragging sets `--sb-w` on `.layout` (140–360px, at most 45vw) and stores `zotlet-sidebar-w`;
   double-click or Home resets (removes the variable and the key), ArrowLeft/Right move it by 10px;
   the list panel follows. `body.resizing` disables text selection while dragging.
+- The five data columns of the main list are resizable too (`1.1.8`, the user's spec: free drag on
+  the header dividers, same look as `#sidebar-resizer`). The fixed checkbox column stays 36px
+  (32px ≤ 640px); the others read `.table` variables `--col-title/-author/-year/-journal/-added`
+  (unset → the old `minmax(0, 1fr) / 190px / 56px / 200px / 150px` defaults per breakpoint). While
+  dragging, the five columns become `minmax(0, <share>fr)` shares written to `.table` and stored as
+  `localStorage['zotlet-cols']` (JSON; read at start only when all 5 are finite positive numbers).
+  `#col-resizers` (in `.table` right after `.row.head`, not inside it, so the header's children and
+  sort clicks are untouched; hidden with `.row.head` in the empty state) holds one `.col-resizer` per
+  boundary between visible header columns: 9px hit area over the 26px header only, a quiet 1px
+  `::before` divider, and a 2px accent `::after` line on hover / focus and over the whole table
+  height while `.dragging` (`--table-h` = table height). The drag cascades: dragging right grows the
+  left column 1:1 and takes the difference from the columns to the right in order (Year 44px, Journal
+  72px, …), dragging left the other way; minimums title 140, author 72, year 44, journal 72, added 80
+  (fallback weights 480/190/56/200/150 for columns not displayed yet). Pointer drags use
+  `setPointerCapture` + `body.resizing`; double-click or Home resets (removes the variables and the
+  key), ArrowLeft/Right move by 12px; each handle has `role="separator"`, `aria-orientation`,
+  `tabindex="0"` and `aria-label="Resize <Column> column"`. `ResizeObserver` on `.table` and `#rows`
+  plus a call in `renderRows()` keeps the handles placed as rows, breakpoints or the sidebar width
+  change; `--rows-sb` (rows scrollbar width) pads `.row.head` so header and row columns line up.
   The picker page restores its own `.main` padding 12px and `.panel` border/radius. At 860px and
   below `.topbar .tbtn` padding 0 5px, `.topbar-sep` margin 0 1px, logo 15px, `.search` `flex: 0 1
   170px; min-width: 90px` — the 700px view has no horizontal overflow.

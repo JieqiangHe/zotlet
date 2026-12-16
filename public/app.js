@@ -309,6 +309,7 @@ function renderRows() {
   $('rows').hidden = !rows.length
   document.querySelector('.row.head').hidden = !rows.length
   renderEmpty()
+  syncColResizers()
 }
 
 function renderEmpty() {
@@ -379,6 +380,200 @@ function scope() {
   const where = project ? `topic “${project.name}”` : 'whole library'
   return { ids, label: state.query ? `${plural(ids.length, 'search result')} in ${where}` : `${where} · ${plural(ids.length, 'reference')}`, name: project ? project.name : 'library' }
 }
+
+// ---------- column widths (drag the edges between the header columns, like the sidebar resizer) ----------
+
+const COLS = [
+  { key: 'title', min: 140, label: 'Title' },
+  { key: 'author', min: 72, label: 'Authors' },
+  { key: 'year', min: 44, label: 'Year' },
+  { key: 'journal', min: 72, label: 'Journal' },
+  { key: 'added', min: 80, label: 'Added' },
+]
+// Fallback weights for columns that are not displayed yet (for example Journal under 860px).
+const COL_FALLBACK = { title: 480, author: 190, year: 56, journal: 200, added: 150 }
+let colShares = null
+
+function readColShares() {
+  try {
+    const saved = JSON.parse(store.get('zotlet-cols') || 'null')
+    if (saved && COLS.every((c) => typeof saved[c.key] === 'number' && isFinite(saved[c.key]) && saved[c.key] > 0)) {
+      const out = {}
+      for (const c of COLS) out[c.key] = saved[c.key]
+      return out
+    }
+  } catch { /* private mode or bad value */ }
+  return null
+}
+
+function applyColVars() {
+  const table = document.querySelector('.table')
+  if (!table || !colShares) return
+  for (const c of COLS) table.style.setProperty('--col-' + c.key, 'minmax(0, ' + colShares[c.key].toFixed(3) + 'fr)')
+}
+
+function clearColVars() {
+  const table = document.querySelector('.table')
+  if (!table) return
+  for (const c of COLS) table.style.removeProperty('--col-' + c.key)
+}
+
+/** The visible sortable header cells (and their column metadata), left to right. */
+function visibleColumns() {
+  const head = document.querySelector('.table .row.head')
+  const pairs = [...head.querySelectorAll('.cell.sort')]
+    .map((btn) => ({ btn, col: COLS.find((c) => c.key === btn.dataset.sort) }))
+    .filter((p) => p.btn.offsetWidth > 0 && p.col)
+  return { head, visBtns: pairs.map((p) => p.btn), visCols: pairs.map((p) => p.col) }
+}
+
+function initColShares(visBtns, visCols) {
+  colShares = Object.assign({}, COL_FALLBACK)
+  visCols.forEach((c, j) => { colShares[c.key] = visBtns[j].getBoundingClientRect().width || colShares[c.key] })
+}
+
+/** What a drag starts from: the rendered widths of the visible columns and the share of them. */
+function colDragState(visBtns, visCols) {
+  const startW = visBtns.map((b) => b.getBoundingClientRect().width)
+  return {
+    startW,
+    totalPx: startW.reduce((a, b) => a + b, 0),
+    visShareSum: visCols.reduce((a, c) => a + colShares[c.key], 0),
+  }
+}
+
+/**
+ * Drag boundary `i` (between visible column i and i+1) by `dx` pixels. The column on the side the
+ * pointer moves into gives way first (1:1), then the columns after it in order, each down to its
+ * minimum width; columns on the other side of the boundary stay put. Positions are kept as shares
+ * of the visible share total, so every visible column becomes minmax(0, <share>fr) and the whole
+ * row scales with the window.
+ */
+function applyColDrag(visBtns, visCols, state, i, dx) {
+  const k = visCols.length
+  if (k < 2 || i < 0 || i >= k - 1) return
+  const { startW, totalPx } = state
+  const effMin = visCols.map((c) => Math.min(c.min, Math.floor(totalPx / k)))
+  const w = startW.slice()
+  if (dx > 0) {
+    let maxGrow = 0
+    for (let j = i + 1; j < k; j++) maxGrow += Math.max(0, startW[j] - effMin[j])
+    const delta = Math.min(dx, maxGrow)
+    w[i] = startW[i] + delta
+    let rem = delta
+    for (let j = i + 1; j < k && rem > 0; j++) {
+      const give = Math.min(rem, Math.max(0, startW[j] - effMin[j]))
+      w[j] = startW[j] - give
+      rem -= give
+    }
+  } else if (dx < 0) {
+    let maxShrink = 0
+    for (let j = i; j >= 0; j--) maxShrink += Math.max(0, startW[j] - effMin[j])
+    const delta = Math.min(-dx, maxShrink)
+    w[i + 1] = startW[i + 1] + delta
+    let rem = delta
+    for (let j = i; j >= 0 && rem > 0; j--) {
+      const give = Math.min(rem, Math.max(0, startW[j] - effMin[j]))
+      w[j] = startW[j] - give
+      rem -= give
+    }
+  } else return
+  const sum = state.visShareSum
+  visCols.forEach((c, j) => { colShares[c.key] = (w[j] / totalPx) * sum })
+  applyColVars()
+  syncColResizers()
+  store.set('zotlet-cols', JSON.stringify(colShares))
+}
+
+function resetColWidths() {
+  colShares = null
+  clearColVars()
+  store.remove('zotlet-cols')
+  syncColResizers()
+}
+
+function colResizerHandle(handle) {
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return
+    const i = Number(handle.dataset.index)
+    const { visBtns, visCols } = visibleColumns()
+    if (!(i >= 0 && i < visCols.length - 1)) return
+    if (!colShares) initColShares(visBtns, visCols)
+    const state = colDragState(visBtns, visCols)
+    const startX = e.clientX
+    const table = document.querySelector('.table')
+    handle.setPointerCapture(e.pointerId)
+    handle.classList.add('dragging')
+    document.body.classList.add('resizing')
+    table.style.setProperty('--table-h', table.clientHeight + 'px')
+    const move = (ev) => applyColDrag(visBtns, visCols, state, i, ev.clientX - startX)
+    const stop = (ev) => {
+      handle.removeEventListener('pointermove', move)
+      handle.classList.remove('dragging')
+      document.body.classList.remove('resizing')
+      try { handle.releasePointerCapture(ev.pointerId) } catch { /* already released */ }
+    }
+    handle.addEventListener('pointermove', move)
+    handle.addEventListener('pointerup', stop, { once: true })
+    handle.addEventListener('pointercancel', stop, { once: true })
+    e.preventDefault()
+  })
+  handle.addEventListener('dblclick', (e) => { e.preventDefault(); resetColWidths() })
+  handle.addEventListener('keydown', (e) => {
+    if (e.key === 'Home') { e.preventDefault(); resetColWidths(); return }
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+    e.preventDefault()
+    const i = Number(handle.dataset.index)
+    const { visBtns, visCols } = visibleColumns()
+    if (!(i >= 0 && i < visCols.length - 1)) return
+    if (!colShares) initColShares(visBtns, visCols)
+    applyColDrag(visBtns, visCols, colDragState(visBtns, visCols), i, e.key === 'ArrowRight' ? 12 : -12)
+  })
+}
+
+/** Put a resizer over each boundary between two visible header columns; hidden when there is no list. */
+function syncColResizers() {
+  const table = document.querySelector('.table'), rowsEl = $('rows'), box = $('col-resizers')
+  if (!table || !rowsEl || !box) return
+  // A vertical scrollbar narrows the rows but not the header: pad the header by the same amount.
+  table.style.setProperty('--rows-sb', Math.max(0, rowsEl.offsetWidth - rowsEl.clientWidth) + 'px')
+  const { head, visBtns, visCols } = visibleColumns()
+  if (!head || head.hidden || visBtns.length < 2) { box.hidden = true; return }
+  box.hidden = false
+  while (box.children.length < visBtns.length - 1) {
+    const handle = document.createElement('div')
+    handle.className = 'col-resizer'
+    handle.setAttribute('role', 'separator')
+    handle.setAttribute('aria-orientation', 'vertical')
+    handle.setAttribute('tabindex', '0')
+    handle.title = 'Drag to resize the column; double-click resets it'
+    colResizerHandle(handle)
+    box.append(handle)
+  }
+  const origin = table.getBoundingClientRect().left
+  for (let i = 0; i < box.children.length; i++) {
+    const handle = box.children[i]
+    if (i >= visBtns.length - 1 || !visCols[i]) { handle.hidden = true; continue }
+    handle.hidden = false
+    handle.dataset.index = String(i)
+    handle.setAttribute('aria-label', 'Resize ' + visCols[i].label + ' column')
+    handle.style.left = Math.round(visBtns[i].getBoundingClientRect().right - origin) + 'px'
+  }
+}
+
+function initColumnResizing() {
+  colShares = readColShares()
+  if (colShares) applyColVars()
+  const table = document.querySelector('.table')
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(() => syncColResizers())
+    ro.observe(table)
+    ro.observe($('rows'))
+  }
+  window.addEventListener('resize', syncColResizers)
+  syncColResizers()
+}
+initColumnResizing()
 
 // ---------- sorting ----------
 

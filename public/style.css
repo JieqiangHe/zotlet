@@ -330,6 +330,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 }
 .row.head {
   flex: none; height: 26px;
+  padding-right: calc(12px + var(--rows-sb, 0px));
   background: var(--panel-2);
   color: var(--muted); font-size: 11px; font-weight: 550;
 }
@@ -346,7 +347,27 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 .cell.sort .arrow { font-size: 9px; color: var(--accent-ink); }
 .cell.sort.active { color: var(--text); }
 .cell.sort:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-.table .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 190px) 56px minmax(0, 200px) 150px; }
+.table .row { grid-template-columns: 36px var(--col-title, minmax(0, 1fr)) var(--col-author, minmax(0, 190px)) var(--col-year, 56px) var(--col-journal, minmax(0, 200px)) var(--col-added, 150px); }
+/* Column resizers: only over the 26px header; ::before is the quiet divider, ::after the accent
+   guide that grows to the table height while dragging. */
+.col-resizers { position: absolute; inset: 0 0 auto 0; height: 26px; pointer-events: none; z-index: 4; }
+.col-resizers[hidden] { display: none !important; }
+.col-resizer {
+  position: absolute; top: 0; width: 9px; height: 26px; margin-left: -4px;
+  pointer-events: auto; cursor: col-resize; touch-action: none;
+}
+.col-resizer::before {
+  content: ""; position: absolute; left: 4px; top: 7px; width: 1px; height: 12px;
+  background: var(--border-strong); transition: opacity .12s;
+}
+.col-resizer::after {
+  content: ""; position: absolute; left: 3px; top: 0; width: 2px; height: 26px;
+  background: var(--accent); opacity: 0; pointer-events: none; transition: opacity .12s;
+}
+.col-resizer:hover::after, .col-resizer:focus-visible::after { opacity: 1; }
+.col-resizer.dragging::after { opacity: 1; height: var(--table-h, 26px); }
+.col-resizer.dragging::before { opacity: 0; }
+.col-resizer:focus { outline: none; }
 .cell.added { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; text-overflow: clip; }
 
 .rows { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
@@ -478,7 +499,7 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
 /* ---------- smaller windows ---------- */
 @media (max-width: 1100px) {
   .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 160px) 52px minmax(0, 160px); }
-  .table .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 150px) 52px minmax(0, 140px) 146px; }
+  .table .row { grid-template-columns: 36px var(--col-title, minmax(0, 1fr)) var(--col-author, minmax(0, 150px)) var(--col-year, 52px) var(--col-journal, minmax(0, 140px)) var(--col-added, 146px); }
   #list-hint { display: none; }
 }
 @media (max-width: 860px) {
@@ -488,13 +509,13 @@ body.resizing, body.resizing * { cursor: col-resize !important; user-select: non
   .search { flex: 0 1 170px; min-width: 90px; }
   .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px; }
   .row > :nth-child(5) { display: none; }
-  .table .row { grid-template-columns: 36px minmax(0, 1fr) minmax(0, 130px) 48px 146px; }
+  .table .row { grid-template-columns: 36px var(--col-title, minmax(0, 1fr)) var(--col-author, minmax(0, 130px)) var(--col-year, 48px) var(--col-added, 146px); }
   .layout { --sb-default: 168px; }
 }
 @media (max-width: 640px) {
   .row { grid-template-columns: 32px minmax(0, 1fr) 48px; }
   .row > :nth-child(3) { display: none; }
-  .table .row { grid-template-columns: 32px minmax(0, 1fr) 48px; }
+  .table .row { grid-template-columns: 32px var(--col-title, minmax(0, 1fr)) var(--col-year, 48px); }
   .table .row > :nth-child(6) { display: none; }
   .main { padding: 0; }
   .listbar-actions .muted { display: none; }

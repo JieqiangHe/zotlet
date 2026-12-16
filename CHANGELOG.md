@@ -2,6 +2,15 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.1.8 — 2026-12-16
+
+- The five data columns of the library list can be resized by dragging the dividers between the
+  header titles (same quiet divider / accent line as the sidebar handle; the guide runs down the whole
+  table while dragging). Dragging cascades into the neighbouring columns in order down to their
+  minimum widths; the widths are kept as shares so they scale with the window and are remembered
+  (`zotlet-cols`); double-click or Home resets them; Arrow keys nudge by 12px. Header and rows share
+  the same tracks and line up, including with a vertical scrollbar.
+
 ## 1.1.7 — 2026-12-16
 
 - The sidebar can be resized by dragging its right edge, like svguest's column splitters: a 9px
