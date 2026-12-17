@@ -1,0 +1,22 @@
+# Tests on a clean Linux checkout, on every push and pull request. Releases are cut locally with ./release.sh
+# (this workflow never builds installers or publishes: the macOS runners queue for minutes).
+name: test
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci --omit=dev --no-audit --no-fund
+      - run: npm test
