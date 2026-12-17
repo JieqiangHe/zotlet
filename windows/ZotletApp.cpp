@@ -98,6 +98,8 @@ static std::string HttpGet(int port, const wchar_t* path, DWORD timeoutMs) {
 }
 static int g_port = DEFAULT_PORT;
 static std::wstring BaseUrl() { return L"http://127.0.0.1:" + std::to_wstring(g_port); }
+/// An HRESULT as 0x%08lX (what zotlet.log and the error box show).
+static std::wstring Hex(HRESULT hr) { wchar_t b[16]; swprintf(b, 16, L"0x%08lX", (unsigned long)hr); return b; }
 
 // ---------- the server: one child JVM, or one that is already running ----------
 static HANDLE g_job = nullptr;
@@ -321,7 +323,7 @@ static void EnsureWebView(WindowInfo* w, const std::wstring& url) {
     g_env->CreateCoreWebView2Controller(w->hwnd,
         new ControllerCompletedHandler([w](HRESULT hr, ICoreWebView2Controller* controller) {
             w->creating = false;
-            if (FAILED(hr) || !controller) { Log(L"webview: could not create the controller (0x" + std::to_wstring((unsigned long)hr) + L")"); return; }
+            if (FAILED(hr) || !controller) { Log(L"webview: could not create the controller (" + Hex(hr) + L")"); return; }
             w->controller = controller;
             controller->get_CoreWebView2(&w->web);
             ICoreWebView2Settings* settings = nullptr;
@@ -601,16 +603,21 @@ static void BuildAccelerators() {
 typedef HRESULT (__stdcall *CreateEnvFn)(PCWSTR, PCWSTR, ICoreWebView2EnvironmentOptions*, ICoreWebView2CreateCoreWebView2EnvironmentCompletedHandler*);
 
 int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int show) {
+    // WebView2 needs a Single-Threaded Apartment on its UI thread, and OLE (not just COM) is what drag-and-drop
+    // of PDFs onto the pages uses; both come from OleInitialize.
+    HRESULT oleHr = OleInitialize(nullptr);
+    if (FAILED(oleHr)) { Log(L"shell: OleInitialize failed (" + Hex(oleHr) + L")"); MessageBoxW(nullptr, (L"zotlet could not initialize OLE (" + Hex(oleHr) + L").").c_str(), L"zotlet", MB_ICONERROR); return 1; }
     InitializeCriticalSection(&g_logLock);
     HANDLE mutex = CreateMutexW(nullptr, TRUE, APP_MUTEX);
     if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
         // a second launch: bring the running shell back instead of a second UI
         HWND lib = FindWindowW(CLASS_LIB, nullptr);
         if (lib) { ShowWindow(lib, SW_SHOW); SetForegroundWindow(lib); }
+        OleUninitialize();
         return 0;
     }
     Log(L"Zotlet shell starting");
-    if (!StartServer()) { StopServer(); MessageBoxW(nullptr, L"zotlet could not start its server. See ~/.zotlet/zotlet.log.", L"zotlet", MB_ICONERROR); return 1; }
+    if (!StartServer()) { StopServer(); MessageBoxW(nullptr, L"zotlet could not start its server. See ~/.zotlet/zotlet.log.", L"zotlet", MB_ICONERROR); OleUninitialize(); return 1; }
     g_lib.kind = KindLibrary; g_reader.kind = KindReader;
     MakeWindow(KindLibrary);
     MakeWindow(KindReader);
@@ -636,21 +643,42 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int show) {
     if (!createEnv) {
         MessageBoxW(nullptr, L"WebView2Loader.dll is missing or not a WebView2 loader. Reinstall zotlet.", L"zotlet", MB_ICONERROR);
         StopServer();
+        OleUninitialize();
         return 1;
     }
+    // A fixed-version runtime next to the exe (<exeDir>\webview2) wins over the system's Evergreen one when present.
+    std::wstring fixed = ExeDir() + L"\\webview2";
+    DWORD fixedAttrs = GetFileAttributesW(fixed.c_str());
+    bool fixedVersion = fixedAttrs != INVALID_FILE_ATTRIBUTES && (fixedAttrs & FILE_ATTRIBUTE_DIRECTORY);
     bool envReady = false, envFailed = false;
-    createEnv(nullptr, data.c_str(), nullptr, new EnvCompletedHandler([&](HRESULT hr, ICoreWebView2Environment* env) {
-        if (FAILED(hr) || !env) { envFailed = true; return; }
-        g_env = env; env->AddRef(); envReady = true;
-    }));
-    // CreateCoreWebView2EnvironmentWithOptions may complete synchronously or on the message loop: pump until it does.
+    HRESULT cbHr = S_OK;
+    HRESULT callHr = createEnv(fixedVersion ? fixed.c_str() : nullptr, data.c_str(), nullptr,
+        new EnvCompletedHandler([&](HRESULT hr, ICoreWebView2Environment* env) {
+            cbHr = hr;
+            if (FAILED(hr) || !env) { envFailed = true; return; }
+            g_env = env; env->AddRef(); envReady = true;
+        }));
+    if (FAILED(callHr)) cbHr = callHr;  // rejected before a callback: do not wait for one
+    // The environment is created asynchronously on this thread's message loop (only a synchronous failure above
+    // returns without a callback): pump until the handler has run.
     MSG msg;
-    while (!envReady && !envFailed && GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    while (SUCCEEDED(callHr) && !envReady && !envFailed && GetMessageW(&msg, nullptr, 0, 0) > 0) { TranslateMessage(&msg); DispatchMessageW(&msg); }
+    if (SUCCEEDED(callHr) && !envReady && !envFailed) { cbHr = HRESULT_FROM_WIN32(ERROR_TIMEOUT); envFailed = true; }  // WM_QUIT before the answer
     if (envFailed) {
-        Log(L"webview: the WebView2 runtime is missing");
-        if (MessageBoxW(nullptr, L"zotlet needs the Microsoft Edge WebView2 runtime, which is not installed on this computer.\n\nOpen Microsoft's download page now?", L"zotlet", MB_ICONINFORMATION | MB_YESNO) == IDYES)
-            ShellExecuteW(nullptr, L"open", L"https://go.microsoft.com/fwlink/p/?LinkId=2124703", nullptr, nullptr, SW_SHOWNORMAL);
+        Log(L"webview: could not create the environment (" + Hex(cbHr) + L"), runtime: " + (fixedVersion ? fixed : L"(Evergreen)") + L", data: " + data);
+        if (cbHr == HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)) {
+            // 0x80070002: no WebView2 runtime at all — the only case that is really "not installed"
+            Log(L"webview: the Microsoft Edge WebView2 runtime is not installed");
+            if (MessageBoxW(nullptr, L"zotlet needs the Microsoft Edge WebView2 runtime, which is not installed on this computer.\n\nOpen Microsoft's download page now?", L"zotlet", MB_ICONINFORMATION | MB_YESNO) == IDYES)
+                ShellExecuteW(nullptr, L"open", L"https://go.microsoft.com/fwlink/p/?LinkId=2124703", nullptr, nullptr, SW_SHOWNORMAL);
+        } else {
+            std::wstring text = L"zotlet could not start its web view (WebView2), error " + Hex(cbHr) +
+                L".\n\nThe WebView2 runtime may be installed but unusable (its user data folder, permissions, or the runtime itself). See ~/.zotlet/zotlet.log.";
+            if (MessageBoxW(nullptr, text.c_str(), L"zotlet", MB_ICONERROR | MB_YESNO) == IDYES)
+                ShellExecuteW(nullptr, L"open", L"https://go.microsoft.com/fwlink/p/?LinkId=2124703", nullptr, nullptr, SW_SHOWNORMAL);
+        }
         StopServer();
+        OleUninitialize();
         return 1;
     }
     EnsureWebView(&g_lib, BaseUrl() + L"/");
@@ -668,5 +696,6 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, LPWSTR, int show) {
         DispatchMessageW(&msg);
     }
     StopServer();
+    OleUninitialize();
     return (int)msg.wParam;
 }

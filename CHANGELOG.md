@@ -2,6 +2,15 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.4.3 — 2026-12-17
+
+- Windows: `Zotlet.exe` now initializes OLE/COM as a single-threaded apartment before touching WebView2
+  (the missing piece that made every start fail with the "needs WebView2" box, even with the runtime
+  installed). Environment errors are told apart: only `0x80070002` (no runtime) opens Microsoft's
+  download page; any other failure shows its real `0x%08lX` code and points at `zotlet.log`, and the
+  synchronous return of `CreateCoreWebView2EnvironmentWithOptions` is checked before waiting for the
+  callback. A fixed-version runtime in `<Zotlet>\webview2\` is used when present.
+
 ## 1.4.2 — 2026-12-17
 
 - Windows shell, second review: the JVM gets a real `NUL` stdin handle (the root cause of the Word

@@ -328,7 +328,10 @@ test('WPS: the bibliography takes Document.setBibliographyStyle (twips → point
   await click2('refresh')
   await click2('addEditBibliography')
   paragraphs = doc2.main.paragraphs()
-  assert.deepEqual(paragraphs.map((p) => p.text.replace(/\t/g, '⇥').slice(0, 10)), ['Intro 1', '1.⇥Olsen, ', 'Tail'], 'a paragraph mark was inserted after the bibliography')
+  // On failure, say what the document holds: the fields, the picker requests and any alert (a picker nobody
+  // answered, or a session error, leaves the bibliography out while the citation stays).
+  const held = { fields: doc2.fieldList().map((f) => f.code.slice(0, 60)), temps: doc2.tempFields(), pickers: server.opened.length, alerts: second.alerts.slice(), text: JSON.stringify(doc2.text()) }
+  assert.deepEqual(paragraphs.map((p) => p.text.replace(/\t/g, '⇥').slice(0, 10)), ['Intro 1', '1.⇥Olsen, ', 'Tail'], 'a paragraph mark was inserted after the bibliography: ' + JSON.stringify(held))
   assert.equal(paragraphs[1].format.style, 'Bibliography')
   assert.equal(paragraphs[2].format.first, 0, 'and "Tail" is not formatted as a bibliography')
   assert.equal(doc2.tempFields(), 0)
