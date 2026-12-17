@@ -3,9 +3,8 @@
 #   [--sync-ocrp]   copy ../ocrp/index.html into java/ocrp (when the sibling exists) and check its inline scripts
 #   [--skip-tests]  skip npm test
 #   [--no-jre]      build Zotlet.app without the bundled runtime (dev build, ~4 MB)
-# Outputs: dist/zotlet-<version>.zip (universal, Java 11+), and when the tools are present:
-#          dist/zotlet-<version>-macos-arm64.dmg (macOS arm64 + swiftc)
-#          dist/zotlet-<version>-windows-x64.zip / -windows-arm64.zip (zig + python 3)
+# Outputs: dist/zotlet-<version>.zip (universal, Java 11+), and on macOS arm64 with swiftc:
+#          dist/zotlet-<version>-macos-arm64.dmg
 set -eu
 cd "$(dirname "$0")/../../../.."
 SYNC=0; TESTS=1; NO_JRE=""
@@ -26,14 +25,7 @@ if [ "$(uname -s)" = "Darwin" ] && [ "$(uname -m)" = "arm64" ] && command -v swi
 else
   echo "Skipping Zotlet.app: needs macOS arm64 and a working swiftc"
 fi
-if command -v zig >/dev/null 2>&1 || [ -x "$HOME/.local/share/mamba/envs/zig/bin/zig" ]; then
-  ZOTLET_SKIP_BUILD=1 sh scripts/package-win.sh $NO_JRE
-else
-  echo "Skipping the Windows apps: zig is missing (micromamba create -n zig -c conda-forge zig)"
-fi
 VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
 echo "Artifacts for $VERSION:"
 ls -lh dist/zotlet-"$VERSION".zip 2>/dev/null || true
 ls -lh dist/zotlet-"$VERSION"-macos-arm64.dmg 2>/dev/null || true
-ls -lh dist/zotlet-"$VERSION"-windows-x64.zip 2>/dev/null || true
-ls -lh dist/zotlet-"$VERSION"-windows-arm64.zip 2>/dev/null || true

@@ -56,15 +56,6 @@ else
   say swiftc "n/a (Zotlet.app is built on macOS only; the universal zip builds anywhere)"
 fi
 
-# --- Windows cross-packaging (scripts/package-win.sh runs on macOS arm64 and Linux x86_64) ---
-ZIG="$(command -v zig 2>/dev/null || true)"
-[ -z "$ZIG" ] && [ -x "$HOME/.local/bin/zig" ] && ZIG="$HOME/.local/bin/zig"
-[ -z "$ZIG" ] && [ -x "$HOME/.local/share/mamba/envs/zig/bin/zig" ] && ZIG="$HOME/.local/share/mamba/envs/zig/bin/zig"
-if [ -n "$ZIG" ]; then say zig "ok ($ZIG)"
-else say zig "MISSING — cross-compiles Zotlet.exe (x64, arm64): micromamba create -n zig -c conda-forge zig"; ok=1; fi
-if command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then say python "ok ($(command -v python3 || command -v python)) — ICO packing and the PE check"
-else say python "MISSING — python 3 packs Zotlet.ico and verifies the PE files"; ok=1; fi
-
 # --- the ocrp sibling repository (single-file reader, vendored into java/ocrp) ---
 OCRP_SRC="${OCRP_DIR:-../ocrp}/index.html"
 if [ -f "$OCRP_SRC" ]; then

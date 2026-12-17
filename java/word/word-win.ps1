@@ -12,8 +12,9 @@
 $ErrorActionPreference = 'Stop'
 $utf8 = New-Object System.Text.UTF8Encoding $false
 $OutputEncoding = $utf8
-# Zotlet.exe starts java.exe with CREATE_NO_WINDOW, so the console handles can be invalid here;
-# PowerShell 5.1 throws 'The handle is invalid' on the encodings then, and the helper must keep working.
+# java.exe may run without a console (a launcher that hides it, a scheduled task), so the console handles
+# can be invalid here; PowerShell 5.1 throws 'The handle is invalid' on the encodings then, and the helper
+# must keep working.
 try { [Console]::InputEncoding = $utf8 } catch {}
 try { [Console]::OutputEncoding = $utf8 } catch {}
 

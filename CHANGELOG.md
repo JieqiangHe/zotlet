@@ -2,6 +2,14 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.5.0 — 2026-12-17
+
+- The native Windows apps (`Zotlet-<version>-windows-{x64,arm64}.zip`, `Zotlet.exe` with WebView2) are
+  gone: they never worked on a real machine and are not worth maintaining. On Windows, use the universal
+  `zotlet-<version>.zip` with `start-java.bat` as before — the Word (Zotero tab) and WPS (zotlet tab)
+  citing, the reader and everything else are unchanged. The release is now two files again: the zip and
+  `zotlet-<version>-macos-arm64.dmg`.
+
 ## 1.4.4 — 2026-12-17
 
 - WPS add-in: a command that fails (zotlet not reachable, a document that closed, a session error)

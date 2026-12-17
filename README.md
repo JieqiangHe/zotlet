@@ -16,11 +16,9 @@ and zip export (RIS, BibTeX, CSL JSON, optional PDFs).
 
 ## Usage
 
-On macOS, drag **Zotlet.app** from `zotlet-<version>-macos-arm64.dmg` into Applications (Apple Silicon,
-self-contained). On Windows, unzip `zotlet-<version>-windows-x64.zip` (or `-arm64`) and run `Zotlet.exe`
-(self-contained, Microsoft Edge WebView2). Or unzip the universal `zotlet-<version>.zip` and
-double-click `start-java.command` (macOS) / `start-java.bat` (Windows), or run `./start-java.sh`; the
-page opens at http://127.0.0.1:23121/. Keep zotlet running: WPS gets a **zotlet** tab and Word the
+On macOS (Apple Silicon), drag **Zotlet.app** from `zotlet-<version>-macos-arm64.dmg` into Applications
+(self-contained). Or unzip the universal `zotlet-<version>.zip` and double-click `start-java.command`
+(macOS) / `start-java.bat` (Windows), or run `./start-java.sh`; the page opens at http://127.0.0.1:23121/. Keep zotlet running: WPS gets a **zotlet** tab and Word the
 **Zotero** tab automatically (restart the word processor once), with Add/Edit Citation, Add/Edit
 Bibliography, Refresh, Document Preferences and Unlink Citations.
 

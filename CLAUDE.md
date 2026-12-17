@@ -90,6 +90,8 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   calls the system `java`. The macOS Apple Silicon app `zotlet-<version>-macos-arm64.dmg` (`Zotlet.app`,
   built by `scripts/package-mac-arm64.sh`) is self-contained and bundles a minimal `jlink` runtime
   (java.base + java.desktop). 1.3.0 decided this (the user: zip stays unbundled, `.app` bundles).
+  A native Windows shell (1.4.0–1.4.4, WebView2) was removed in 1.5.0 at the user's request — it never
+  worked on a real machine; Windows keeps the zip with `start-java.bat` and Word/WPS citing.
 
 - **Platform**: macOS ARM is the primary target: the zip is architecture-agnostic (no prebuilt runtime),
   the `.app` is arm64 only (macOS 13+).
@@ -186,9 +188,6 @@ java/ocrp/         ocrp, the in-app PDF reader (GPL-3.0-or-later, one file), kep
                    ../ocrp/index.html by scripts/sync-ocrp.sh; served at /ocrp/ with the page token injected.
 macos/             ZotletApp.swift (the native Cocoa/WKWebView shell: Library + Reader windows, menu bar item,
                    quit flush) and Info.plist; built by scripts/package-mac-arm64.sh with swiftc.
-windows/           ZotletApp.cpp (the native Win32/WebView2 shell: the same windows, tray icon and quit
-                   flush), Zotlet.rc + Zotlet.manifest and the EventToken.h shim; built by
-                   scripts/package-win.sh with zig c++ (x64 + arm64), plus verify-pe.py / make-ico.py.
 java/build/pdfjs/  pdf.js 3.11.174 (pdf.min.js, pdf.worker.min.js; Apache 2.0), pinned and downloaded by
                    build-java.sh; packaged as pdfjs/ and served at /ocrp/ so reading works offline.
 java/test/         UnitTest.java unit checks, WordMacTest.java, PickWindowTest.java; java/build/ is generated.
@@ -743,29 +742,6 @@ app that starts with the user's own Java, and cites in Word and WPS.
   `ocrp/`, `pdfjs/`, `lib/`, `citeproc/`, `start-java.command` / `start-java.sh` / `start-java.bat`,
   README, LICENSE, THIRD-PARTY.txt, VERSION; the launchers find a JDK incl. Homebrew, SDKMAN and
   micromamba envs, on Windows also Adoptium, Java, Microsoft and Scoop).
-- `scripts/package-win.sh` → `dist/zotlet-<v>-windows-{x64,arm64}.zip`: pinned WebView2 NuGet
-  (1.0.4402.50, loader DLL shipped next to the exe and LoadLibrary'd — no MSVC .lib linking) and pinned
-  Temurin 21.0.12.1+1 (Windows x64/arm64 jmods, plus a host Temurin 21.0.12.1 jlink for the cross slice;
-  jlink refuses a host/runtime version mismatch). `windows/ZotletApp.cpp` compiles with
-  `zig c++ -std=c++17 -O2 -DUNICODE -target x86_64-windows-gnu|aarch64-windows-gnu -municode -static
-  -Wl,--subsystem,windows` (mingw has no `<wrl.h>` and no `EventRegistrationToken`, so the file carries a
-  small COM callback template and `windows/include/EventToken.h`); the ICO is packed by
-  `scripts/make-ico.py` (PNG entries, stdlib only), resources by `zig rc` (icon, version block, the
-  PerMonitorV2 manifest); every PE is checked by `scripts/verify-pe.py` (exact machine 0x8664/0xAA64, GUI
-  subsystem for Zotlet.exe, `.rsrc`, and zero libstdc++/libgcc/libwinpthread imports). The child JVM runs
-  under a Job object (KILL_ON_JOB_CLOSE), stdout is piped into `~/.zotlet/zotlet.log`, the port comes from
-  the printed `zotlet · http://127.0.0.1:<port>` line, window bounds persist in `HKCU\Software\zotlet`,
-  and the WebView2 user-data folder is `%LOCALAPPDATA%\zotlet\WebView2`. Each window's WebView2
-  controller is created once (`creating` guard; the completion handler navigates to the queued URL), the
-  tray uses `NOTIFYICON_VERSION_4` (event in `LOWORD(lParam)`), accelerators are routed through
-  `GetAncestor(msg.hwnd, GA_ROOT)` because WebView2's HWNDs are grandchildren, `WM_ENDSESSION` flushes
-  synchronously, and the COM callbacks answer `IAgileObject`. The JVM's stdin is a real `NUL` handle
-  (`STARTF_USESTDHANDLES` with a null stdin is what made `[Console]::InputEncoding` throw in the Word
-  helper), the server start polls on a 30 s budget, and a destroyed window's handles are cleared. The zips
-  unpack to a top-level `Zotlet\`; `verify-pe.py` also reads `Zotlet.exe`'s version resource and compares
-  it with `package.json` (`--version=`). The Linux host JDK digest is pinned, so CI cross-jlinks without
-  a preinstalled Temurin 21.0.12.1. Not yet run on real Windows (cross-compiled and PE-checked only —
-  like the Word COM path).
 - `scripts/package-mac-arm64.sh` → `dist/zotlet-<v>-macos-arm64.dmg`: probes a working `swiftc`, verifies
   an arm64 JDK, renders the iconset from `logo/zotlet.svg` with `rsvg-convert`, compiles
   `macos/ZotletApp.swift` (`swiftc -target arm64-apple-macos13.0 -O -framework Cocoa -framework WebKit`),

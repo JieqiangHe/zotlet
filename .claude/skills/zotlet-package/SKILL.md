@@ -13,18 +13,13 @@ zotlet is a Java 11 app (`java/src/zotlet/`) with a static page (`public/`), Zot
 |---|---|---|
 | Universal app | `dist/zotlet-X.Y.Z.zip` | anyone with Java 11+: double-click `start-java.command` (macOS) / `start-java.bat` (Windows) or run `start-java.sh` |
 | Apple Silicon app | `dist/zotlet-X.Y.Z-macos-arm64.dmg` (`Zotlet.app`) | macOS 13+ on arm64, self-contained: bundles a `jlink` runtime (java.base + java.desktop), no Java install needed |
-| Windows x64 | `dist/zotlet-X.Y.Z-windows-x64.zip` (`Zotlet.exe` + WebView2) | Windows 10+ x64, self-contained: bundles a cross-`jlink` Temurin runtime; needs the system WebView2 runtime (preinstalled on Windows 10/11) |
-| Windows arm64 | `dist/zotlet-X.Y.Z-windows-arm64.zip` | the same on Windows on ARM |
 
 The zip holds `public/`, `styles/`, `locales/`, `word/`, `wps/`, `ocrp/`, `pdfjs/` (pdf.js 3.11.174, so
 reading works offline), `lib/zotlet.jar` + `lib/rhino-*.jar`, `citeproc/`, the three launchers,
 `README.md`, `LICENSE`, `THIRD-PARTY.txt` and `VERSION`, under one folder `zotlet-X.Y.Z/`. It bundles **no**
 Java runtime. The `.app` has the same payload under `Contents/Resources/app/`, its own runtime in
 `Contents/Resources/jre/`, a native Swift shell (`macos/ZotletApp.swift`) as `Contents/MacOS/Zotlet`, and the
-icon from `logo/zotlet.svg`. The Windows zips hold `Zotlet/` with `Zotlet.exe` (a single-file C++ WebView2
-shell, `windows/ZotletApp.cpp`, cross-compiled with `zig c++` for x64 and arm64), the pinned
-`WebView2Loader.dll`, the same payload in `app\` and a runtime in `jre\` sliced from pinned Temurin
-21.0.12.1 Windows jmods (a host Temurin 21.0.12.1 jlink does the slicing). Node is only a test tool.
+icon from `logo/zotlet.svg`.Node is only a test tool.
 
 ## Cross-repo ocrp rule
 
@@ -52,7 +47,7 @@ It lists what is missing and how to get it. Needed: a **JDK 11+** (`javac`, `jar
 (icon rendering). Prefer micromamba envs rather than system-wide installs, e.g.:
 
 - `micromamba create -n openjdk -c conda-forge openjdk` (macOS JDK is in `envs/openjdk/lib/jvm/bin`, put it first on `PATH`)
-- `micromamba create -n nodejs -c conda-forge nodejs`, `micromamba create -n playwright -c conda-forge playwright` + Chromium (`PLAYWRIGHT_BROWSERS_PATH`), `micromamba create -n tools -c conda-forge librsvg gh`, `micromamba create -n zig -c conda-forge zig` (cross-compiles Zotlet.exe)
+- `micromamba create -n nodejs -c conda-forge nodejs`, `micromamba create -n playwright -c conda-forge playwright` + Chromium (`PLAYWRIGHT_BROWSERS_PATH`), `micromamba create -n tools -c conda-forge librsvg gh`
 - Playwright elsewhere: `NODE_PATH=~/.../envs/playwright/lib/node_modules npm test`
 
 ## 2. Build, test and sync
@@ -90,23 +85,16 @@ All tests must pass before packaging a release.
 ```bash
 sh scripts/package-java.sh                       # dist/zotlet-X.Y.Z.zip (ZOTLET_SKIP_BUILD=1 reuses the built jar)
 sh scripts/package-mac-arm64.sh [--no-jre]        # dist/zotlet-X.Y.Z-macos-arm64.dmg
-sh scripts/package-win.sh [--no-jre] [--arch all|x64|arm64]  # dist/zotlet-X.Y.Z-windows-{x64,arm64}.zip
 ```
 
 The macOS script probes a working `swiftc`, checks the JDK is arm64 with `jlink`, renders the iconset from
 `logo/zotlet.svg`, slices the runtime with `jlink --add-modules java.base,java.desktop` (choosing `--compress
 zip-6` on JDK 21+ or `2` on JDK 17), builds the bundle, strips xattrs, ad-hoc signs and verifies with
-`codesign --verify --deep --strict`, and builds the DMG with an `/Applications` symlink. The Windows script
-downloads the pinned WebView2 NuGet and Temurin 21.0.12.1 (Windows x64/arm64 jmods plus a matching host JDK
-for the cross `jlink`), compiles `windows/ZotletApp.cpp` with `zig c++` (`-static`: no libstdc++/libgcc/
-libwinpthread DLLs), packs the icon with `scripts/make-ico.py`, and checks every PE with
-`scripts/verify-pe.py` (exact machine 0x8664/0xAA64, GUI subsystem, `.rsrc`, no MinGW runtime imports).
-Check the outputs:
+`codesign --verify --deep --strict`, and builds the DMG with an `/Applications` symlink. Check the outputs:
 
 ```bash
 unzip -Z1 dist/zotlet-X.Y.Z.zip | grep -E '^zotlet-[^/]+/(ocrp|pdfjs|word|wps|lib)/'
 codesign --verify --deep --strict /Applications/Zotlet.app
-python3 scripts/verify-pe.py x64 <(unzip -p dist/zotlet-X.Y.Z-windows-x64.zip Zotlet/Zotlet.exe)
 ```
 
 ## 4. Try it by hand (what tests cannot reach)
@@ -127,13 +115,9 @@ On a Mac / Windows machine with Word and/or WPS Office:
    Restart Word and use the Zotero tab. Problems: `~/.zotlet/word.log`.
 4. **WPS**: the **zotlet** tab appears (add-in loaded from `http://127.0.0.1:23121/wps/`, zotlet must run);
    check citation, bibliography layout, and a Word ↔ WPS round trip.
-5. **Exports/downloads**: zip export and Markdown notes use a Save panel inside `Zotlet.app` and a Save
-   dialog inside `Zotlet.exe`; in the browser they download normally.
-6. **Windows** (`Zotlet.exe`): unzip, run `Zotlet.exe`. Library (Ctrl+1) and Reader (Ctrl+2) windows, the
-   `[z]` tray icon reopens them after closing (citing keeps working); a second launch focuses the running
-   one. Ctrl+Q flushes the reader's unsaved notes before the JVM stops. On a machine without the WebView2
-   runtime the app points at Microsoft's download page. The first Word citation asks for no extra
-   permission beyond Word's own macro/trust settings (the template is installed as from the zip).
+5. **Exports/downloads**: zip export and Markdown notes use a Save panel inside `Zotlet.app`; in the
+   browser they download normally.
+
 
 ## 5. Release
 
@@ -177,6 +161,3 @@ pwsh -NoProfile -Command '$t=$null;$e=$null;$a=[System.Management.Automation.Lan
 - jlink refuses `--compress zip-6`: older JDK 17 uses `--compress=2` (the script falls back automatically).
 - WPS tab missing: is zotlet running? Does WPS's `jsaddons/publish.xml` contain `name="zotlet"` (see
   CLAUDE.md › WPS Office)? Restart WPS after install.
-- `verify-pe.py` fails with a MinGW runtime import: the link lost `-static` — check the `zig c++` line.
-- Zotlet.exe shows the WebView2 download page: the Evergreen runtime is missing (very old Windows); the
-  in-app dialog links https://go.microsoft.com/fwlink/p/?LinkId=2124703.

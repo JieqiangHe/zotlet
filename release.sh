@@ -17,7 +17,7 @@ if git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1
 
 sh .claude/skills/zotlet-package/scripts/build-all.sh
 
-for f in "dist/zotlet-$VERSION.zip" "dist/zotlet-$VERSION-macos-arm64.dmg" "dist/zotlet-$VERSION-windows-x64.zip" "dist/zotlet-$VERSION-windows-arm64.zip"; do
+for f in "dist/zotlet-$VERSION.zip" "dist/zotlet-$VERSION-macos-arm64.dmg"; do
   [ -s "$f" ] || { echo "missing artifact: $f" >&2; exit 1; }
 done
 
@@ -25,6 +25,5 @@ awk -v v="$VERSION" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > "/tmp/zotle
 git tag "v$VERSION"
 git push origin "v$VERSION"
 gh release create "v$VERSION" "dist/zotlet-$VERSION.zip" "dist/zotlet-$VERSION-macos-arm64.dmg" \
-  "dist/zotlet-$VERSION-windows-x64.zip" "dist/zotlet-$VERSION-windows-arm64.zip" \
   --target main --title "zotlet $VERSION" --notes-file "/tmp/zotlet-$VERSION-notes.md"
 gh release view "v$VERSION" --json url --jq .url
