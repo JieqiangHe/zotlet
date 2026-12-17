@@ -398,13 +398,13 @@ export function createWps({ text = 'Paper\r', name = 'Paper.docx', fullName = '/
 /** zotlet's add-in (java/wps/wps.js) loaded into a context with this WPS, a real fetch and the given port. */
 export function loadAddIn(wps, { port, alert, confirm } = {}) {
   const source = fs.readFileSync(path.join(ROOT, 'java', 'wps', 'wps.js'), 'utf8')
-  const alerts = [], questions = []
+  const alerts = [], questions = [], warnings = []  // warnings: what the add-in tells the user about a failure
   const context = vm.createContext({
-    Application: wps.app, wps: null, ZotletConfig: { port }, console,
+    Application: wps.app, wps: null, ZotletConfig: { port }, console: { ...console, warn: (t) => warnings.push(String(t)) },
     fetch: (url, init) => fetch(url, init),
     alert: (t) => { alerts.push(String(t)); if (alert) alert(t) },
     confirm: (t) => { questions.push(String(t)); return confirm ? confirm(t) : true },
   })
   vm.runInContext(source, context, { filename: 'wps.js' })
-  return { Zotlet: context.Zotlet, alerts, questions }
+  return { Zotlet: context.Zotlet, alerts, questions, warnings }
 }

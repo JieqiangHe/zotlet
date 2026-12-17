@@ -652,15 +652,19 @@
 
   let busy = false // one command at a time (a second click while one runs is ignored)
 
+  /** Runs one command; true when it ran to Document.complete, false when it was ignored (busy) or failed
+   *  (the document is left as it was, the user is told why). Callers must not take true for granted. */
   async function run(command) {
     if (busy) return false
     busy = true
     let docId = null
+    let done = false
     try {
       const doc = activeDocument()
       docId = idOf(doc)
       startDocument(doc)
       await execCommand(command)
+      done = true
     } catch (e) {
       if (e && e.connection) tellConnectionFailure()
       else tellFailure(e)
@@ -671,7 +675,7 @@
       } catch (e) { warn(message(e)) }
       busy = false
     }
-    return true
+    return done
   }
 
   /** The execCommand / respond loop: every answer carries the next document request. */

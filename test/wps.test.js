@@ -202,7 +202,8 @@ async function inWps() {
   const addin = loadAddIn(wps, { port: server.http })
   const click = async (command, choose) => {
     const picked = choose ? answerPicker(server, choose) : Promise.resolve(null)
-    assert.equal(await addin.Zotlet.run(command), true)
+    const ran = await addin.Zotlet.run(command)
+    assert.equal(ran, true, `${command} did not run: ${[...addin.warnings, ...addin.alerts].slice(-3).join(' | ') || '(no message)'}`)
     return picked
   }
   return { server, wps, doc: wps.doc, Zotlet: addin.Zotlet, alerts: addin.alerts, questions: addin.questions, click }
@@ -322,7 +323,8 @@ test('WPS: the bibliography takes Document.setBibliographyStyle (twips → point
   other.selection.Start = doc2.pos(doc2.text().indexOf('Tail'))
   const click2 = async (command, choose) => {
     const picked = choose ? answerPicker(server, choose) : Promise.resolve(null)
-    assert.equal(await second.Zotlet.run(command), true)
+    const ran = await second.Zotlet.run(command)
+    assert.equal(ran, true, `${command} did not run: ${[...second.warnings, ...second.alerts].slice(-3).join(' | ') || '(no message)'}`)
     return picked
   }
   await click2('refresh')
@@ -380,7 +382,8 @@ test('WPS: cancelling the picker leaves no temporary field; Unlink Citations tur
   const addin = loadAddIn(wps, { port: server.http, confirm: () => answer })
   const click = async (command, choose) => {
     const picked = choose ? answerPicker(server, choose) : Promise.resolve(null)
-    assert.equal(await addin.Zotlet.run(command), true)
+    const ran = await addin.Zotlet.run(command)
+    assert.equal(ran, true, `${command} did not run: ${[...addin.warnings, ...addin.alerts].slice(-3).join(' | ') || '(no message)'}`)
     return picked
   }
   selection.Start = 6
@@ -418,7 +421,8 @@ test('WPS: a citation in a footnote is found, formatted and refreshed there', { 
   const addin = loadAddIn(wps, { port: server.http })
   const click = async (command, choose) => {
     const picked = choose ? answerPicker(server, choose) : Promise.resolve(null)
-    assert.equal(await addin.Zotlet.run(command), true)
+    const ran = await addin.Zotlet.run(command)
+    assert.equal(ran, true, `${command} did not run: ${[...addin.warnings, ...addin.alerts].slice(-3).join(' | ') || '(no message)'}`)
     return picked
   }
   selection.StoryType = 2
