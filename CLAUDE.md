@@ -789,7 +789,8 @@ app that starts with the user's own Java, and cites in Word and WPS.
   `window.__zotletFlush()` in both web views with a 2.5 s guard, then replies and sends SIGTERM to its
   child JVM (only when `ownsServer`). `Info.plist` has `com.jieqianghe.zotlet`, `LSArchitecturePriority`
   arm64 and `NSAppleEventsUsageDescription` for Word automation.
-- The release workflow (`.github/workflows/release.yml`) has a `macos-arm64` job (temurin 21 arm64:
+- The release workflow (`.github/workflows/release.yml`) has a `macos-arm64` job on `macos-15` (Apple Silicon;
+  `macos-14` runners were retired on 2026-11-02) (temurin 21 arm64:
   `node --test test/applescript.test.js`, `brew install librsvg`, build DMG, upload artifact) and a
   `release` job (`needs: macos-arm64`, ubuntu, `npm test`, package zip, download the dmg) that creates one
   release with both assets; a re-run only edits notes.

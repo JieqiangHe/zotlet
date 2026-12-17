@@ -153,7 +153,7 @@ gh release create "v$new" "dist/zotlet-$new.zip" "dist/Zotlet-$new-macos-arm64.d
   --target main --title "zotlet $new" --notes-file /tmp/notes.md
 ```
 
-`.github/workflows/release.yml` builds the DMG on `macos-14` (temurin 21 arm64) and the Windows zips on
+`.github/workflows/release.yml` builds the DMG on `macos-15` (Apple Silicon, temurin 21 arm64; `macos-14` was retired 2026-11-02) and the Windows zips on
 `ubuntu-latest` (zig 0.13 + librsvg), then publishes all four assets from `ubuntu-latest` in one
 `gh release create` (re-runs on an existing tag only update notes). If the macOS runner queues in a
 sandbox, the manual step above is the same output; cancel the queued tag run.

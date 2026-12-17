@@ -25,7 +25,8 @@ for c in "$(command -v swiftc 2>/dev/null)" /Applications/Xcode.app/Contents/Dev
 done
 [ -n "$SWIFTC" ] || { echo "swiftc not found or not working: install Xcode or the Command Line Tools (xcode-select --install)" >&2; exit 1; }
 echo "swiftc: $SWIFTC ($("$SWIFTC" -version 2>&1 | head -1))"
-uname -m | grep -qx arm64 || { echo "this script builds an arm64 app: run it on an Apple Silicon Mac" >&2; exit 1; }
+echo "host: $(uname -s) $(uname -m), $(sw_vers -productVersion 2>/dev/null || echo '?')"  # GitHub: macos-15 = Apple Silicon; macos-15-intel would stop here
+uname -m | grep -qx arm64 || { echo "this script builds an arm64 app: run it on an Apple Silicon Mac (GitHub: runs-on macos-15, not macos-15-intel)" >&2; exit 1; }
 
 # ---------- the runtime ----------
 if [ "$NO_JRE" = 0 ]; then
