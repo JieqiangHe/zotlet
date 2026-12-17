@@ -2,15 +2,12 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
-## 1.4.5 — 2026-12-17
+## 1.4.4 — 2026-12-17
 
 - WPS add-in: a command that fails (zotlet not reachable, a document that closed, a session error)
   reports `false` to the ribbon instead of `true`, and the tests stop at the failing command with the
   add-in's own message — this is what made the release workflow's WPS test fail twice on a slow runner
   without a word of explanation.
-
-## 1.4.4 — 2026-12-17
-
 - Download names are all lowercase now: `zotlet-<version>-macos-arm64.dmg` and
   `zotlet-<version>-windows-{x64,arm64}.zip`, like `zotlet-<version>.zip`. Inside, the apps keep their
   names (`Zotlet.app`, `Zotlet.exe`, the `Zotlet\` folder).
