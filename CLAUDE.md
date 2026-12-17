@@ -87,7 +87,7 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
 - **Packaging**:
   Two artifacts. The universal zip `zotlet-<version>.zip` holds the application + launcher scripts
   (`start-java.command` / `start-java.sh` / `start-java.bat`); it bundles no Java runtime and its launcher
-  calls the system `java`. The macOS Apple Silicon app `Zotlet-<version>-macos-arm64.dmg` (`Zotlet.app`,
+  calls the system `java`. The macOS Apple Silicon app `zotlet-<version>-macos-arm64.dmg` (`Zotlet.app`,
   built by `scripts/package-mac-arm64.sh`) is self-contained and bundles a minimal `jlink` runtime
   (java.base + java.desktop). 1.3.0 decided this (the user: zip stays unbundled, `.app` bundles).
 
@@ -142,7 +142,7 @@ user's request ("delete what is not needed"). Its behaviour is preserved in `tes
 ./start-java.sh                  # build (first time / after changes) and start: java -jar java/build/lib/zotlet.jar web --open
 sh scripts/build-java.sh         # java/build/lib/zotlet.jar (+ Rhino, citeproc-js)
 sh scripts/package-java.sh       # dist/zotlet-<version>.zip (page, styles, Word files, WPS add-in, ocrp, pdfjs, jar, launchers)
-sh scripts/package-mac-arm64.sh  # dist/Zotlet-<version>-macos-arm64.dmg (Zotlet.app with a jlink runtime; --no-jre for dev)
+sh scripts/package-mac-arm64.sh  # dist/zotlet-<version>-macos-arm64.dmg (Zotlet.app with a jlink runtime; --no-jre for dev)
 sh scripts/sync-ocrp.sh          # vendor ../ocrp/index.html into java/ocrp/index.html and syntax-check it
 sh .claude/skills/zotlet-package/scripts/check-env.sh   # what the tools need; byte-identity of the ocrp copy
 sh .claude/skills/zotlet-package/scripts/build-all.sh [--sync-ocrp] [--skip-tests] [--no-jre]  # every artifact
@@ -743,7 +743,7 @@ app that starts with the user's own Java, and cites in Word and WPS.
   `ocrp/`, `pdfjs/`, `lib/`, `citeproc/`, `start-java.command` / `start-java.sh` / `start-java.bat`,
   README, LICENSE, THIRD-PARTY.txt, VERSION; the launchers find a JDK incl. Homebrew, SDKMAN and
   micromamba envs, on Windows also Adoptium, Java, Microsoft and Scoop).
-- `scripts/package-win.sh` → `dist/Zotlet-<v>-windows-{x64,arm64}.zip`: pinned WebView2 NuGet
+- `scripts/package-win.sh` → `dist/zotlet-<v>-windows-{x64,arm64}.zip`: pinned WebView2 NuGet
   (1.0.4402.50, loader DLL shipped next to the exe and LoadLibrary'd — no MSVC .lib linking) and pinned
   Temurin 21.0.12.1+1 (Windows x64/arm64 jmods, plus a host Temurin 21.0.12.1 jlink for the cross slice;
   jlink refuses a host/runtime version mismatch). `windows/ZotletApp.cpp` compiles with
@@ -766,7 +766,7 @@ app that starts with the user's own Java, and cites in Word and WPS.
   it with `package.json` (`--version=`). The Linux host JDK digest is pinned, so CI cross-jlinks without
   a preinstalled Temurin 21.0.12.1. Not yet run on real Windows (cross-compiled and PE-checked only —
   like the Word COM path).
-- `scripts/package-mac-arm64.sh` → `dist/Zotlet-<v>-macos-arm64.dmg`: probes a working `swiftc`, verifies
+- `scripts/package-mac-arm64.sh` → `dist/zotlet-<v>-macos-arm64.dmg`: probes a working `swiftc`, verifies
   an arm64 JDK, renders the iconset from `logo/zotlet.svg` with `rsvg-convert`, compiles
   `macos/ZotletApp.swift` (`swiftc -target arm64-apple-macos13.0 -O -framework Cocoa -framework WebKit`),
   slices `Contents/Resources/jre` with `jlink --add-modules java.base,java.desktop` (`--compress zip-6` on

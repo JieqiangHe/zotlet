@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build Zotlet.app for Apple Silicon (arm64) and dist/Zotlet-<version>-macos-arm64.dmg:
+# Build Zotlet.app for Apple Silicon (arm64) and dist/zotlet-<version>-macos-arm64.dmg:
 #   macos/ZotletApp.swift   the native shell (WKWebView windows around zotlet's own server)
 #   jlink                   a minimal Java runtime (java.base + java.desktop) from the JDK on PATH
 #   java/build              zotlet.jar, Rhino, citeproc, pdf.js (scripts/build-java.sh)
@@ -13,7 +13,7 @@ NO_JRE=0; [ "${1:-}" = "--no-jre" ] && NO_JRE=1
 VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
 BUILD=java/build
 APP="$BUILD/Zotlet.app"
-NAME="Zotlet-$VERSION-macos-arm64"
+NAME="zotlet-$VERSION-macos-arm64"
 DMG="dist/$NAME.dmg"
 [ -f "$BUILD/lib/zotlet.jar" ] || sh scripts/build-java.sh
 

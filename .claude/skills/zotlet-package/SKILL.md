@@ -12,9 +12,9 @@ zotlet is a Java 11 app (`java/src/zotlet/`) with a static page (`public/`), Zot
 | What | File | Who uses it |
 |---|---|---|
 | Universal app | `dist/zotlet-X.Y.Z.zip` | anyone with Java 11+: double-click `start-java.command` (macOS) / `start-java.bat` (Windows) or run `start-java.sh` |
-| Apple Silicon app | `dist/Zotlet-X.Y.Z-macos-arm64.dmg` (`Zotlet.app`) | macOS 13+ on arm64, self-contained: bundles a `jlink` runtime (java.base + java.desktop), no Java install needed |
-| Windows x64 | `dist/Zotlet-X.Y.Z-windows-x64.zip` (`Zotlet.exe` + WebView2) | Windows 10+ x64, self-contained: bundles a cross-`jlink` Temurin runtime; needs the system WebView2 runtime (preinstalled on Windows 10/11) |
-| Windows arm64 | `dist/Zotlet-X.Y.Z-windows-arm64.zip` | the same on Windows on ARM |
+| Apple Silicon app | `dist/zotlet-X.Y.Z-macos-arm64.dmg` (`Zotlet.app`) | macOS 13+ on arm64, self-contained: bundles a `jlink` runtime (java.base + java.desktop), no Java install needed |
+| Windows x64 | `dist/zotlet-X.Y.Z-windows-x64.zip` (`Zotlet.exe` + WebView2) | Windows 10+ x64, self-contained: bundles a cross-`jlink` Temurin runtime; needs the system WebView2 runtime (preinstalled on Windows 10/11) |
+| Windows arm64 | `dist/zotlet-X.Y.Z-windows-arm64.zip` | the same on Windows on ARM |
 
 The zip holds `public/`, `styles/`, `locales/`, `word/`, `wps/`, `ocrp/`, `pdfjs/` (pdf.js 3.11.174, so
 reading works offline), `lib/zotlet.jar` + `lib/rhino-*.jar`, `citeproc/`, the three launchers,
@@ -89,8 +89,8 @@ All tests must pass before packaging a release.
 
 ```bash
 sh scripts/package-java.sh                       # dist/zotlet-X.Y.Z.zip (ZOTLET_SKIP_BUILD=1 reuses the built jar)
-sh scripts/package-mac-arm64.sh [--no-jre]        # dist/Zotlet-X.Y.Z-macos-arm64.dmg
-sh scripts/package-win.sh [--no-jre] [--arch all|x64|arm64]  # dist/Zotlet-X.Y.Z-windows-{x64,arm64}.zip
+sh scripts/package-mac-arm64.sh [--no-jre]        # dist/zotlet-X.Y.Z-macos-arm64.dmg
+sh scripts/package-win.sh [--no-jre] [--arch all|x64|arm64]  # dist/zotlet-X.Y.Z-windows-{x64,arm64}.zip
 ```
 
 The macOS script probes a working `swiftc`, checks the JDK is arm64 with `jlink`, renders the iconset from
@@ -106,7 +106,7 @@ Check the outputs:
 ```bash
 unzip -Z1 dist/zotlet-X.Y.Z.zip | grep -E '^zotlet-[^/]+/(ocrp|pdfjs|word|wps|lib)/'
 codesign --verify --deep --strict /Applications/Zotlet.app
-python3 scripts/verify-pe.py x64 <(unzip -p dist/Zotlet-X.Y.Z-windows-x64.zip Zotlet/Zotlet.exe)
+python3 scripts/verify-pe.py x64 <(unzip -p dist/zotlet-X.Y.Z-windows-x64.zip Zotlet/Zotlet.exe)
 ```
 
 ## 4. Try it by hand (what tests cannot reach)
@@ -148,8 +148,8 @@ commit (no AI attribution), push `main`. Then publish **both** artifacts togethe
 new=X.Y.Z
 sh .claude/skills/zotlet-package/scripts/build-all.sh      # all four dist files
 awk -v v="$new" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > /tmp/notes.md
-gh release create "v$new" "dist/zotlet-$new.zip" "dist/Zotlet-$new-macos-arm64.dmg" \
-  "dist/Zotlet-$new-windows-x64.zip" "dist/Zotlet-$new-windows-arm64.zip" \
+gh release create "v$new" "dist/zotlet-$new.zip" "dist/zotlet-$new-macos-arm64.dmg" \
+  "dist/zotlet-$new-windows-x64.zip" "dist/zotlet-$new-windows-arm64.zip" \
   --target main --title "zotlet $new" --notes-file /tmp/notes.md
 ```
 

@@ -2,6 +2,12 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.4.4 — 2026-12-17
+
+- Download names are all lowercase now: `zotlet-<version>-macos-arm64.dmg` and
+  `zotlet-<version>-windows-{x64,arm64}.zip`, like `zotlet-<version>.zip`. Inside, the apps keep their
+  names (`Zotlet.app`, `Zotlet.exe`, the `Zotlet\` folder).
+
 ## 1.4.3 — 2026-12-17
 
 - Windows: `Zotlet.exe` now initializes OLE/COM as a single-threaded apartment before touching WebView2

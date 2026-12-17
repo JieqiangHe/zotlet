@@ -1,5 +1,5 @@
 #!/bin/sh
-# Build the native Windows shells (Zotlet.exe, WebView2) for x64 and arm64 and dist/Zotlet-<version>-windows-<arch>.zip:
+# Build the native Windows shells (Zotlet.exe, WebView2) for x64 and arm64 and dist/zotlet-<version>-windows-<arch>.zip:
 #   windows/ZotletApp.cpp      the C++ shell (cross-compiled with zig; no MinGW runtime DLLs needed)
 #   WebView2Loader.dll         from the pinned Microsoft.Web.WebView2 NuGet (loaded at run time, not linked)
 #   jre/                       sliced from the pinned Temurin 21.0.12.1+1 Windows jmods with a matching host jlink
@@ -154,7 +154,7 @@ for arch in $ARCHS; do
   compile "$arch" "$TARGET"
 
   BUNDLE="$BUILD/Zotlet-$VERSION-windows-$arch"
-  rm -rf "$BUNDLE" "dist/Zotlet-$VERSION-windows-$arch.zip"
+  rm -rf "$BUNDLE" "dist/zotlet-$VERSION-windows-$arch.zip"
   mkdir -p "$BUNDLE/Zotlet"
   cp "$BUILD/Zotlet-$arch.exe" "$BUNDLE/Zotlet/Zotlet.exe"
   cp "$LOADER" "$BUNDLE/Zotlet/WebView2Loader.dll"
@@ -177,7 +177,7 @@ for arch in $ARCHS; do
     "$PYTHON" scripts/verify-pe.py "$PE_ARCH" "$BUNDLE/Zotlet/Zotlet.exe" "$BUNDLE/Zotlet/WebView2Loader.dll" "--version=$VERSION"
   fi
 
-  (cd "$BUNDLE" && zip -qrX -D "$OLDPWD/dist/Zotlet-$VERSION-windows-$arch.zip" "Zotlet")  # top-level folder: Zotlet/
-  echo "Built dist/Zotlet-$VERSION-windows-$arch.zip ($(du -h "dist/Zotlet-$VERSION-windows-$arch.zip" | cut -f1))"
+  (cd "$BUNDLE" && zip -qrX -D "$OLDPWD/dist/zotlet-$VERSION-windows-$arch.zip" "Zotlet")  # top-level folder: Zotlet/
+  echo "Built dist/zotlet-$VERSION-windows-$arch.zip ($(du -h "dist/zotlet-$VERSION-windows-$arch.zip" | cut -f1))"
 done
 rm -rf "$RES"

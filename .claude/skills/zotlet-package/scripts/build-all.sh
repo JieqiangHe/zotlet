@@ -4,8 +4,8 @@
 #   [--skip-tests]  skip npm test
 #   [--no-jre]      build Zotlet.app without the bundled runtime (dev build, ~4 MB)
 # Outputs: dist/zotlet-<version>.zip (universal, Java 11+), and when the tools are present:
-#          dist/Zotlet-<version>-macos-arm64.dmg (macOS arm64 + swiftc)
-#          dist/Zotlet-<version>-windows-x64.zip / -windows-arm64.zip (zig + python 3)
+#          dist/zotlet-<version>-macos-arm64.dmg (macOS arm64 + swiftc)
+#          dist/zotlet-<version>-windows-x64.zip / -windows-arm64.zip (zig + python 3)
 set -eu
 cd "$(dirname "$0")/../../../.."
 SYNC=0; TESTS=1; NO_JRE=""
@@ -34,6 +34,6 @@ fi
 VERSION="$(sed -n 's/^ *"version": *"\([^"]*\)".*/\1/p' package.json | head -1)"
 echo "Artifacts for $VERSION:"
 ls -lh dist/zotlet-"$VERSION".zip 2>/dev/null || true
-ls -lh dist/Zotlet-"$VERSION"-macos-arm64.dmg 2>/dev/null || true
-ls -lh dist/Zotlet-"$VERSION"-windows-x64.zip 2>/dev/null || true
-ls -lh dist/Zotlet-"$VERSION"-windows-arm64.zip 2>/dev/null || true
+ls -lh dist/zotlet-"$VERSION"-macos-arm64.dmg 2>/dev/null || true
+ls -lh dist/zotlet-"$VERSION"-windows-x64.zip 2>/dev/null || true
+ls -lh dist/zotlet-"$VERSION"-windows-arm64.zip 2>/dev/null || true
