@@ -1,8 +1,10 @@
-# Build both distributions and publish them as one GitHub release v<version> (version from package.json):
-#   macos-arm64  runs the AppleScript check on a Mac, builds the Swift shell and dist/zotlet-<version>-macos-arm64.dmg
-#   release      runs npm test, builds dist/zotlet-<version>.zip, downloads the dmg and publishes both together
-# Runs when a tag v* is pushed, or by hand (Actions → release → Run workflow), which creates the tag.
-# A re-run on an existing release only updates its notes, never its assets.
+# Verify every artifact builds from a clean checkout. This workflow never publishes: releases are cut
+# locally (sh .claude/skills/zotlet-package/scripts/build-all.sh, then gh release create — see SKILL.md),
+# because the macOS runners queue for minutes and a release should not wait for them.
+#   macos-arm64  the AppleScript check on a Mac, then Zotlet.app + the dmg (uploaded as an artifact)
+#   windows      Zotlet.exe x64 + arm64 and the two zips (uploaded as an artifact)
+#   test         npm test with Java 17 on Ubuntu
+# Runs when a tag v* is pushed, or by hand (Actions → release → Run workflow).
 name: release
 on:
   push:
@@ -58,9 +60,8 @@ jobs:
         with:
           name: Zotlet-windows-zips
           path: dist/zotlet-*-windows-*.zip
-  release:
-    name: Publish
-    needs: [macos-arm64, windows]
+  test:
+    name: Tests on Linux
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -72,33 +73,4 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: npm ci --omit=dev --no-audit --no-fund
-      - name: Version
-        run: |
-          VERSION="$(node -p "require('./package.json').version")"
-          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then test "v$VERSION" = "$GITHUB_REF_NAME"; fi
       - run: npm test
-      - run: sh scripts/package-java.sh
-      - uses: actions/download-artifact@v4
-        with:
-          name: Zotlet-dmg
-          path: dist
-      - uses: actions/download-artifact@v4
-        with:
-          name: Zotlet-windows-zips
-          path: dist
-      - name: Release notes from CHANGELOG.md
-        run: |
-          awk -v v="$VERSION" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > notes.md
-          test -s notes.md || echo "zotlet $VERSION" > notes.md
-      - name: Publish the release (an existing one only gets new notes)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            gh release edit "v$VERSION" --title "zotlet $VERSION" --notes-file notes.md
-          else
-            gh release create "v$VERSION" "dist/zotlet-$VERSION.zip" "dist/zotlet-$VERSION-macos-arm64.dmg" \
-              "dist/zotlet-$VERSION-windows-x64.zip" "dist/zotlet-$VERSION-windows-arm64.zip" \
-              --target "$GITHUB_SHA" --title "zotlet $VERSION" --notes-file notes.md
-          fi

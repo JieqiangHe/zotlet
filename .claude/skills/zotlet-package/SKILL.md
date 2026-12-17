@@ -141,22 +141,23 @@ Versions: **new features → minor** (`1.0.0` → `1.1.0`); **bug fixes and smal
 (`1.0.0` → `1.0.1`). The version is in `package.json` (+ `package-lock.json`). An already published release
 is finished: never move its tag, replace its asset or add changes to it — cut the next version.
 
-Write the `## X.Y.Z — YYYY-MM-DD` section of `CHANGELOG.md` (it becomes the release notes). Run `npm test`,
-commit (no AI attribution), push `main`. Then publish **both** artifacts together:
+Write the `## X.Y.Z — YYYY-MM-DD` section of `CHANGELOG.md` (it becomes the release notes). Commit (no AI
+attribution), push `main`, build everything on the local machine and publish from there — **the release
+workflow never publishes** (the macOS runners queue for minutes; a release must not wait for them):
 
 ```bash
 new=X.Y.Z
-sh .claude/skills/zotlet-package/scripts/build-all.sh      # all four dist files
+sh .claude/skills/zotlet-package/scripts/build-all.sh      # all four dist files, tests included
 awk -v v="$new" '/^## /{on = ($2 == v); next} on' CHANGELOG.md > /tmp/notes.md
 gh release create "v$new" "dist/zotlet-$new.zip" "dist/zotlet-$new-macos-arm64.dmg" \
   "dist/zotlet-$new-windows-x64.zip" "dist/zotlet-$new-windows-arm64.zip" \
   --target main --title "zotlet $new" --notes-file /tmp/notes.md
 ```
 
-`.github/workflows/release.yml` builds the DMG on `macos-15` (Apple Silicon, temurin 21 arm64; `macos-14` was retired 2026-11-02) and the Windows zips on
-`ubuntu-latest` (zig 0.13 + librsvg), then publishes all four assets from `ubuntu-latest` in one
-`gh release create` (re-runs on an existing tag only update notes). If the macOS runner queues in a
-sandbox, the manual step above is the same output; cancel the queued tag run.
+That is the whole release: about five minutes, nothing waits on GitHub. `.github/workflows/release.yml`
+only **verifies** (triggered by the tag, or by hand): the AppleScript check and the DMG on `macos-15`,
+the two Windows zips on `ubuntu-latest` (zig 0.17 + librsvg), and `npm test` with Java 17 — each uploads
+its artifact and none publishes. If a runner queues, the release is already out; cancel the run.
 
 ## Word helpers
 

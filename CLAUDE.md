@@ -148,8 +148,9 @@ sh .claude/skills/zotlet-package/scripts/check-env.sh   # what the tools need; b
 sh .claude/skills/zotlet-package/scripts/build-all.sh [--sync-ocrp] [--skip-tests] [--no-jre]  # every artifact
 java -jar java/build/lib/zotlet.jar wps-install    # put the zotlet tab into WPS (office-install: Word + WPS)
 npm test                         # node:test (Node is a test tool only): end-to-end, unit and (if Playwright exists) browser tests
-# release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, then run
-#   the "release" workflow by hand, or 'gh release create' (this sandbox cannot push workflow tags) — .github/workflows/release.yml
+# release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, push main, then
+#   sh .claude/skills/zotlet-package/scripts/build-all.sh && gh release create v<version> dist/zotlet-<version>.* (the
+#   workflow only verifies builds; it never publishes)
 # versioning: new features -> minor (1.0.0 to 1.1.0); bug fixes and UX tweaks -> patch (1.0.0 to 1.0.1).
 # Never move a published tag or replace its asset: cut the next version (user, 2026-12-16).
 ZOTLET_SCREENSHOTS=/some/dir node --test test/ui.test.js   # save UI screenshots for review
@@ -789,11 +790,12 @@ app that starts with the user's own Java, and cites in Word and WPS.
   `window.__zotletFlush()` in both web views with a 2.5 s guard, then replies and sends SIGTERM to its
   child JVM (only when `ownsServer`). `Info.plist` has `com.jieqianghe.zotlet`, `LSArchitecturePriority`
   arm64 and `NSAppleEventsUsageDescription` for Word automation.
-- The release workflow (`.github/workflows/release.yml`) has a `macos-arm64` job on `macos-15` (Apple Silicon;
-  `macos-14` runners were retired on 2026-11-02) (temurin 21 arm64:
-  `node --test test/applescript.test.js`, `brew install librsvg`, build DMG, upload artifact) and a
-  `release` job (`needs: macos-arm64`, ubuntu, `npm test`, package zip, download the dmg) that creates one
-  release with both assets; a re-run only edits notes.
+- The release workflow (`.github/workflows/release.yml`) **only verifies, never publishes** (the user,
+  2026-12-17: releases are cut locally in five minutes; the macOS runners queue far longer): three
+  independent jobs — `macos-arm64` on `macos-15` (Apple Silicon; `macos-14` was retired 2026-11-02):
+  AppleScript test + DMG artifact; `windows` on `ubuntu-latest`: both zips artifact; `test` on
+  `ubuntu-latest`: `npm test` with Java 17. Publishing is `build-all.sh` + `gh release create` from the
+  local machine (SKILL.md › Release).
 - Packaging runbook for people and agents: `.claude/skills/zotlet-package/SKILL.md`; `check-env.sh` checks
   the JDK/jlink arch, working `swiftc`, `codesign`/`iconutil`/`hdiutil`/`rsvg-convert`, and the ocrp
   sibling + byte identity; `build-all.sh` syncs, builds, tests and packages both artifacts.
