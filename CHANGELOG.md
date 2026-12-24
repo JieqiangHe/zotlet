@@ -2,6 +2,29 @@
 
 The release workflow publishes the section of the released version as its GitHub release notes.
 
+## 1.5.1 — 2026-12-25
+
+- **PDF reader** — Each tab saves its own document and notes, even if you switch tabs during a save.
+  The Mac app waits for pending saves on quit. Cleared notes stay deleted when you reopen the PDF.
+  You can retry failed saves and use `⌘S` or `Ctrl+S` inside note fields.
+  Exporting a linked PDF keeps the original intact and uses the correct filename after a tab switch.
+- **Library** — **Add PDF…** attaches files to the selected reference on every use. Removing references
+  from a parent topic leaves child-only entries alone. CSL JSON imports now match records without a DOI
+  or PMID by title and year, including duplicates in the same file.
+- **Citations** — Citations now use the correct footnote numbers in Word and WPS and the correct
+  endnote numbers in Word. Selecting a reference again restores its locator, label, prefix and suffix.
+  The desktop picker now searches all editors as well as authors.
+- **Word on Windows** — Fixed unlinking multiple fields, inserting fields in notes, deleting bookmarks
+  and saving long document properties containing emoji. The Word helper reports errors and tries to
+  restart once if it exits unexpectedly.
+- **macOS** — Fixed the file chooser, downloads and bringing the reader back to the front. A download
+  replaces an existing file only after it finishes. The bundled Java runtime now includes the
+  elliptic-curve provider needed for HTTPS connections.
+- **Exports and storage** — ZIP exports process PDFs one at a time to reduce memory use. If an archive
+  is too large, zotlet suggests exporting by topic or leaving out PDFs. Removing or replacing a
+  stored PDF also clears its pending notes.
+- **WPS installation** — `wps-install` and `office-install` now honor `--port` and `ZOTLET_PORT`.
+
 ## 1.5.0 — 2026-12-17
 
 - The native Windows apps (`Zotlet-<version>-windows-{x64,arm64}.zip`, `Zotlet.exe` with WebView2) are
