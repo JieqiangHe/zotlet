@@ -12,7 +12,7 @@ zotlet is a Java 11 app (`java/src/zotlet/`) with a static page (`public/`), Zot
 | What | File | Who uses it |
 |---|---|---|
 | Universal app | `dist/zotlet-X.Y.Z.zip` | anyone with Java 11+: double-click `start-java.command` (macOS) / `start-java.bat` (Windows) or run `start-java.sh` |
-| Apple Silicon app | `dist/zotlet-X.Y.Z-macos-arm64.dmg` (`Zotlet.app`) | macOS 13+ on arm64, self-contained: bundles a `jlink` runtime (java.base + java.desktop), no Java install needed |
+| Apple Silicon app | `dist/zotlet-X.Y.Z-macos-arm64.dmg` (`Zotlet.app`) | macOS 13+ on arm64, self-contained: bundles a `jlink` runtime (java.base + java.desktop + jdk.crypto.ec), no Java install needed |
 
 The zip holds `public/`, `styles/`, `locales/`, `word/`, `wps/`, `ocrp/`, `pdfjs/` (pdf.js 3.11.174, so
 reading works offline), `lib/zotlet.jar` + `lib/rhino-*.jar`, `citeproc/`, the three launchers,
@@ -53,6 +53,7 @@ It lists what is missing and how to get it. Needed: a **JDK 11+** (`javac`, `jar
 ## 2. Build, test and sync
 
 ```bash
+export ZOTLET_HOME="$(mktemp -d)"
 sh scripts/build-java.sh      # java/build/lib/zotlet.jar + rhino + citeproc + pdfjs (all SHA-256 pinned)
 sh scripts/sync-ocrp.sh       # only when ../ocrp changed; verify with cmp -s
 npm test                      # everything; about a minute
@@ -76,7 +77,11 @@ quick ~4 MB dev app without a runtime). Never commit `dist/` or `java/build/`.
 - `test/word.test.js`, `test/wps.test.js`, `test/popup.test.js`, `test/applescript.test.js`,
   `test/chinese.test.js`, `test/topics.test.js`, `test/unit.test.js` — see CLAUDE.md › Testing notes.
 - `test/ui.test.js` — Chromium: the page, the reader opening/reuse, and the full in-place PDF autosave
-  round trip (worker save, no rewrite on open, delete stripping annotations, pending recovery, `⌘S`).
+  round trip (concurrent saves, clearing notes, pending recovery, shortcuts and linked PDF export).
+
+On macOS, set `ZOTLET_TEST_NATIVE_PICKER=1` to run the two window tests on the desktop without Xvfb.
+The PowerShell helper tests (`test/word-win.test.ps1`) use mock Word objects and run when `pwsh`
+or Windows PowerShell is available.
 
 All tests must pass before packaging a release.
 
@@ -88,7 +93,7 @@ sh scripts/package-mac-arm64.sh [--no-jre]        # dist/zotlet-X.Y.Z-macos-arm6
 ```
 
 The macOS script probes a working `swiftc`, checks the JDK is arm64 with `jlink`, renders the iconset from
-`logo/zotlet.svg`, slices the runtime with `jlink --add-modules java.base,java.desktop` (choosing `--compress
+`logo/zotlet.svg`, slices the runtime with `jlink --add-modules java.base,java.desktop,jdk.crypto.ec` (choosing `--compress
 zip-6` on JDK 21+ or `2` on JDK 17), builds the bundle, strips xattrs, ad-hoc signs and verifies with
 `codesign --verify --deep --strict`, and builds the DMG with an `/Applications` symlink. Check the outputs:
 
@@ -133,7 +138,7 @@ Write the `## X.Y.Z — YYYY-MM-DD` section of `CHANGELOG.md` (it becomes the re
 ```
 
 It refuses a dirty tree, a version that is not in `package.json`/`CHANGELOG.md`, or an existing tag; runs
-`build-all.sh` (every artifact, tests included); checks the four files exist; and tags, pushes and
+`build-all.sh` (every artifact, tests included); checks that the zip and DMG exist; and tags, pushes and
 publishes them with `gh release create`, stopping at the first failure. About five minutes; nothing waits
 on GitHub. `.github/workflows/test.yml` only runs `npm test` on `ubuntu-latest` (push / PR) — it builds no
 installers and is not part of releasing.

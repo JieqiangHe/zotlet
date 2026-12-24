@@ -70,6 +70,12 @@ public class UnitTest {
             Json.obj("mode", "style", "style", "cell", "askStyle", false, "styles", Json.arr(Json.obj("id", "nature", "label", "Nature"), Json.obj("id", "cell", "label", "Cell")),
                 "bookmarks", false, "bookmarksLocked", true), "style mode");
 
+        Map<String, Object> book = Json.obj("id", "book1", "title", "Edited volume", "type", "book",
+            "editor", Json.arr(Json.obj("family", "First"), Json.obj("given", "Grace", "family", "Hopper")));
+        QuickPick.Model byEditor = new QuickPick.Model(Picker.nativeSpec(Json.obj("mode", "cite", "items", Json.arr(book)), styles, null));
+        byEditor.filter("hopper grace");
+        check(byEditor.rows.size() == 1 && "book1".equals(byEditor.highlighted().get("id")), "search includes the second editor");
+
         // Its answers are checked against the request.
         Map<String, Object> cite = Json.obj("mode", "cite", "items", items);
         List<String> natureOnly = Arrays.asList("nature");
@@ -190,6 +196,46 @@ public class UnitTest {
         Map<String, Object> watson = Json.map(Json.parse("{\"id\":\"w1953\",\"type\":\"article-journal\",\"title\":\"Molecular structure of nucleic acids\",\"author\":[{\"family\":\"Watson\",\"given\":\"J\"},{\"family\":\"Crick\",\"given\":\"F\"}],\"issued\":{\"date-parts\":[[1953]]}}"));
         Citations.Collection col = new Citations.Collection();
         col.put("w1953", watson);
+        // A real note style exposes the first occurrence's note number on subsequent citations.
+        Citations.Style notesStyle = new Citations.Style();
+        notesStyle.id = "notes";
+        notesStyle.file = tmp.resolve("notes.csl");
+        Files.writeString(notesStyle.file, "<style xmlns=\"http://purl.org/net/xbiblio/csl\" version=\"1.0\" class=\"note\">"
+            + "<info><title>Notes</title><id>http://www.zotero.org/styles/notes</id></info>"
+            + "<citation><layout><text variable=\"title\"/><choose><if position=\"subsequent\">"
+            + "<text variable=\"first-reference-note-number\" prefix=\" note \"/></if></choose>"
+            + "</layout></citation></style>");
+        Integration.Ctx notesCtx = new Integration.Ctx() {
+            public List<Map<String, Object>> items() { return Arrays.asList(watson); }
+            public List<Citations.Style> styles() { return Arrays.asList(notesStyle); }
+            public Citations citations() { return citations; }
+            public void installStyle(String uri) { throw new AssertionError(uri); }
+            public Map<String, Object> pick(Map<String, Object> request) { throw new AssertionError("unexpected picker"); }
+        };
+        String noteCode = "ITEM CSL_CITATION " + Json.stringify(Json.obj("citationItems", Json.arr(Json.obj("id", "w1953"))));
+        List<Object> noteFields = Json.arr(Json.arr("f1", "f2"), Json.arr(noteCode, noteCode), Json.arr(3L, 5L));
+        List<Object> props = new ArrayList<>();
+        Integration.Rpc notesDoc = (method, a) -> {
+            if ("Document.getFields".equals(method)) return noteFields;
+            if ("Field.setText".equals(method)) return null;
+            if ("Field.setCode".equals(method)) {
+                String code = (String) a.get(2);
+                props.add(Json.map(Json.parse(code.substring(code.indexOf('{')))).get("properties"));
+                return null;
+            }
+            throw new AssertionError(method);
+        };
+        Map<String, Object> noteOpts = Json.obj("fieldType", "Field", "outputFormat", "html");
+        Integration.refresh("doc", "notes", notesDoc, noteOpts, notesCtx);
+        eq(Json.map(props.get(0)).get("noteIndex"), 3L, "first footnote index");
+        eq(Json.map(props.get(1)).get("noteIndex"), 5L, "second footnote index");
+        check(Json.jsString(Json.map(props.get(1)).get("plainCitation")).contains("note 3"), "citeproc sees the first note index: " + props);
+        for (boolean absent : new boolean[]{false, true}) {
+            if (absent) noteFields.remove(2); else noteFields.set(2, Json.arr(1L));
+            props.clear();
+            Integration.refresh("doc", "notes", notesDoc, noteOpts, notesCtx);
+            eq(Json.map(props.get(1)).get("noteIndex"), 0L, "short or absent note list falls back to body text");
+        }
         List<Object> located = new ArrayList<>();
         located.add(Json.obj("citationID", "c1", "citationItems", Json.arr(Json.obj("id", "w1953", "locator", "737", "label", "page")), "properties", Json.obj("noteIndex", 0L)));
         Path fixtureStyles = root.resolve("test/fixtures/styles");
@@ -369,6 +415,12 @@ public class UnitTest {
             List<Attachments.PdfEntry> mine = att.forExport(Arrays.asList("alpha2020"));
             check(mine.size() == 3, "export lists the copy, the missing link and the reachable link: " + mine.size());
             List<Map<String, Object>> alpha = Arrays.asList(Json.obj("id", "alpha2020", "type", "article-journal", "title", "Alpha"));
+            byte[] changed = Arrays.copyOf(paper, paper.length + 1);
+            Files.write(keptLink, changed);
+            try {
+                Export.zip(Collections.nCopies(65536, new Object[]{"x", ""}));
+                check(false, "a classic zip must reject too many entries");
+            } catch (UserError e) { check(e.status == 413 && e.getMessage().contains("Export by topic"), "zip size error"); }
             byte[] withPdfs = Export.toZip(alpha, "Topic", mine);
             Map<String, byte[]> zipped = unzipZip(withPdfs);
             String readme = new String(zipped.get("README.txt"), java.nio.charset.StandardCharsets.UTF_8);
@@ -377,7 +429,7 @@ public class UnitTest {
             check(readme.contains("included: files/alpha2020/kept.pdf (linked original \"kept.pdf\")"), "readme lists the reachable link: " + readme);
             check(!readme.contains("Other.pdf"), "a PDF from another reference is not listed");
             check(java.util.Arrays.equals(paper, zipped.get("files/alpha2020/Paper.pdf")), "stored copy bytes round-trip");
-            check(java.util.Arrays.equals(paper, zipped.get("files/alpha2020/kept.pdf")), "linked original bytes round-trip");
+            check(java.util.Arrays.equals(changed, zipped.get("files/alpha2020/kept.pdf")), "PDF bytes read lazily during compression");
             check(!zipped.containsKey("files/beta2020/Other.pdf"), "the other reference's PDF is not in this zip");
             String plain = new String(unzipZip(Export.toZip(alpha, "Topic")).get("README.txt"), java.nio.charset.StandardCharsets.UTF_8);
             check(!plain.contains("\r\nPDFs\r\n"), "without the PDF option the zip stays bibliographic");

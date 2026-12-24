@@ -1,7 +1,7 @@
 #!/bin/sh
 # Build Zotlet.app for Apple Silicon (arm64) and dist/zotlet-<version>-macos-arm64.dmg:
 #   macos/ZotletApp.swift   the native shell (WKWebView windows around zotlet's own server)
-#   jlink                   a minimal Java runtime (java.base + java.desktop) from the JDK on PATH
+#   jlink                   a minimal Java runtime (java.base + java.desktop + jdk.crypto.ec) from the JDK on PATH
 #   java/build              zotlet.jar, Rhino, citeproc, pdf.js (scripts/build-java.sh)
 # The app is self-contained: no Java on the machine needed. The universal zip (package-java.sh) stays Java-free.
 #   --no-jre   skip the runtime (a quick local build: the app then needs `java` on PATH, like start-java.sh)
@@ -77,7 +77,10 @@ if [ "$NO_JRE" = 0 ]; then
   COMPRESS="zip-6"  # JDK 21+; JDK 17 spells the same level "2"
   jlink --compress "$COMPRESS" --module-path "$JH/jmods" --add-modules java.base --output "$BUILD/jlink-probe" >/dev/null 2>&1 || COMPRESS=2
   rm -rf "$BUILD/jlink-probe"
-  jlink --module-path "$JH/jmods" --add-modules java.base,java.desktop --strip-debug --no-man-pages --no-header-files --compress "$COMPRESS" --output "$APP/Contents/Resources/jre"
+  jlink --module-path "$JH/jmods" --add-modules java.base,java.desktop,jdk.crypto.ec --strip-debug --no-man-pages --no-header-files --compress "$COMPRESS" --output "$APP/Contents/Resources/jre"
+  "$APP/Contents/Resources/jre/bin/java" --list-modules | grep -q '^jdk.crypto.ec@' || {
+    echo "The bundled runtime is missing jdk.crypto.ec (required for HTTPS)" >&2; exit 1
+  }
   echo "runtime: $(du -sh "$APP/Contents/Resources/jre" | cut -f1) ($COMPRESS)"
 fi
 

@@ -158,9 +158,8 @@ public final class Wps {
     public static void writeList(Path file, String entry) throws IOException {
         Files.createDirectories(file.getParent());
         String old = Files.isRegularFile(file) ? Files.readString(file, StandardCharsets.UTF_8) : null;
-        Path temp = file.resolveSibling(file.getFileName() + ".zotlet-tmp");
-        Files.writeString(temp, mergeList(old, entry, file.getFileName().toString()), StandardCharsets.UTF_8);
-        Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        String xml = mergeList(old, entry, file.getFileName().toString());
+        Store.writeAtomic(file, xml.getBytes(StandardCharsets.UTF_8), false);
     }
 
     /**

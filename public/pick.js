@@ -141,7 +141,7 @@ function toggle(id) {
   const k = state.chosen.indexOf(id)
   if (k >= 0) {
     state.chosen.splice(k, 1)
-    delete state.kept[id]
+    // Only chosen IDs are submitted. Keep the original modifiers in case this ID is reselected.
   } else state.chosen.push(id)
   renderItems()
 }

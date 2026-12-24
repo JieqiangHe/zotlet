@@ -36,8 +36,8 @@ public final class Main {
             + "  zotlet add <DOI|PMID>...         import references from the command line\n"
             + "  zotlet ls [words]                list or search the library\n"
             + "  zotlet word-install              put the Zotero tab into Microsoft Word (macOS, Windows)\n"
-            + "  zotlet wps-install               put the zotlet tab into WPS Office (macOS, Windows, Linux)\n"
-            + "  zotlet office-install            both of the above\n"
+            + "  zotlet wps-install [--port N]    put the zotlet tab into WPS Office (macOS, Windows, Linux)\n"
+            + "  zotlet office-install [--port N] both of the above\n"
             + "  zotlet help                      show this message\n\n"
             + dim("Data folder: " + Store.dataDir());
     }
@@ -183,11 +183,13 @@ public final class Main {
     }
 
     /** zotlet wps-install / office-install: one line each; exit 1 when nothing could be installed. */
-    private static int install(String what) {
+    private static int install(String what, List<String> args) {
+        int port = intOption(args, "--port", "ZOTLET_PORT", DEFAULT_PORT);
+        if (port == 0) throw new UserError("WPS needs a port between 1 and 65535");
         Home home = Home.find();
         List<Object[]> results = new ArrayList<>();
         if (!what.equals("wps")) { Word.Install r = Word.install(home, true); results.add(new Object[]{r.ok, r.message}); }
-        if (!what.equals("word")) { Wps.Install r = Wps.install(home, DEFAULT_PORT, true); results.add(new Object[]{r.ok, r.message}); }
+        if (!what.equals("word")) { Wps.Install r = Wps.install(home, port, true); results.add(new Object[]{r.ok, r.message}); }
         int failed = 0;
         for (Object[] r : results) {
             System.out.println((Boolean.TRUE.equals(r[0]) ? green("✓ ") : red("✗ ")) + r[1]);
@@ -216,8 +218,8 @@ public final class Main {
                     if (!r.ok) System.exit(1);
                     break;
                 }
-                case "wps-install": if (install("wps") != 0) System.exit(1); break;
-                case "office-install": if (install("office") != 0) System.exit(1); break;
+                case "wps-install": if (install("wps", args) != 0) System.exit(1); break;
+                case "office-install": if (install("office", args) != 0) System.exit(1); break;
                 default:
                     System.out.println(help());
                     if (!Arrays.asList("help", "-h", "--help").contains(cmd)) System.exit(1);

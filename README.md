@@ -9,10 +9,11 @@ your computer; the library is plain JSON in `~/.zotlet/`; nothing is uploaded.
 **Download: [latest release](https://github.com/JieqiangHe/zotlet/releases/latest)** · [GitHub](https://github.com/JieqiangHe/zotlet)
 
 Import by DOI / PMID, dropped PDFs, CNKI / Wanfang / VIP exports or Zotero CSL JSON. Nature, Science,
-Cell and PNAS built in; GB/T 7714—2015 and thousands more under **Styles**. Topics, PDFs (copy or
-link), the built-in **ocrp** PDF reader (double-click to read; AI translation and notes in
-`~/.zotlet/ocrp-notes/`; commented PDFs save in place for stored copies, linked originals untouched),
-and zip export (RIS, BibTeX, CSL JSON, optional PDFs).
+Cell and PNAS are built in. Find GB/T 7714—2015 and thousands more under **Styles**.
+Organize references by topic and export a zip with RIS, BibTeX, CSL JSON and optional PDFs.
+Dropping a PDF or using **Add PDF…** stores a copy. Double-click to read it in **ocrp**.
+Notes and translations save directly into stored PDFs. **Link external PDF…** leaves the
+original untouched and saves notes separately in `~/.zotlet/ocrp-notes/`.
 
 ## Usage
 

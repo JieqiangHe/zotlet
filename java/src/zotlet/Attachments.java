@@ -3,7 +3,10 @@ package zotlet;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -130,13 +133,16 @@ public final class Attachments {
         Path dir = root.resolve(safeItemId(itemId)).normalize();
         if (!dir.startsWith(root)) throw new UserError("Invalid reference id");
         Files.createDirectories(dir);
+        if (!dir.toRealPath().startsWith(root.toRealPath())) throw new UserError("Invalid reference folder");
         return dir;
     }
 
     private boolean isManaged(Path path) {
         try {
             Path root = filesDir.toAbsolutePath().normalize();
-            return path.toAbsolutePath().normalize().startsWith(root);
+            Path absolute = path.toAbsolutePath().normalize();
+            return absolute.startsWith(root) && !Files.isSymbolicLink(absolute)
+                && absolute.getParent().toRealPath().startsWith(root.toRealPath());
         } catch (Exception e) {
             return false;
         }
@@ -175,7 +181,7 @@ public final class Attachments {
         if (!dest.startsWith(dir)) throw new UserError("Invalid file name");
         String stem = safe.toLowerCase(Locale.ROOT).endsWith(".pdf") ? safe.substring(0, safe.length() - 4) : safe;
         int n = 2;
-        while (Files.exists(dest)) {
+        while (Files.exists(dest, LinkOption.NOFOLLOW_LINKS) || Files.exists(pendingFile(dest), LinkOption.NOFOLLOW_LINKS)) {
             dest = dir.resolve(stem + "-" + n + ".pdf").normalize();
             if (!dest.startsWith(dir)) throw new UserError("Invalid file name");
             n++;
@@ -185,13 +191,20 @@ public final class Attachments {
 
     private Path copyInto(String itemId, String filename, Path source) throws IOException {
         Path dest = uniqueDest(itemDir(itemId), filename);
-        Files.copy(source, dest);
+        Path temp = Files.createTempFile(dest.getParent(), ".zotlet-", ".tmp");
+        try {
+            Files.copy(source, temp, StandardCopyOption.REPLACE_EXISTING);
+            try { Files.move(temp, dest, StandardCopyOption.ATOMIC_MOVE); }
+            catch (AtomicMoveNotSupportedException e) { Files.move(temp, dest); }
+        } finally {
+            Files.deleteIfExists(temp);
+        }
         return dest;
     }
 
     private Path writeInto(String itemId, String filename, byte[] bytes) throws IOException {
         Path dest = uniqueDest(itemDir(itemId), filename);
-        Files.write(dest, bytes);
+        Store.writeAtomic(dest, bytes, false);
         return dest;
     }
 
@@ -233,62 +246,37 @@ public final class Attachments {
         return null;
     }
 
-    /** One attachment considered for a zip export. {@code bytes} is null when the file could not be included. */
-    public static final class PdfEntry {
-        public final String itemId, filename, mode, source, problem;
-        public final byte[] bytes;
-        public PdfEntry(String itemId, String filename, String mode, String source, byte[] bytes, String problem) {
-            this.itemId = itemId;
-            this.filename = filename;
-            this.mode = mode;
-            this.source = source;
-            this.bytes = bytes;
-            this.problem = problem;
+    /** Metadata only. Recheck and open the file when its turn in the archive arrives. */
+    public final class PdfEntry {
+        public final String itemId, filename, mode, source;
+        private PdfEntry(Map<String, Object> f) {
+            itemId = (String) f.get("itemId");
+            filename = f.get("filename") instanceof String ? (String) f.get("filename") : "file.pdf";
+            mode = f.get("mode") instanceof String ? (String) f.get("mode") : "";
+            source = f.get("path") instanceof String ? (String) f.get("path") : "";
+        }
+
+        InputStream open() throws IOException {
+            boolean copy = "copy".equals(mode);
+            Path path;
+            try { path = Path.of(source); }
+            catch (java.nio.file.InvalidPathException e) { throw new IOException("could not be read"); }
+            if (source.isEmpty() || !Files.isRegularFile(path)) throw new IOException(copy ? "stored copy not found" : "linked file not found");
+            if (copy && !isManaged(path)) throw new IOException("stored copy is outside the zotlet files folder");
+            if (Files.size(path) > MAX_PDF_BYTES) throw new IOException("larger than 300 MB");
+            return Files.newInputStream(path);
         }
     }
 
-    /**
-     * PDFs attached to these items, in library order, for an export zip.
-     * A stored copy is read only from {@code files/}; a link is read when the original is still a regular file.
-     * Missing or unreadable files are returned with {@code bytes == null} and a {@code problem} the README can quote.
-     */
     public List<PdfEntry> forExport(List<String> itemIds) throws IOException {
-        List<Map<String, Object>> records;
-        synchronized (lock) {
-            Data d = load();
-            Set<String> want = new HashSet<>(itemIds);
-            records = new ArrayList<>();
-            for (Map<String, Object> f : maps(d.files)) {
-                if (f.get("itemId") instanceof String && want.contains(f.get("itemId"))) records.add(new LinkedHashMap<>(f));
-            }
-        }
+        Set<String> want = new HashSet<>(itemIds);
         List<PdfEntry> out = new ArrayList<>();
-        for (Map<String, Object> f : records) out.add(readForExport(f));
-        return out;
-    }
-
-    private PdfEntry readForExport(Map<String, Object> f) {
-        String itemId = f.get("itemId") instanceof String ? (String) f.get("itemId") : "";
-        String filename = f.get("filename") instanceof String ? (String) f.get("filename") : "file.pdf";
-        String mode = f.get("mode") instanceof String ? (String) f.get("mode") : "";
-        String source = f.get("path") instanceof String ? (String) f.get("path") : "";
-        boolean copy = "copy".equals(mode);
-        String problem = null;
-        byte[] bytes = null;
-        try {
-            if (source.isEmpty()) problem = copy ? "stored copy not found" : "linked file not found";
-            else {
-                Path path = Path.of(source);
-                if (!Files.isRegularFile(path)) problem = copy ? "stored copy not found" : "linked file not found";
-                else if (copy && !isManaged(path)) problem = "stored copy is outside the zotlet files folder";
-                else if (Files.size(path) > MAX_PDF_BYTES) problem = "larger than 300 MB";
-                else bytes = Files.readAllBytes(path);
+        synchronized (lock) {
+            for (Map<String, Object> f : maps(load().files)) {
+                if (want.contains(f.get("itemId"))) out.add(new PdfEntry(f));
             }
-        } catch (Exception e) {
-            problem = "could not be read";
-            bytes = null;
         }
-        return new PdfEntry(itemId, filename, mode, source, bytes, problem);
+        return out;
     }
 
     /** Records the client can show. Empty when the item has no PDFs. Only items in `itemIds`. */
@@ -395,8 +383,7 @@ public final class Attachments {
                 try {
                     Path old = Path.of(oldPath);
                     if (isManaged(old) && !old.toAbsolutePath().normalize().equals(stored.toAbsolutePath().normalize())) {
-                        Files.deleteIfExists(old);
-                        cleanupDir(old);
+                        deleteCopy(old);
                     }
                 } catch (Exception e) { /* the new file is already recorded */ }
             }
@@ -415,6 +402,14 @@ public final class Attachments {
         }
     }
 
+    private boolean deleteCopy(Path path) throws IOException {
+        boolean deleted = Files.isRegularFile(path) && Files.deleteIfExists(path);
+        Files.deleteIfExists(pendingFile(path));
+        revisions.remove(path);
+        cleanupDir(path);
+        return deleted;
+    }
+
     /** Drop one attachment. A stored copy is deleted; a linked original is not. */
     public Map<String, Object> detach(String id) throws IOException {
         synchronized (lock) {
@@ -423,11 +418,7 @@ public final class Attachments {
             boolean deleted = false;
             if ("copy".equals(rec.get("mode")) && rec.get("path") instanceof String) {
                 Path path = Path.of((String) rec.get("path"));
-                if (isManaged(path) && Files.isRegularFile(path)) {
-                    Files.delete(path);
-                    deleted = true;
-                    cleanupDir(path);
-                }
+                if (isManaged(path)) deleted = deleteCopy(path);
             }
             d.files.remove(rec);
             ensurePrimary(d.files);
@@ -456,13 +447,7 @@ public final class Attachments {
             }
             if (drop.isEmpty()) return 0;
             int deleted = 0;
-            for (Path path : copies) {
-                if (Files.isRegularFile(path)) {
-                    Files.delete(path);
-                    deleted++;
-                }
-                cleanupDir(path);
-            }
+            for (Path path : copies) if (deleteCopy(path)) deleted++;
             d.files.removeAll(drop);
             save(d);
             return deleted;
@@ -523,23 +508,49 @@ public final class Attachments {
         }
     }
 
+    // Pending and PDF writes use different connections. An older response must never clear a
+    // newer recovery file, nor may a late recovery POST resurrect an already baked revision.
+    private final Map<Path, Revision> revisions = new LinkedHashMap<>();
+    private static final class Revision {
+        final String session;
+        final long seq;
+        final boolean baked;
+        Revision(String value, boolean baked) {
+            int colon = value.lastIndexOf(':');
+            session = value.substring(0, colon);
+            seq = Long.parseLong(value.substring(colon + 1));
+            this.baked = baked;
+        }
+    }
+
+    private boolean stale(Path path, String value, boolean baked) {
+        if (value == null) return false; // older readers
+        if (!value.matches("[a-zA-Z0-9-]{1,64}:[0-9]{1,16}")) throw new UserError("Invalid save revision");
+        Revision next = new Revision(value, baked), prev = revisions.get(path);
+        return prev != null && prev.session.equals(next.session)
+            && (prev.seq > next.seq || (prev.seq == next.seq && prev.baked && !baked));
+    }
+
+    private void remember(Path path, String value, boolean baked) {
+        if (value == null) revisions.remove(path);
+        else revisions.put(path, new Revision(value, baked));
+    }
+
     /** Replace a stored copy's bytes atomically. Linked files are never modified or deleted. */
     public Map<String, Object> overwriteCopy(String id, byte[] bytes) throws IOException {
-        if (id == null || id.isEmpty()) throw new UserError("Missing PDF id");
+        return overwriteCopy(id, bytes, null);
+    }
+
+    Map<String, Object> overwriteCopy(String id, byte[] bytes, String revision) throws IOException {
         assertPdf(bytes, MAX_PDF_BYTES);
         synchronized (lock) {
-            Data d = load();
-            Map<String, Object> rec = find(d, id);
-            String mode = rec.get("mode") instanceof String ? (String) rec.get("mode") : "";
-            String raw = rec.get("path") instanceof String ? (String) rec.get("path") : "";
-            if (!"copy".equals(mode)) throw new UserError("Only stored copies can be saved in place. Linked files are never modified.");
-            if (raw.isEmpty()) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
-            Path path;
-            try { path = Path.of(raw); } catch (Exception e) { throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404); }
+            Map<String, Object> rec = copyRecord(id);
+            Path path = Path.of((String) rec.get("path"));
             if (!Files.isRegularFile(path)) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
-            if (!isManaged(path)) throw new UserError("The stored copy is outside the zotlet files folder");
+            if (stale(path, revision, true)) return Json.obj("ok", true, "superseded", true);
             Store.writeAtomic(path, bytes, false);
             Files.deleteIfExists(pendingFile(path));
+            remember(path, revision, true);
             return Json.obj("ok", true, "file", view(rec, flag(rec.get("primary"))));
         }
     }
@@ -559,11 +570,10 @@ public final class Attachments {
     }
 
     private Path pendingTarget(String id) throws IOException {
-        Map<String, Object> rec;
-        synchronized (lock) { rec = copyRecord(id); }
+        Map<String, Object> rec = copyRecord(id);
         Path path = Path.of((String) rec.get("path"));
         if (!Files.isRegularFile(path)) throw new UserError("This PDF cannot be found. It may have been moved or renamed.", 404);
-        return pendingFile(path);
+        return path;
     }
 
     /** Notes the reader could not write into the PDF yet: <file>.pending.json, next to the stored copy. */
@@ -571,14 +581,27 @@ public final class Attachments {
 
     /** Up to 10 MB of notes kept beside a stored copy until the reader can bake them into the PDF. */
     public void writePending(String id, byte[] json) throws IOException {
+        writePending(id, json, null);
+    }
+
+    void writePending(String id, byte[] json, String revision) throws IOException {
         if (json.length > 10_000_000L) throw new UserError("Request is too large", 413);
-        Store.writeAtomic(pendingTarget(id), json, true);
+        synchronized (lock) {
+            Path path = pendingTarget(id);
+            if (stale(path, revision, false)) return;
+            Path file = pendingFile(path);
+            if (Files.isSymbolicLink(file)) throw new UserError("Invalid pending notes path");
+            Store.writeAtomic(file, json, true);
+            remember(path, revision, false);
+        }
     }
 
     /** The pending notes of a stored copy, or null when there are none. */
     public byte[] readPending(String id) throws IOException {
-        Path file = pendingTarget(id);
-        return Files.isRegularFile(file) ? Files.readAllBytes(file) : null;
+        synchronized (lock) {
+            Path file = pendingFile(pendingTarget(id));
+            return Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS) ? Files.readAllBytes(file) : null;
+        }
     }
 
     /** Open the primary PDF. A missing file is reported; the opener is not called. */

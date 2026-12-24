@@ -465,6 +465,94 @@ test('API: store a PDF copy or link the original, and never delete a linked file
   } finally { srv.close() }
 })
 
+test('CSL imports without DOI or PMID match title and year, including earlier rows and topic membership', { skip }, async () => {
+  const home = prepare(path.join(tempDir(), '.zotlet'))
+  const srv = await javaServer(home, { fetchBase: mock.base })
+  try {
+    const record = { type: 'article-journal', title: '苹果果实的成熟调控', issued: { 'date-parts': [[2024]] } }
+    const first = (await call(srv, 'import-csl', { items: [record] })).body
+    assert.equal(first.added, 1)
+    const projectId = (await call(srv, 'projects/create', { name: '苹果' })).body.id
+    const second = (await call(srv, 'import-csl', { items: [record], projectId })).body
+    assert.deepEqual(second, { added: 0, duplicates: 1, skipped: 0, ids: first.ids })
+    const state = (await call(srv, 'state')).body
+    assert.equal(state.items.length, 1)
+    assert.deepEqual(state.projects[0].itemIds, first.ids)
+    const next = { ...record, issued: { 'date-parts': [[2025]] } }
+    const batch = (await call(srv, 'import-csl', { items: [next, { ...next, title: '苹果果实 的成熟调控。' }], projectId })).body
+    assert.equal(batch.added, 1)
+    assert.equal(batch.duplicates, 1)
+    assert.equal(batch.ids[0], batch.ids[1])
+    assert.notEqual(batch.ids[0], first.ids[0])
+    assert.deepEqual((await call(srv, 'state')).body.projects[0].itemIds, [first.ids[0], batch.ids[0]])
+    assert.equal((await call(srv, 'import-csl', { items: [{ ...next, DOI: '10.1234/unique' }] })).body.added, 1)
+  } finally { srv.close() }
+})
+
+test('PDF zip can exceed the Java heap in uncompressed bytes and leaves no temporary archive', { skip }, async () => {
+  const home = prepare(path.join(tempDir(), '.zotlet'))
+  const srv = await javaServer(home, { fetchBase: mock.base, env: { JAVA_TOOL_OPTIONS: '-Xmx64m -Djava.io.tmpdir=' + home } })
+  try {
+    const itemId = (await call(srv, 'items/create', { fields: { type: 'book', title: 'Large files' } })).body.id
+    const size = 36 * 1024 * 1024
+    for (const name of ['One.pdf', 'Two.pdf']) {
+      const source = path.join(home, name)
+      fs.writeFileSync(source, makePdf({ pages: ['(' + name + ')Tj'] }))
+      fs.truncateSync(source, size) // sparse fixture, no large allocation
+      assert.equal((await call(srv, 'files/attach', { mode: 'link', itemId, path: source })).status, 200)
+    }
+    const r = await call(srv, 'export', { format: 'zip', pdfs: true, ids: [itemId] }, { raw: true })
+    assert.equal(r.status, 200)
+    const bytes = Buffer.from(await r.arrayBuffer())
+    assert.equal(bytes.length, Number(r.headers.get('content-length')))
+    const files = unzipRaw(bytes)
+    for (const name of ['One.pdf', 'Two.pdf']) assert.equal(files['files/' + itemId + '/' + name].length, size)
+    assert.ok(!fs.readdirSync(home).some((s) => s.startsWith('zotlet-export-')))
+  } finally { srv.close() }
+})
+
+test('only managed copies lose their pending notes on detach, replace and reference deletion', { skip }, async () => {
+  const home = prepare(path.join(tempDir(), '.zotlet'))
+  const srv = await javaServer(home, { fetchBase: mock.base })
+  const source = path.join(home, 'original.pdf'), pdf = makePdf({ pages: ['(Original)Tj'] })
+  fs.writeFileSync(source, pdf)
+  fs.writeFileSync(source + '.pending.json', 'external')
+  try {
+    for (const mode of ['detach', 'replace', 'delete', 'missing']) {
+      const itemId = (await call(srv, 'items/create', { fields: { type: 'book', title: mode } })).body.id
+      const copy = (await call(srv, 'files/attach', { mode: 'copy', path: source, itemId })).body.file
+      const sidecar = copy.path + '.pending.json'
+      assert.equal((await call(srv, 'files/pending-notes?id=' + copy.id, { notes: [] })).status, 200)
+      assert.ok(fs.existsSync(sidecar))
+      if (mode === 'missing') fs.unlinkSync(copy.path)
+      if (mode === 'replace') {
+        const replacement = (await call(srv, 'files/replace', { id: copy.id, mode: 'copy', path: source })).body.file
+        assert.notEqual(replacement.path, copy.path)
+        assert.deepEqual(fs.readFileSync(replacement.path), pdf)
+        assert.equal(fs.existsSync(sidecar), false)
+        assert.equal((await call(srv, 'files/detach', { id: replacement.id })).status, 200)
+      } else if (mode === 'delete') {
+        await call(srv, 'files/attach', { mode: 'link', path: source, itemId })
+        assert.equal((await call(srv, 'items/delete', { ids: [itemId], deleteCopies: true })).status, 200)
+      } else assert.equal((await call(srv, 'files/detach', { id: copy.id })).status, 200)
+      for (const file of [copy.path, sidecar, path.dirname(copy.path)]) assert.equal(fs.existsSync(file), false, mode + ' ' + file)
+    }
+    if (process.platform !== 'win32') {
+      const itemId = (await call(srv, 'items/create', { fields: { type: 'book', title: 'Symlink' } })).body.id
+      const copy = (await call(srv, 'files/attach', { mode: 'copy', path: source, itemId })).body.file
+      fs.unlinkSync(copy.path)
+      fs.symlinkSync(source, copy.path)
+      const save = await fetch(new URL('api/files/save-pdf?id=' + copy.id, srv.url), {
+        method: 'POST', headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token },
+        body: makePdf({ pages: ['(Edited)Tj'] }),
+      })
+      assert.equal(save.status, 400, 'a symlink replacing a managed file cannot redirect a save to an original')
+    }
+    assert.deepEqual(fs.readFileSync(source), pdf)
+    assert.equal(fs.readFileSync(source + '.pending.json', 'utf8'), 'external')
+  } finally { srv.close() }
+})
+
 // pdf.js is served from /ocrp/ (java/build/pdfjs, downloaded by the build): nothing leaves the machine.
 const OCRP_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; worker-src 'self' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: http:; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 
@@ -578,6 +666,21 @@ test('ocrp is served with the token and CSP_OCRP; its PDF and notes API works wi
     const saveAgain = await fetch(new URL(`api/files/save-pdf?id=${encodeURIComponent(copyBody.file.id)}`, srv.url), { method: 'POST', body: newer, headers: { 'Content-Type': 'application/pdf', 'X-Zotlet-Token': srv.token } })
     assert.equal(saveAgain.status, 200)
     assert.equal(fs.existsSync(pendingFile), false, 'a completed in-place save removes the pending notes')
+    // Closing a tab while an earlier save is in flight must not lose a newer deletion.
+    const revised = async (route, seq, body) => {
+      const headers = { 'X-Zotlet-Token': srv.token, 'X-Zotlet-Revision': 'test:' + seq,
+        'Content-Type': route === 'save-pdf' ? 'application/pdf' : 'application/json' }
+      const res = await fetch(new URL('api/files/' + route + '?id=' + copyBody.file.id, srv.url), { method: 'POST', body, headers })
+      assert.equal(res.status, 200)
+      return res.json()
+    }
+    await revised('pending-notes', 2, '{"notes":[]}')
+    await revised('save-pdf', 1, pdf)
+    await revised('pending-notes', 1, '{"notes":[{"out":"old"}]}')
+    assert.deepEqual(JSON.parse(fs.readFileSync(pendingFile, 'utf8')), { notes: [] })
+    await revised('save-pdf', 2, newer)
+    await revised('pending-notes', 2, '{"notes":[]}')
+    assert.equal(fs.existsSync(pendingFile), false, 'late pending POST cannot resurrect a saved revision')
     const linkPending = await fetch(pendingUrl(linked.body.file.id), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zotlet-Token': srv.token }, body: '{}' })
     assert.equal(linkPending.status, 400, 'a linked original never gets notes written beside it')
     assert.match((await linkPending.json()).error, /Linked files are never modified/)

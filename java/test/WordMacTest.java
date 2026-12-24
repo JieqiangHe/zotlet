@@ -60,22 +60,35 @@ public class WordMacTest {
         eq(new WordMac.ScriptFailure(139, "", "").getMessage(), "osascript exited 139");
         check(new WordMac.ScriptFailure(1, "Not authorized (-1743)", "").getMessage().contains("-1743"), "unstructured permission errors retained");
 
+        for (long kind : new long[]{1L, 2L}) {
+            Fake notes = new Fake();
+            Json.list(notes.answers.get("zInit")).set(6, kind);
+            try (WordMac mac = notes.mac(source)) {
+                mac.call("init", arr());
+                notes.answers.put("zCursor", arr(2L, " ADDIN ZOTERO_" + code + " ", 8L));
+                eq(mac.call("Document.cursorInField", arr("Field")), arr("F" + kind + ":2", code, 8L));
+                notes.answers.put("zInsert", arr(4L, 9L));
+                eq(mac.call("Document.insertField", arr("Field", 0L)), arr("F" + kind + ":4", "TEMP", 9L));
+                notes.answers.put("zInsert", arr(5L, null));
+                eq(mac.call("Document.insertField", arr("Field", 0L)), arr("F" + kind + ":5", "TEMP", 1L));
+            }
+        }
         Fake f = new Fake();
         try (WordMac mac = f.mac(source)) {
             eq(mac.call("init", arr()), "Paper \"中\".docx");
             check(f.last().startsWith("zBegin(\"Paper \\\"中\\\".docx\", \"/Users/me/"), "document bound before editing");
             f.answers.put("zGetProperty", code);
             eq(mac.call("Document.getDocumentData", arr()), code);
-            f.answers.put("zCursor", arr(2L, " ADDIN ZOTERO_" + code + " "));
+            f.answers.put("zCursor", arr(2L, " ADDIN ZOTERO_" + code + " ", 0L));
             eq(mac.call("Document.cursorInField", arr("Field")), arr("F0:2", code, 0L));
-            f.answers.put("zInsert", 3L);
+            f.answers.put("zInsert", arr(3L, 0L));
             eq(mac.call("Document.insertField", arr("Field", 0L)), arr("F0:3", "TEMP", 0L));
             check(f.last().endsWith(", 0, 17, 20)"), "insertion uses the pre-picker selection");
 
-            f.answers.put("zStoryFields", arr(arr(2L, " ADDIN ZOTERO_" + code + " ", 30L, 3L), arr(4L, " ADDIN ZOTERO_BIBL X ", 10L, 9L)));
+            f.answers.put("zStoryFields", arr(arr(2L, " ADDIN ZOTERO_" + code + " ", 30L, 3L, 7L), arr(4L, " ADDIN ZOTERO_BIBL X ", 10L, 9L, 2L)));
             List<Object> rows = Json.list(mac.call("Document.getFields", arr("Field")));
             eq(rows.get(0), arr("F0:4", "F1:4", "F2:4", "F0:2", "F1:2", "F2:2"));
-            eq(rows.get(2), arr(0L, 1L, 1L, 0L, 1L, 1L));
+            eq(rows.get(2), arr(0L, 2L, 2L, 0L, 7L, 7L));
             mac.call("Field.setText", arr("F0:4", "{\\rtf1 test}", true));
             check(f.last().contains("«data RTF 7B5C7274663120746573747D», true, true)"), "bibliography RTF is binary, not a file or JXA");
             mac.call("Field.setText", arr("F0:2", code, false));

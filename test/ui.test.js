@@ -489,17 +489,21 @@ test('citation picker (opened by Word / WPS): search, select, insert; style pick
   // Editing a citation that already has a page keeps it: the picker no longer edits page / prefix / suffix.
   const editing = fakeDocument()
   editing.fields.push({ id: 'f1', code: `ITEM CSL_CITATION ${JSON.stringify({ citationID: 'abcd1234', properties: {}, citationItems: [
-    { id: picked, locator: '7', label: 'page', prefix: 'see', itemData: { id: picked, title: 'Statistical Rethinking', author: [{ family: 'McElreath', given: 'Richard' }], issued: { 'date-parts': [[2020]] } } }] })}`, text: '(McElreath, 2020, p. 7)' })
+    { id: picked, locator: '7', label: 'page', prefix: 'see', suffix: 'for details', itemData: { id: picked, title: 'Statistical Rethinking', author: [{ family: 'McElreath', given: 'Richard' }], issued: { 'date-parts': [[2020]] } } }] })}`, text: '(McElreath, 2020, p. 7)' })
   editing.cursor = 'f1'
   const editDone = httpCommand(server, editing, 'addEditCitation')
   const editPage = await page.context().newPage()
   await editPage.goto(await nextPicker())
   await editPage.waitForSelector('#pick-rows .row.selected')
   assert.equal(await editPage.locator('#pick-locator').count(), 0)
+  const again = editPage.locator(`#pick-rows .row[data-id="${picked}"]`)
+  await again.click()
+  assert.equal(await editPage.isDisabled('#pick-ok'), true)
+  await again.click()
   await editPage.click('#pick-ok')
   await editDone
   const editedItems = JSON.parse(editing.fields[0].code.slice(editing.fields[0].code.indexOf('{'))).citationItems
-  assert.deepEqual([editedItems[0].locator, editedItems[0].label, editedItems[0].prefix], ['7', 'page', 'see'], 'the page and prefix it already had are kept')
+  assert.deepEqual([editedItems[0].locator, editedItems[0].label, editedItems[0].prefix, editedItems[0].suffix], ['7', 'page', 'see', 'for details'], 'reselecting preserves all modifiers')
   await editPage.close().catch(() => {})
 
   const prefs = fakeDocument()
@@ -639,6 +643,19 @@ test('Add PDF stores a copy through the page\'s file input; Link external PDF…
   assert.equal(copies.length, 1, JSON.stringify((await snapshot()).attachments))
   assert.equal(fs.existsSync(copies[0].path), true)
 
+  // Reuse the very same input on another reference. Its handler must not retain the first id.
+  const other = page.locator(`.rows .row:not([data-id="${item.id}"])`).first()
+  const otherId = await other.getAttribute('data-id')
+  await other.click()
+  const [second] = await Promise.all([page.waitForEvent('filechooser'), page.click('#btn-add-pdf')])
+  const different = makePdf({ pages: ['(Second upload)Tj'] })
+  const refreshed = page.waitForResponse((r) => r.url().endsWith('/api/state'))
+  await second.setFiles({ name: 'second-upload.pdf', mimeType: 'application/pdf', buffer: different })
+  await refreshed
+  const uploads = (await snapshot()).attachments.filter((a) => ['chosen.pdf', 'second-upload.pdf'].includes(a.filename))
+  assert.deepEqual(uploads.map((a) => a.itemId), [item.id, otherId])
+  assert.deepEqual(fs.readFileSync(uploads[1].path), different)
+
   // Link external PDF… (PDFs submenu) asks the native chooser for a path and never copies the file.
   const pdfPath = path.join(dir, 'linked.pdf')
   fs.writeFileSync(pdfPath, makePdf({ pages: ['(linked)Tj'] }))
@@ -669,12 +686,246 @@ test('a second PDF opens in the already-open ocrp reader through BroadcastChanne
     assert.match(reader.url(), /\/ocrp\/(#|$)/)
     assert.equal(context.pages().length, pagesBefore + 1)
     const before = server.pdfOpens.length
+    await page.evaluate(() => {
+      window.readerFocusCount = 0
+      window.webkit = { messageHandlers: { zotletFocusReader: { postMessage: () => { window.readerFocusCount++ } } } }
+    })
     await rows.nth(1).locator('.cell.title').dblclick()
-    await new Promise((r) => setTimeout(r, 300))
+    await until(() => page.evaluate(() => window.readerFocusCount === 1))
+    await page.evaluate(() => { delete window.webkit; delete window.readerFocusCount })
     assert.equal(context.pages().length, pagesBefore + 1, 'the existing reader is reused, no third page')
     assert.equal(server.pdfOpens.length, before, 'the system reader is not used')
     await reader.close().catch(() => {})
   } finally { await context.unroute('https://cdnjs.cloudflare.com/**') }
+})
+
+async function readerCopy(name, pages) {
+  const itemId = (await snapshot()).items[0].id
+  const response = await fetch(new URL('api/files/attach?mode=copy&itemId=' + encodeURIComponent(itemId), server.url), {
+    method: 'POST', body: makePdf({ pages }), headers: {
+      'Content-Type': 'application/pdf', 'X-Zotlet-Token': server.token, 'X-File-Name': encodeURIComponent(name),
+    },
+  })
+  assert.equal(response.status, 200)
+  return (await response.json()).file
+}
+
+const readerUrl = (file) => new URL('ocrp/#zotlet=' + file.id + '&mode=copy', server.url).href
+const pendingPath = (file) => file.path + '.pending.json'
+const pendingOf = (file) => JSON.parse(fs.readFileSync(pendingPath(file), 'utf8'))
+const pdfText = (file) => pdfObjects(fs.readFileSync(file.path))
+const commentBox = '.item.c textarea.ce'
+async function typeComment(reader, text) {
+  await reader.evaluate(() => { comment('passage', [[1, 50, 300, 200, 11]], null) })
+  await reader.fill(commentBox, text)
+}
+
+test('standalone ocrp keeps local notes and exports Markdown without contacting the bridge', { skip }, async () => {
+  const reader = await page.context().newPage()
+  reader.on('pageerror', (e) => page.errors.push(e))
+  const calls = []
+  reader.on('request', (r) => { if (r.url().includes('/api/')) calls.push(r.url()) })
+  try {
+    const url = new URL('standalone.html', server.url).href
+    await reader.route(url, (route) => route.fulfill({
+      contentType: 'text/html', body: fs.readFileSync(new URL('../java/ocrp/index.html', import.meta.url)),
+    }))
+    // Supply the pinned CDN files locally without injecting any Zotlet meta tags.
+    await reader.route('https://cdnjs.cloudflare.com/**', (route) => {
+      const name = path.basename(route.request().url())
+      return route.fulfill({ contentType: 'application/javascript', headers: { 'Access-Control-Allow-Origin': '*' },
+        body: fs.readFileSync(new URL('../java/build/pdfjs/' + name, import.meta.url)) })
+    })
+    await reader.goto(url)
+    await reader.evaluate(async (bytes) => {
+      window.showSaveFilePicker = undefined
+      await openPdf(Uint8Array.from(bytes).buffer, 'local.pdf')
+    }, [...makePdf({ pages: ['(standalone)Tj'] })])
+    await typeComment(reader, 'local comment')
+    await until(() => reader.evaluate(() => !!localStorage['mrdN:' + fpr()]))
+    assert.deepEqual(await reader.evaluate(() => [zTok, zotId, typeof window.__zotletFlush]), ['', '', 'undefined'])
+    const [file] = await Promise.all([reader.waitForEvent('download', { timeout: 5000 }), reader.keyboard.press('Control+s')])
+    assert.equal(file.suggestedFilename(), 'local.notes.md')
+    assert.match(fs.readFileSync(await file.path(), 'utf8'), /local comment/)
+    await reader.evaluate(() => { window.dispatchEvent(new Event('pagehide')); tabClose(0) })
+    assert.deepEqual(calls, [])
+  } finally { await reader.close() }
+})
+
+test('ocrp isolates concurrent saves, deduplicates opens and protects the active tab on pagehide', { skip }, async () => {
+  const a = await readerCopy('alpha.pdf', ['(only in alpha)Tj'])
+  const b = await readerCopy('beta.pdf', ['(only in beta)Tj', '(beta second page)Tj'])
+  const reader = await page.context().newPage()
+  reader.on('pageerror', (e) => page.errors.push(e))
+  try {
+    await reader.goto(readerUrl(a))
+    await reader.waitForSelector('body.pdf')
+    const fp = await reader.evaluate(() => zFp)
+    await reader.evaluate((id) => Promise.all([zOpen(id, 'copy'), zOpen(id, 'copy')]), b.id)
+    assert.equal(await reader.evaluate(() => TABS.length), 2)
+    await reader.evaluate(() => tabGo(0))
+    await typeComment(reader, 'alpha note')
+    const pending = reader.waitForResponse((r) => r.url().includes('/pending-notes?id=' + a.id) && r.request().method() === 'POST')
+    await reader.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+    assert.equal((await pending).status(), 200)
+    assert.equal(pendingOf(a).fp, fp)
+    assert.equal(pendingOf(a).notes[0].out, 'alpha note')
+    assert.equal(fs.existsSync(pendingPath(b)), false)
+    // Switch synchronously in zPlan's first await. Hold the worker replies until BOTH jobs exist.
+    await reader.evaluate(() => {
+      const worker = zWorker(), post = worker.postMessage.bind(worker), jobs = []
+      worker.postMessage = (...args) => {
+        jobs.push(args)
+        if (jobs.length === 2) {
+          worker.postMessage = post
+          for (const job of jobs.reverse()) post(...job)
+        }
+      }
+      window.firstWrite = zSave(zotId, false)
+      tabGo(1)
+    })
+    await typeComment(reader, 'beta note')
+    await reader.evaluate(() => { window.secondWrite = zSave(zotId, true) })
+    await until(() => reader.evaluate(() => Object.keys(zInFlight).length === 0))
+    assert.deepEqual(await reader.evaluate(() => Promise.all([window.firstWrite, window.secondWrite])), [true, true])
+    for (const [file, own, other] of [[a, 'alpha', 'beta'], [b, 'beta', 'alpha']]) {
+      const text = pdfText(file)
+      assert.ok(text.includes('only in ' + own) && text.includes(own + ' note'), file.filename)
+      assert.ok(!text.includes('only in ' + other) && !text.includes(other + ' note'))
+      assert.equal(fs.existsSync(pendingPath(file)), false)
+    }
+    assert.deepEqual(await reader.evaluate(() => TABS.map((_, i) => tabView(i).zDirty)), [false, false])
+    // A background result belongs to the original document even while a linked tab is active.
+    const original = path.join(dir, 'protected-link.pdf'), linkedBytes = makePdf({ pages: ['(Read only)Tj'] })
+    fs.writeFileSync(original, linkedBytes)
+    const linkResponse = await fetch(new URL('api/files/attach', server.url), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zotlet-Token': server.token },
+      body: JSON.stringify({ itemId: a.itemId, mode: 'link', path: original }),
+    })
+    const link = (await linkResponse.json()).file
+    await reader.evaluate((id) => zOpen(id, 'link'), link.id)
+    assert.equal(await reader.evaluate(() => zotMode), 'link')
+    await reader.evaluate(() => {
+      const o = tabView(0).notes[0]
+      o.out = 'translation finished in background'
+      noteChanged(o)
+      tabClose(0)
+    })
+    await until(async () => fs.existsSync(pendingPath(a)))
+    assert.equal(pendingOf(a).notes[0].out, 'translation finished in background')
+    assert.equal(pendingOf(a).fp, fp)
+    assert.equal(await reader.evaluate(() => zDirty), false)
+    await typeComment(reader, 'kept outside the linked PDF')
+    const noteWritten = reader.waitForResponse((r) => r.url().includes('/api/ocrp/notes?') && r.request().method() === 'POST')
+    await reader.evaluate(() => window.__zotletFlush())
+    assert.ok((await noteWritten).ok())
+    // Export a linked PDF, then switch to a managed tab while pdf.js is still getting the bytes.
+    const before = fs.readFileSync(b.path)
+    const [download] = await Promise.all([reader.waitForEvent('download', { timeout: 5000 }), reader.evaluate(() => {
+      window.showSaveFilePicker = undefined
+      const exporting = npdf()
+      tabGo(0)
+      return exporting
+    })])
+    assert.equal(download.suggestedFilename(), 'protected-link.ocrp.pdf')
+    const exported = pdfObjects(fs.readFileSync(await download.path()))
+    assert.match(exported, /Read only/)
+    assert.match(exported, /kept outside the linked PDF/)
+    assert.doesNotMatch(exported, /only in beta/)
+    assert.deepEqual(fs.readFileSync(b.path), before)
+    assert.deepEqual(fs.readFileSync(original), linkedBytes)
+    assert.equal(fs.existsSync(original + '.pending.json'), false)
+  } finally { await reader.close() }
+})
+
+test('ocrp flush waits for the last edit, textarea shortcuts save and failures stay dirty', { skip }, async () => {
+  const a = await readerCopy('flight.pdf', ['(flight test)Tj'])
+  const reader = await page.context().newPage()
+  reader.on('pageerror', (e) => page.errors.push(e))
+  try {
+    await reader.goto(readerUrl(a))
+    await reader.waitForSelector('body.pdf')
+    await typeComment(reader, 'first edit')
+    // Delay the first HTTP write, then edit again and start the native quit handshake.
+    await reader.evaluate(() => {
+      const send = window.fetch.bind(window)
+      window.posts = 0
+      window.fetch = async (url, options) => {
+        if (String(url).includes('/save-pdf?') && ++window.posts === 1) await new Promise((resolve) => { window.resumeWrite = resolve })
+        return send(url, options)
+      }
+      window.autoSave = zSave(zotId, false)
+    })
+    await until(() => reader.evaluate(() => !!window.resumeWrite))
+    await reader.fill(commentBox, 'latest edit')
+    await reader.evaluate(() => {
+      window.flushDone = false
+      window.quit = window.__zotletFlush().then((n) => { window.flushDone = true; return n })
+    })
+    await until(async () => fs.existsSync(pendingPath(a)))
+    assert.equal(pendingOf(a).notes[0].out, 'latest edit')
+    assert.equal(await reader.evaluate(() => window.flushDone), false)
+    await reader.evaluate(() => window.resumeWrite())
+    await until(() => reader.evaluate(() => window.flushDone))
+    assert.deepEqual(await reader.evaluate(() => Promise.all([window.quit, window.autoSave, window.posts, zDirty])), [1, true, 2, false])
+    assert.match(pdfText(a), /latest edit/)
+    assert.equal(fs.existsSync(pendingPath(a)), false)
+
+    await reader.route('**/api/files/save-pdf?*', (route) => route.fulfill({ status: 503, json: { error: 'test failure' } }), { times: 1 })
+    await reader.fill(commentBox, 'retry after failure')
+    assert.equal(await reader.evaluate(() => zSave(zotId, true)), false)
+    assert.equal(await reader.evaluate(() => zDirty), true)
+    assert.match(await reader.textContent('#mWarn'), /test failure/)
+    for (const key of ['Meta+s', 'Control+s']) {
+      await reader.fill(commentBox, 'shortcut ' + key)
+      assert.equal(await reader.evaluate(() => document.activeElement.tagName), 'TEXTAREA')
+      // Cancel the debounce to prove the request came from the shortcut itself.
+      await reader.evaluate(() => clearTimeout(zNoteT['pdf:' + zotId]))
+      const saved = reader.waitForResponse((r) => r.url().includes('/save-pdf?id=' + a.id), { timeout: 5000 })
+      await reader.keyboard.press(key)
+      assert.equal((await saved).status(), 200)
+      await until(() => reader.evaluate(() => !zDirty && !zInFlight[zotId]))
+      assert.equal(await reader.textContent('#mWarn'), 'Saved to the PDF')
+      assert.ok(pdfText(a).includes('shortcut ' + key))
+    }
+  } finally { await reader.close() }
+})
+
+test('ocrp restores an empty pending list over embedded notes, then strips the PDF and ignores a foreign fingerprint', { skip }, async () => {
+  const a = await readerCopy('clear.pdf', ['(Clear me)Tj'])
+  const reader = await page.context().newPage()
+  reader.on('pageerror', (e) => page.errors.push(e))
+  try {
+    await reader.goto(readerUrl(a))
+    await reader.waitForSelector('body.pdf')
+    await typeComment(reader, 'must disappear')
+    assert.equal(await reader.evaluate(() => zSave(zotId, true)), true)
+    const baked = fs.readFileSync(a.path)
+    assert.match(pdfText(a), /ocrp-notes\.json/)
+    await reader.evaluate(() => { clrAll(); window.dispatchEvent(new Event('pagehide')) })
+    await until(async () => fs.existsSync(pendingPath(a)))
+    const tombstone = pendingOf(a)
+    assert.deepEqual(tombstone.notes, [])
+    assert.equal(tombstone.annOff, true)
+    assert.deepEqual(fs.readFileSync(a.path), baked)
+    await reader.reload()
+    await reader.waitForSelector('body.pdf')
+    assert.deepEqual(await reader.evaluate(() => [zFp, N.length, annOff, zDirty]), [tombstone.fp, 0, true, true])
+    await until(() => reader.evaluate(() => !zDirty))
+    assert.equal(fs.existsSync(pendingPath(a)), false)
+    await reader.reload()
+    await reader.waitForSelector('body.pdf')
+    assert.deepEqual(await reader.evaluate(async () => [N.length, Object.keys(await pdf.getAttachments() || {}),
+      (await (await pdf.getPage(1)).getAnnotations()).map((v) => v.subtype), zDirty]), [0, [], [], false])
+    const orphan = { ...tombstone, fp: 'not-this-pdf', notes: [{ k: 'c', t: 'old', out: 'wrong' }] }
+    const res = await fetch(new URL('api/files/pending-notes?id=' + a.id, server.url), {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Zotlet-Token': server.token }, body: JSON.stringify(orphan),
+    })
+    assert.ok(res.ok)
+    await reader.reload()
+    await reader.waitForSelector('body.pdf')
+    assert.deepEqual(await reader.evaluate(() => [N.length, annOff, zDirty]), [0, false, false])
+  } finally { await reader.close() }
 })
 
 test('ocrp saves notes into the stored PDF itself: a worker autosave, no rewrite on plain open, delete, pending recovery, ⌘S', { skip }, async () => {
@@ -727,7 +978,7 @@ test('ocrp saves notes into the stored PDF itself: a worker autosave, no rewrite
     // Quitting (Zotlet.app calls window.__zotletFlush): the active tab is saved into the PDF at once…
     await reader.evaluate(() => { comment('page one words', [[1, 50, 300, 200, 11]], null) })
     await reader.fill('.item.c textarea.ce', 'saved on quit')
-    await reader.evaluate(() => { clearTimeout(zNoteT['pdf:' + zotId]); delete zQ[zotId] }) // the debounce never gets its turn
+    await reader.evaluate(() => { clearTimeout(zNoteT['pdf:' + zotId]) }) // the debounce never gets its turn
     assert.equal(await reader.evaluate(() => window.__zotletFlush()), 1, 'the flush handled the dirty tab')
     await until(async () => /saved on quit/.test(pdfObjects(fs.readFileSync(att.path))))
     assert.equal(fs.existsSync(att.path + '.pending.json'), false, 'a tab that could save left nothing pending')
@@ -741,7 +992,7 @@ test('ocrp saves notes into the stored PDF itself: a worker autosave, no rewrite
     await until(async () => (await reader.evaluate(() => TABS.length)) === 2 && (await reader.evaluate(() => zotId)) === second.id)
     await reader.evaluate(() => { comment('second document', [[1, 50, 300, 200, 11]], null) })
     await reader.fill('.item.c textarea.ce', 'recovered note')
-    await reader.evaluate(() => { zDirty = true; clearTimeout(zNoteT['pdf:' + zotId]); delete zQ[zotId]; tabGo(0) }) // switch away before the save
+    await reader.evaluate(() => tabGo(0)) // switch away before the save
     assert.equal(await reader.evaluate(() => window.__zotletFlush()), 1, 'the flush handled the dirty background tab')
     assert.equal(JSON.parse(fs.readFileSync(second.path + '.pending.json', 'utf8')).notes[0].out, 'recovered note')
     assert.deepEqual(fs.readFileSync(second.path), secondBytes, 'a background tab that could not save left the PDF alone')
@@ -750,7 +1001,7 @@ test('ocrp saves notes into the stored PDF itself: a worker autosave, no rewrite
     await until(async () => (await reader.evaluate(() => N.filter(has).length)) === 1)
     assert.equal(await reader.evaluate(() => zDirty), false, 'the baked-in pending notes count as saved')
     // ⌘S flushes at once instead of waiting for the debounce.
-    await reader.evaluate(() => { N[0].out = 'flushed by hand'; zDirty = true; clearTimeout(zNoteT['pdf:' + zotId]); delete zQ[zotId] })
+    await reader.evaluate(() => { N[0].out = 'flushed by hand'; zChanged(); clearTimeout(zNoteT['pdf:' + zotId]) })
     await reader.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 's', metaKey: true, code: 'KeyS', bubbles: true, cancelable: true })))
     await until(async () => /flushed by hand/.test(pdfObjects(fs.readFileSync(second.path))))
     assert.equal(await reader.evaluate(() => zDirty), false)
@@ -872,6 +1123,17 @@ test('topics: nested counts, filing, search, export, picker, delete', { skip }, 
   await page.click('#project-list .nav-item:has-text("Chapter")')
   await rowCount(1)
   const tagRow = page.locator('.rows .row.has-topics').first()
+  await tagRow.click()
+  assert.equal(await page.isHidden('#btn-remove-from'), true, 'only a child membership is visible')
+  await page.click('#btn-add-to')
+  await page.click('#add-to-menu button:has-text("Chapter")')
+  await page.waitForSelector('#btn-remove-from:not([hidden])')
+  await tagRow.click({ button: 'right' })
+  await page.click('#row-menu button:has-text("Remove from Chapter")')
+  await until(async () => (await snapshot()).projects.find((p) => p.name === 'Chapter').itemIds.length === 0)
+  await page.waitForSelector('#btn-remove-from[hidden]', { state: 'attached' })
+  assert.equal((await snapshot()).projects.find((p) => p.name === 'Experiment').itemIds.length, 1)
+  await page.keyboard.press('Escape')
   assert.match(await tagRow.locator('.topic-tags').textContent(), /Experiment/)
   assert.equal(await tagRow.locator('.cell.title .topic-tags').count(), 1)
   assert.equal(await tagRow.locator('.cell.authors .topic-tags').count(), 0, 'tags do not sit in the Authors column')

@@ -231,7 +231,7 @@ public final class Integration {
                 ci.put("id", Json.jsString(ci.get("id")));
                 citationItems.add(ci);
             }
-            citations.add(obj("citationID", j.get("citationID"), "citationItems", citationItems, "properties", obj("noteIndex", 0L)));
+            citations.add(obj("citationID", j.get("citationID"), "citationItems", citationItems, "properties", obj("noteIndex", c[0].get("noteIndex"))));
         }
         Citations.Collection collection = new Citations.Collection();
         for (Map.Entry<String, Object> e : items.entrySet()) collection.put(e.getKey(), e.getValue());
@@ -255,10 +255,16 @@ public final class Integration {
         return "No citations found in this document.\n\n本文没有找到引用。";
     }
 
+    private static long noteIndex(List<Object> values, int at) {
+        Object n = values != null && at < values.size() ? values.get(at) : null;
+        return n instanceof Number ? Math.max(0L, ((Number) n).longValue()) : 0L;
+    }
+
     @SuppressWarnings("unchecked")
     public static int refresh(Object doc, String style, Rpc call, Map<String, Object> options, Ctx ctx) throws Exception {
         List<Object> fields = list(call.call("Document.getFields", arr(doc, options.get("fieldType"))));
         List<Object> ids = list(fields.get(0)), codes = list(fields.get(1));
+        List<Object> notes = fields.size() > 2 ? list(fields.get(2)) : null;
         List<Map<String, Object>[]> cites = new ArrayList<>();
         List<Object> bibs = new ArrayList<>();
         Set<Object> seen = new HashSet<>();
@@ -270,7 +276,7 @@ public final class Integration {
                 if (j == null || !(j.get("citationItems") instanceof List)) continue;
                 if (!Json.truthy(j.get("citationID")) || seen.contains(j.get("citationID"))) j.put("citationID", rid());
                 seen.add(j.get("citationID"));
-                cites.add(new Map[]{obj("id", id), j});
+                cites.add(new Map[]{obj("id", id, "noteIndex", noteIndex(notes, k)), j});
             } else if (code.startsWith("BIBL")) bibs.add(id);
         }
         // Zero citations must still update existing bibliography fields (Zotero empties them).
@@ -302,7 +308,7 @@ public final class Integration {
             Map<String, Object> j = c[1];
             String cid = Json.jsString(j.get("citationID"));
             String r = Json.jsString(formatted.get(cid));
-            j.put("properties", obj("formattedCitation", formatted.get(cid), "plainCitation", plain.get(cid), "noteIndex", 0L));
+            j.put("properties", obj("formattedCitation", formatted.get(cid), "plainCitation", plain.get(cid), "noteIndex", c[0].get("noteIndex")));
             j.put("schema", SCHEMA);
             String text = "rtf".equals(outputFormat) ? (r.startsWith("{\\rtf") ? r : "{\\rtf " + r + "}") : r;
             call.call("Field.setText", arr(doc, id, text, true));
@@ -561,7 +567,8 @@ public final class Integration {
                 if (chosen.isEmpty()) { note = "cancelled"; ret = note; }
                 else {
                     if (Json.truthy(r.get("style")) && s.hasStyle(r.get("style"))) s.setStyle((String) r.get("style"));
-                    Object fieldId = old != null ? cur.get(0) : list(call.call("Document.insertField", arr(doc, options.get("fieldType"), 0L))).get(0);
+                    List<Object> field = old != null ? cur : list(call.call("Document.insertField", arr(doc, options.get("fieldType"), 0L)));
+                    Object fieldId = field.get(0);
                     List<Object> citationItems = new ArrayList<>();
                     Set<String> chosenIds = new HashSet<>();
                     for (Map<String, Object> it : chosen) chosenIds.add(Json.jsString(it.get("id")));
@@ -594,7 +601,7 @@ public final class Integration {
                         citationItems.add(ci);
                     }
                     Map<String, Object> j = obj("citationID", old != null && Json.truthy(old.get("citationID")) ? old.get("citationID") : rid(),
-                        "properties", obj("noteIndex", 0L), "citationItems", citationItems, "schema", SCHEMA);
+                        "properties", obj("noteIndex", noteIndex(field, 2)), "citationItems", citationItems, "schema", SCHEMA);
                     call.call("Field.setCode", arr(doc, fieldId, "ITEM CSL_CITATION " + Json.stringify(j)));
                     List<String> names = new ArrayList<>();
                     for (Map<String, Object> it : chosen) names.add(Json.jsString(it.get("id")));
@@ -1000,7 +1007,7 @@ public final class Integration {
         t.start();
     }
 
-    private Word.Helper wordHelper;
+    private Word.Windows wordHelper;
 
     /** Is Word's Windows helper running (with its ZoteroMessageWindow)? */
     public boolean wordListening() { return wordHelper != null && wordHelper.alive(); }

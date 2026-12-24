@@ -277,6 +277,7 @@ public final class Server {
         int status = 200;
         String type = "application/json";
         byte[] body = new byte[0];
+        Path archive;
         String csp = CSP;
         final Map<String, String> headers = new LinkedHashMap<>();
     }
@@ -305,7 +306,8 @@ public final class Server {
                 if (!options.quiet) e.printStackTrace();
                 reply = json(500, obj("error", e.getMessage() != null ? e.getMessage() : "Unexpected error"));
             }
-            write(s.getOutputStream(), reply, request.method.equals("HEAD"));
+            try { write(s.getOutputStream(), reply, request.method.equals("HEAD")); }
+            finally { if (reply.archive != null) Files.deleteIfExists(reply.archive); }
         } catch (IOException e) {
             /* client went away */
         }
@@ -318,12 +320,17 @@ public final class Server {
         for (Map.Entry<String, String> e : r.headers.entrySet()) h.append(e.getKey()).append(": ").append(e.getValue()).append("\r\n");
         h.append("Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nReferrer-Policy: no-referrer\r\n");
         h.append("Content-Security-Policy: ").append(r.csp).append("\r\n");
-        h.append("Content-Length: ").append(r.body.length).append("\r\nConnection: close\r\n\r\n");
+        h.append("Content-Length: ").append(r.archive != null ? Files.size(r.archive) : r.body.length).append("\r\nConnection: close\r\n\r\n");
         byte[] header = h.toString().getBytes(StandardCharsets.UTF_8);
-        byte[] all = new byte[header.length + (head ? 0 : r.body.length)];
-        System.arraycopy(header, 0, all, 0, header.length);
-        if (!head) System.arraycopy(r.body, 0, all, header.length, r.body.length);
-        out.write(all); // one write: no wait for a delayed ACK between head and body
+        if (!head && r.archive == null && r.body.length <= 65536) {
+            byte[] all = Arrays.copyOf(header, header.length + r.body.length);
+            System.arraycopy(r.body, 0, all, header.length, r.body.length);
+            out.write(all); // avoid a delayed ACK for small replies
+        } else {
+            out.write(header);
+            if (!head && r.archive != null) Files.copy(r.archive, out);
+            else if (!head) out.write(r.body);
+        }
         out.flush();
     }
 
@@ -382,7 +389,7 @@ public final class Server {
             String id = query(query).get("id");
             byte[] bytes;
             try { bytes = HttpLite.readBody(req, MAX_PDF_BYTES); } catch (HttpLite.TooLarge e) { throw new UserError("The PDF is too large (300 MB at most)", 413); }
-            return json(200, attachments.overwriteCopy(id, bytes));
+            return json(200, attachments.overwriteCopy(id, bytes, req.header("x-zotlet-revision")));
         }
         if (req.method.equals("GET") && pathname.equals("/api/files/pending-notes")) {
             byte[] pending = attachments.readPending(query(query).get("id"));
@@ -399,7 +406,7 @@ public final class Server {
             Object parsed;
             try { parsed = Json.parse(raw.length == 0 ? "{}" : new String(raw, StandardCharsets.UTF_8)); } catch (Json.ParseException e) { throw new UserError("Invalid JSON"); }
             if (!(parsed instanceof Map)) throw new UserError("Expected a JSON object");
-            attachments.writePending(id, (Json.stringify(parsed) + "\n").getBytes(StandardCharsets.UTF_8));
+            attachments.writePending(id, (Json.stringify(parsed) + "\n").getBytes(StandardCharsets.UTF_8), req.header("x-zotlet-revision"));
             return json(200, obj("ok", true));
         }
         if (req.method.equals("GET") && pathname.equals("/api/ocrp/notes")) {
@@ -763,15 +770,6 @@ public final class Server {
         }
     }
 
-    // A CSL JSON file (e.g. exported from Zotero, or from zotlet). Same normalization as DOI imports.
-    private static String titleKey(Map<String, Object> item) {
-        String title = Picker.plain(item.get("title")).toLowerCase(java.util.Locale.ROOT).replaceAll("[\\p{P}\\p{Z}\\s]+", "");
-        Map<String, Object> issued = map(item.get("issued"));
-        List<Object> dp = issued == null ? null : list(issued.get("date-parts"));
-        List<Object> first = dp == null || dp.isEmpty() ? null : list(dp.get(0));
-        return title + "|" + (first == null || first.isEmpty() ? "" : Json.jsString(first.get(0)));
-    }
-
     /**
      * References from an export file or pasted text (Refs.java: EndNote, RefWorks, NoteExpress, RIS, BibTeX,
      * GB/T 7714 text). Records without a DOI or PMID (most Chinese literature) count as already there when a
@@ -784,40 +782,21 @@ public final class Server {
         if (format == null) throw new UserError("No references found: expected an EndNote, RefWorks, NoteExpress, RIS or BibTeX export, or GB/T 7714 reference text");
         List<Map<String, Object>> parsed = Refs.parse(text);
         if (parsed.size() > 20000) throw new UserError("That file is too large");
-        Map<String, String> known = new HashMap<>();
-        for (Map<String, Object> item : store.visibleItems()) known.putIfAbsent(titleKey(item), Json.jsString(item.get("id")));
-        List<Object> results = new ArrayList<>();
-        List<Map<String, Object>> fresh = new ArrayList<>();
-        List<Integer> slots = new ArrayList<>();
+        List<Map<String, Object>> clean = new ArrayList<>();
         long skipped = 0;
         for (Map<String, Object> raw : parsed) {
-            Map<String, Object> item;
-            try { item = Metadata.normalizeItem(raw); } catch (RuntimeException e) { skipped++; continue; }
-            String key = titleKey(item);
-            Object title = item.get("title");
-            if (!item.containsKey("DOI") && !item.containsKey("PMID") && known.containsKey(key)) {
-                results.add(obj("input", title, "status", "duplicate", "id", known.get(key), "title", title));
-                continue;
-            }
-            known.putIfAbsent(key, "#" + results.size()); // a later copy in the same file points here
-            slots.add(results.size());
-            results.add(obj("input", title, "status", "added", "title", title));
-            fresh.add(item);
+            try { clean.add(Metadata.normalizeItem(raw)); } catch (RuntimeException e) { skipped++; }
         }
-        if (results.isEmpty()) throw new UserError("No references found in this " + (body.get("name") instanceof String ? "file" : "text"));
-        List<Map<String, Object>> saved = fresh.isEmpty() ? new ArrayList<>() : store.addItems(fresh, projectId(body.get("projectId")));
-        for (int k = 0; k < saved.size(); k++) {
-            Map<String, Object> r = map(results.get(slots.get(k)));
-            r.put("status", saved.get(k).get("status"));
-            r.put("id", saved.get(k).get("id"));
-        }
+        if (clean.isEmpty()) throw new UserError("No references found in this " + (body.get("name") instanceof String ? "file" : "text"));
+        List<Map<String, Object>> saved = store.addItems(clean, projectId(body.get("projectId")), true);
+        List<Object> results = new ArrayList<>(), ids = new ArrayList<>();
         long added = 0, duplicates = 0;
-        List<Object> ids = new ArrayList<>();
-        for (Object o : results) {
-            Map<String, Object> r = map(o);
-            if (r.get("id") instanceof String && ((String) r.get("id")).startsWith("#")) r.put("id", map(results.get(Integer.parseInt(((String) r.get("id")).substring(1)))).get("id"));
+        for (int k = 0; k < saved.size(); k++) {
+            Map<String, Object> r = saved.get(k);
+            Object title = clean.get(k).get("title");
+            results.add(obj("input", title, "status", r.get("status"), "title", title, "id", r.get("id")));
             if ("added".equals(r.get("status"))) added++; else duplicates++;
-            if (r.get("id") != null) ids.add(r.get("id"));
+            ids.add(r.get("id"));
         }
         return obj("format", format, "added", added, "duplicates", duplicates, "skipped", skipped, "ids", ids, "results", results);
     }
@@ -834,7 +813,7 @@ public final class Server {
             try { clean.add(Metadata.normalizeItem(m)); } catch (RuntimeException e) { skipped++; }
         }
         if (clean.isEmpty()) throw new UserError("No references found in this file (expected CSL JSON)");
-        List<Map<String, Object>> saved = store.addItems(clean, projectId(body.get("projectId")));
+        List<Map<String, Object>> saved = store.addItems(clean, projectId(body.get("projectId")), true);
         long added = 0, duplicates = 0;
         List<Object> ids = new ArrayList<>();
         for (Map<String, Object> r : saved) {
@@ -948,7 +927,16 @@ public final class Server {
         if (binary && Json.truthy(body.get("pdfs"))) {
             List<String> ids = new ArrayList<>();
             for (Map<String, Object> item : items) if (item.get("id") instanceof String) ids.add((String) item.get("id"));
-            r.body = Export.toZip(items, base, attachments.forExport(ids));
+            // Finish the archive before sending 200 so an oversize export can still return 413.
+            Path archive = Files.createTempFile("zotlet-export-", ".zip");
+            try {
+                try (OutputStream out = new java.io.BufferedOutputStream(Files.newOutputStream(archive))) {
+                    Export.writeZip(out, items, base, attachments.forExport(ids));
+                }
+                r.archive = archive;
+            } finally {
+                if (r.archive == null) Files.deleteIfExists(archive);
+            }
         } else r.body = format.render(items, base);
         return r;
     }

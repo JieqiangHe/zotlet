@@ -31,8 +31,7 @@ cat > "$STAGE/THIRD-PARTY.txt" <<'EOF'
 citeproc/   citeproc-js by Frank Bennett, CPAL 1.0 / AGPL 3.0 (citeproc/LICENSE)
 lib/rhino-*.jar   Rhino JavaScript engine, Mozilla Public License 2.0 (https://github.com/mozilla/rhino)
 styles/, locales/   Citation Style Language styles and locale, CC BY-SA 3.0
-                    nature, science, cell from github.com/citation-style-language/styles;
-                    gb-t-7714-2015-{numeric,author-date}-bilingual from github.com/zotero-chinese/styles (unchanged)
+                    nature, science, cell, pnas from github.com/citation-style-language/styles
 word/mac/, word/win/   Zotero's Word templates (Zotero.dotm, Zotero.scpt) from zotero.org, GNU GPL 3 or later:
                     github.com/zotero/zotero-word-for-mac-integration, github.com/zotero/zotero-word-for-windows-integration
 wps/   zotlet's own add-in for WPS Office (MIT, like zotlet itself); it speaks Zotero's citation protocol

@@ -125,6 +125,18 @@ on zGetStory(zDoc, zKind)
   end tell
 end zGetStory
 
+-- Word's note property is entry_index (MSix). "entry index" (pidx) belongs to windows.
+on zNoteNumber(zKind, zField)
+  if zKind is 0 then return 0
+  tell application id "com.microsoft.Word"
+    try
+      if zKind is 1 then return entry_index of (footnote 1 of (result range of zField)) as integer
+      if zKind is 2 then return entry_index of (endnote 1 of (result range of zField)) as integer
+    end try
+  end tell
+  return 1
+end zNoteNumber
+
 on zStoryFields(zName, zPath, zKind)
   tell application id "com.microsoft.Word"
     set zDoc to my zDocument(zName, zPath)
@@ -146,7 +158,7 @@ on zStoryFields(zName, zPath, zKind)
           if zKind is 1 then set zPos to start of content of note reference of (footnote 1 of (result range of zField))
           if zKind is 2 then set zPos to start of content of note reference of (endnote 1 of (result range of zField))
         end try
-        set end of zOut to {zIndex, zCode, zPos, zStart}
+        set end of zOut to {zIndex, zCode, zPos, zStart, my zNoteNumber(zKind, zField)}
       end if
     end repeat
     return zOut
@@ -194,7 +206,7 @@ on zCursor(zName, zPath, zKind, zStart, zEnd)
       set zResultEnd to (end of content of result range of zField) + 1
       if zStart ≤ zResultEnd and zEnd ≥ zCodeStart then
         set zCode to content of field code of zField
-        if zCode contains " ADDIN ZOTERO_" or zCode contains " CSL_" then return {zIndex, zCode}
+        if zCode contains " ADDIN ZOTERO_" or zCode contains " CSL_" then return {zIndex, zCode, my zNoteNumber(zKind, zField)}
       end if
       if zCodeStart > zEnd then exit repeat
     end repeat
@@ -234,7 +246,7 @@ on zInsert(zName, zPath, zKind, zStart, zEnd)
     if zBest is 0 then error "The new Word field could not be found"
     set content of result range of field zBest of zStory to "{Citation}"
     set content of field code of field zBest of zStory to " ADDIN ZOTERO_TEMP "
-    return zBest
+    return {zBest, my zNoteNumber(zKind, field zBest of zStory)}
   end tell
 end zInsert
 

@@ -132,6 +132,7 @@ $script:word = $null
 $script:doc = $null
 $script:trackRevisions = $false
 $script:codes = @{}
+$script:handles = @{}
 $Missing = [System.Reflection.Missing]::Value
 $FieldPrefixes = @(' ADDIN ZOTERO_', ' CSL_')
 $BookmarkPrefixes = @('ZOTERO_', 'CSL_')
@@ -143,6 +144,8 @@ function Get-Word {
 }
 
 function Open-Document([string]$hint) {
+    $script:handles = @{}
+    $script:codes = @{}
     $script:word = Get-Word
     $found = $null
     if ($hint) {
@@ -164,15 +167,32 @@ function Get-Story([int]$story) {
 }
 
 function Get-StoryFields([int]$story) {
-    if ($story -eq 0) { return $script:doc.Fields }
+    if ($story -eq 0) { return ,$script:doc.Fields }
     $range = Get-Story $story
     if ($range -eq $null) { return $null }
-    return $range.Fields
+    return ,$range.Fields
+}
+
+function Register-Field([int]$story, [int]$index) {
+    $id = "F${story}:$index"
+    $script:handles[$id] = [pscustomobject]@{ story = $story; index = $index }
+    return $id
 }
 
 function Get-Field([string]$id) {
-    if ($id -notmatch '^F(\d):(\d+)$') { throw "Unknown field $id" }
-    return (Get-StoryFields ([int]$Matches[1])).Item([int]$Matches[2])
+    $h = $script:handles[$id]
+    if (-not $h -or $h.index -lt 1) { throw "Unknown or removed field $id" }
+    return (Get-StoryFields $h.story).Item($h.index)
+}
+
+function Get-NoteIndex([int]$story, $range) {
+    if ($story -eq 0) { return 0 }
+    try {
+        if ($story -eq 1) { $n = $range.Footnotes.Item(1).Index }
+        else { $n = $range.Endnotes.Item(1).Index }
+        if ($n -gt 0) { return [int]$n }
+    } catch {}
+    return 1
 }
 
 function Strip-FieldCode([string]$raw) {
@@ -207,12 +227,20 @@ function Get-Property([string]$name) {
     return $out.ToString()
 }
 
+function Split-Property([string]$value) {
+    for ($start = 0; $start -lt $value.Length; $start += $length) {
+        $length = [Math]::Min(255, $value.Length - $start)
+        if ($start + $length -lt $value.Length -and [char]::IsHighSurrogate($value[$start + $length - 1])) { $length-- }
+        $value.Substring($start, $length)
+    }
+}
+
 function Set-Property([string]$name, [string]$value) {
     $props = $script:doc.CustomDocumentProperties
-    $n = [Math]::Ceiling($value.Length / 255)
-    for ($i = 0; $i -lt $n; $i++) {
-        $chunk = $value.Substring($i * 255, [Math]::Min(255, $value.Length - $i * 255))
-        $key = "${name}_$($i + 1)"
+    $i = 0
+    foreach ($chunk in (Split-Property $value)) {
+        $i++
+        $key = "${name}_$i"
         try {
             $p = [System.__ComObject].InvokeMember('Item', 'GetProperty', $null, $props, @($key))
             [void][System.__ComObject].InvokeMember('Value', 'SetProperty', $null, $p, @($chunk))
@@ -221,7 +249,7 @@ function Set-Property([string]$name, [string]$value) {
             [void][System.__ComObject].InvokeMember('Add', 'InvokeMethod', $null, $props, @($key, $false, 4, $chunk))
         }
     }
-    for ($i = $n + 1; ; $i++) {
+    for ($i++; ; $i++) {
         try {
             $p = [System.__ComObject].InvokeMember('Item', 'GetProperty', $null, $props, @("${name}_$i"))
             [void][System.__ComObject].InvokeMember('Delete', 'InvokeMethod', $null, $p, $null)
@@ -229,9 +257,11 @@ function Set-Property([string]$name, [string]$value) {
     }
 }
 
-function New-List { return New-Object System.Collections.ArrayList }
+function New-List { return ,(New-Object System.Collections.ArrayList) }
 
 function Get-Fields([string]$fieldType) {
+    $script:handles = @{}
+    $script:codes = @{}
     $rows = New-List
     if ($fieldType -eq 'Bookmark') {
         foreach ($b in $script:doc.Bookmarks) {
@@ -250,14 +280,16 @@ function Get-Fields([string]$fieldType) {
                 $pos = $f.Code.Start
                 if ($story -eq 1) { try { $pos = $f.Result.Footnotes.Item(1).Reference.Start } catch {} }
                 if ($story -eq 2) { try { $pos = $f.Result.Endnotes.Item(1).Reference.Start } catch {} }
-                [void]$rows.Add([pscustomobject]@{ id = "F${story}:$i"; code = $code; pos = $pos; notePos = $(if ($story) { $f.Code.Start } else { 0 }); note = $story })
+                $id = Register-Field $story $i
+                $note = Get-NoteIndex $story $f.Result
+                [void]$rows.Add([pscustomobject]@{ id = $id; code = $code; pos = $pos; notePos = $(if ($story) { $f.Code.Start } else { 0 }); note = $note })
             }
         }
     }
     $sorted = @($rows | Sort-Object pos, notePos)
     $ids = New-List; $codes = New-List; $notes = New-List
     foreach ($r in $sorted) {
-        [void]$ids.Add($r.id); [void]$codes.Add($r.code); [void]$notes.Add($(if ($r.note) { 1 } else { 0 }))
+        [void]$ids.Add($r.id); [void]$codes.Add($r.code); [void]$notes.Add($r.note)
         $script:codes[$r.id] = $r.code
     }
     return @(, @($ids.ToArray(), $codes.ToArray(), $notes.ToArray()))
@@ -284,7 +316,11 @@ function Get-CursorField([string]$fieldType) {
         $resultEnd = $f.Result.End + 1
         if ($s -le $resultEnd -and $e -ge $codeStart) {
             $code = Strip-FieldCode ([string]$f.Code.Text)
-            if ($code -ne $null) { $script:codes["F${story}:$i"] = $code; return @(, @("F${story}:$i", $code, $(if ($story) { 1 } else { 0 }))) }
+            if ($code -ne $null) {
+                $id = Register-Field $story $i
+                $script:codes[$id] = $code
+                return @(, @($id, $code, (Get-NoteIndex $story $f.Result)))
+            }
         }
         if ($codeStart -gt $e) { break }
     }
@@ -303,12 +339,16 @@ function Add-Field([string]$fieldType) {
     $type = $where.StoryType
     $story = $(if ($type -eq 2) { 1 } elseif ($type -eq 3) { 2 } else { 0 })
     # Like Zotero: a QUOTE field (wdFieldQuote = 35) holding the placeholder; its code is replaced next.
-    $field = $script:doc.Fields.Add($where, 35, $Placeholder, $true)
+    $field = (Get-StoryFields $story).Add($where, 35, $Placeholder, $true)
     $start = $field.Code.Start
     $field.Code.Text = ' ADDIN ZOTERO_TEMP '
     $fields = Get-StoryFields $story
     for ($i = 1; $i -le $fields.Count; $i++) {
-        if ($fields.Item($i).Code.Start -eq $start) { $script:codes["F${story}:$i"] = 'TEMP'; return @(, @("F${story}:$i", 'TEMP', $(if ($story) { 1 } else { 0 }))) }
+        if ($fields.Item($i).Code.Start -eq $start) {
+            $id = Register-Field $story $i
+            $script:codes[$id] = 'TEMP'
+            return @(, @($id, 'TEMP', (Get-NoteIndex $story $field.Result)))
+        }
     }
     throw 'The new field could not be found'
 }
@@ -370,12 +410,25 @@ function Set-Code([string]$id, [string]$code) {
     else { (Get-Field $id).Code.Text = ' ADDIN ZOTERO_' + $code + ' ' }
 }
 
-function Remove-Code([string]$id) {
+function Remove-Code([string]$id, [bool]$delete = $false) {
     if ($id.StartsWith('B:')) {
         $name = $id.Substring(2)
-        try { $script:doc.Bookmarks.Item($name).Delete() } catch {}
+        $bookmark = $script:doc.Bookmarks.Item($name)
+        $range = $bookmark.Range
+        [void]$bookmark.Delete()
+        if ($delete) { $range.Text = '' }
         Set-Property $name ''
-    } else { (Get-Field $id).Unlink() }
+    } else {
+        $field = Get-Field $id
+        $removed = $script:handles[$id]
+        if ($delete) { [void]$field.Delete() } else { [void]$field.Unlink() }
+        # Word immediately renumbers the remaining fields in this story only.
+        foreach ($h in $script:handles.Values) {
+            if ($h.story -eq $removed.story -and $h.index -gt $removed.index) { $h.index-- }
+        }
+        $removed.index = 0
+    }
+    $script:codes.Remove($id)
 }
 
 function Set-BibliographyParagraphs($first, $body, $lineSpacing, $entrySpacing, $tabs) {
@@ -426,7 +479,7 @@ function Invoke-Request($request) {
         'Field.getText' { if (([string]$a[0]).StartsWith('B:')) { return [string]$script:doc.Bookmarks.Item(([string]$a[0]).Substring(2)).Range.Text } else { return [string](Get-Field ([string]$a[0])).Result.Text } }
         'Field.setCode' { Set-Code ([string]$a[0]) ([string]$a[1]); return $null }
         'Field.removeCode' { Remove-Code ([string]$a[0]); return $null }
-        'Field.delete' { if (([string]$a[0]).StartsWith('B:')) { $script:doc.Bookmarks.Item(([string]$a[0]).Substring(2)).Range.Text = '' } else { (Get-Field ([string]$a[0])).Delete() }; return $null }
+        'Field.delete' { Remove-Code ([string]$a[0]) $true; return $null }
         'Field.select' { if (([string]$a[0]).StartsWith('B:')) { $script:doc.Bookmarks.Item(([string]$a[0]).Substring(2)).Range.Select() } else { (Get-Field ([string]$a[0])).Result.Select() }; return $null }
         default { throw "Unknown method $($request.method)" }
     }

@@ -6,7 +6,8 @@ import WebKit
 
 let app = NSApplication.shared
 let defaultPort = 23121
-let home = FileManager.default.homeDirectoryForCurrentUser
+let home = ProcessInfo.processInfo.environment["ZOTLET_HOME"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+    ?? FileManager.default.homeDirectoryForCurrentUser
 let zotletDir = home.appendingPathComponent(".zotlet", isDirectory: true)
 let logFile = zotletDir.appendingPathComponent("zotlet.log")
 let resources = Bundle.main.resourceURL ?? URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
@@ -15,7 +16,21 @@ let appHome = resources.appendingPathComponent("app", isDirectory: true)
 func log(_ text: String) {
     let line = "[\(Date())] \(text)\n"
     if let h = try? FileHandle(forWritingTo: logFile) { h.seekToEndOfFile(); h.write(line.data(using: .utf8)!); h.closeFile() }
-    else { try? line.data(using: .utf8)!.write(to: logFile) }
+    else { try? line.data(using: .utf8)!.write(to: logFile, options: .atomic) }
+}
+
+/// URLSession and Pipe callbacks can outlive the thread waiting for their output.
+final class LockedText: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text = ""
+    func append(_ value: String, limit: Int = .max) {
+        lock.lock(); defer { lock.unlock() }
+        if text.utf8.count < limit { text += value }
+    }
+    var value: String {
+        lock.lock(); defer { lock.unlock() }
+        return text
+    }
 }
 
 /// One HTTP GET with a timeout, used on a background thread while the server starts. Returns the body on a 2xx answer.
@@ -23,13 +38,13 @@ func get(_ url: URL, _ timeout: Double) -> String? {
     var request = URLRequest(url: url)
     request.timeoutInterval = timeout
     let sem = DispatchSemaphore(value: 0)
-    var out: String?
+    let out = LockedText()
     URLSession.shared.dataTask(with: request) { data, response, _ in
-        if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) { out = String(data: data ?? Data(), encoding: .utf8) }
+        if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) { out.append(String(decoding: data ?? Data(), as: UTF8.self)) }
         sem.signal()
     }.resume()
     _ = sem.wait(timeout: .now() + timeout + 0.5)
-    return out
+    return out.value.isEmpty ? nil : out.value
 }
 
 // ---------- the server: one child JVM, or one that is already running ----------
@@ -61,18 +76,19 @@ final class Server {
         let out = Pipe()
         p.standardOutput = out
         p.standardError = out
-        var pending = ""
-        let lock = NSLock()
+        let output = LockedText()
         out.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
+            if data.isEmpty { handle.readabilityHandler = nil; return }
             guard let text = String(data: data, encoding: .utf8), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            lock.lock(); pending += text; lock.unlock()
+            output.append(text, limit: 65536)
             log(text.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\n", with: "\n    "))
         }
         do { try p.run(); child = p; ownsServer = true } catch { log("server: could not start Java: \(error)"); return }
         let deadline = Date().addingTimeInterval(30)
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 0.2)
+            let pending = output.value
             if port == 0, let m = pending.range(of: "zotlet · http://127.0.0.1:") {
                 let rest = pending[m.upperBound...]
                 if let end = rest.firstIndex(where: { !$0.isNumber }) {
@@ -113,6 +129,17 @@ class Window: NSWindow {
         tabbingMode = .disallowed
     }
     override var canBecomeKey: Bool { true }
+}
+
+// WKUserContentController retains handlers. The handler only captures the app weakly.
+@MainActor final class ReaderFocus: NSObject, WKScriptMessageHandler {
+    weak var owner: AppDelegate?
+    init(_ owner: AppDelegate) { self.owner = owner }
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let owner, message.frameInfo.isMainFrame, message.webView === owner.library?.web,
+              let url = message.frameInfo.request.url, owner.isLocal(url) else { return }
+        owner.showReader(nil)
+    }
 }
 
 // ---------- the app: windows, menu, status item, downloads, and the quit handshake ----------
@@ -178,7 +205,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         return item
     }
 
-    var frontWindow: NSWindow? { NSApp.keyWindow ?? library ?? reader }
+    var frontWindow: NSWindow? { NSApp.keyWindow ?? [library, reader].compactMap { $0 }.first(where: { $0.isVisible }) }
     var frontWeb: WKWebView? { frontWindow?.contentView as? WKWebView }
 
     @objc func showAbout() { (library?.web).map { $0.evaluateJavaScript("document.getElementById('btn-about')?.click()", completionHandler: nil) } }
@@ -223,10 +250,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
         return window
     }
 
+    func isLocal(_ url: URL) -> Bool {
+        url.scheme == server.url.scheme && url.host == server.url.host && url.port == server.url.port
+    }
+
     func showLibrary() {
         let window = library ?? makeWindow(title: "zotlet", size: NSSize(width: 1120, height: 740), autosave: "ZotletLibrary")
-        library = window
-        if window.web.url == nil || window.web.isLoading == false && window.web.url?.host != server.url.host { window.web.load(URLRequest(url: server.url)) }
+        if library == nil {
+            window.web.configuration.userContentController.add(ReaderFocus(self), name: "zotletFocusReader")
+            library = window
+        }
+        if !window.web.isLoading && window.web.url.map(isLocal) != true { window.web.load(URLRequest(url: server.url)) }
         window.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
     }
@@ -250,18 +284,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
 
     // ---------- quit: the reader saves what it can before the server stops ----------
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        if terminating { return .terminateNow }
+        if terminating { return .terminateLater }
         terminating = true
         let views = [library?.web, reader?.web].compactMap { $0 }.filter { $0.url != nil }
         let group = DispatchGroup()
         for web in views {
             group.enter()
-            // __zotletFlush is defined only on the reader page; on the library page the expression is undefined and returns at once.
-            web.evaluateJavaScript("(async () => { if (window.__zotletFlush) await window.__zotletFlush(); return 1 })()", completionHandler: { _, _ in group.leave() })
+            web.callAsyncJavaScript("if (window.__zotletFlush) await window.__zotletFlush(); return 1",
+                                    arguments: [:], in: nil, in: .page) { result in
+                if case let .failure(error) = result { log("quit flush failed: \(error)") }
+                group.leave()
+            }
         }
-        let reply = { [self] in server.stop(); sender.reply(toApplicationShouldTerminate: true) }
+        var finished = false
+        let reply = { [self] in
+            guard !finished else { return }
+            finished = true
+            server.stop()
+            sender.reply(toApplicationShouldTerminate: true)
+        }
         group.notify(queue: .main, execute: reply)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) { [self] in server.stop(); sender.reply(toApplicationShouldTerminate: true) }  // a frozen page must not block ⌘Q
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: reply)
         return .terminateLater
     }
 
@@ -271,32 +314,86 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKUIDelegate, WKNaviga
     // window.open from the library: /ocrp goes to the one Reader window (its own tabs reuse it), anything else to the browser.
     func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
         guard let url = navigationAction.request.url else { return nil }
-        if url.host == server.url.host && (url.path == "/ocrp" || url.path == "/ocrp/") { showReader(url); return nil }
+        if isLocal(url) && (url.path == "/ocrp" || url.path == "/ocrp/") { showReader(url); return nil }
         if url.scheme == "http" || url.scheme == "https" { NSWorkspace.shared.open(url) }
         return nil
     }
-    func webView(_ webView: WKWebView, runOpenPanelWith frame: WKFrameInfo, allowMultipleSelection: Bool, completionHandler: @escaping ([URL]?) -> Void) {
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
         let panel = NSOpenPanel()
-        panel.canChooseDirectories = false
-        panel.allowsMultipleSelection = allowMultipleSelection
-        panel.begin { completionHandler($0 == .OK ? panel.urls : nil) }
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        if let win = webView.window, win.isVisible {
+            panel.beginSheetModal(for: win) { completionHandler($0 == .OK ? panel.urls : nil) }
+        } else {
+            panel.begin { completionHandler($0 == .OK ? panel.urls : nil) }
+        }
+    }
+    private func present(_ alert: NSAlert, for webView: WKWebView, completion: @escaping (NSApplication.ModalResponse) -> Void) {
+        if let win = webView.window ?? library, win.isVisible {
+            alert.beginSheetModal(for: win, completionHandler: completion)
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            completion(alert.runModal())
+        }
     }
     func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
         let alert = NSAlert(); alert.messageText = message; alert.addButton(withTitle: "OK")
-        alert.beginSheetModal(for: webView.window ?? library ?? NSWindow()) { _ in completionHandler() }
+        present(alert, for: webView) { _ in completionHandler() }
     }
     func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
         let alert = NSAlert(); alert.messageText = message; alert.addButton(withTitle: "OK"); alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: webView.window ?? library ?? NSWindow()) { completionHandler($0 == .alertFirstButtonReturn) }
+        present(alert, for: webView) { completionHandler($0 == .alertFirstButtonReturn) }
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.shouldPerformDownload { decisionHandler(.download); return }
+        if action.targetFrame?.isMainFrame == true, let url = action.request.url,
+           url.scheme == "http" || url.scheme == "https", !isLocal(url) {
+            NSWorkspace.shared.open(url)
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        decisionHandler(response.canShowMIMEType ? .allow : .download)
     }
 
     // ---------- downloads: the export zip, Markdown notes ----------
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    private var destinations: [ObjectIdentifier: (temp: URL, target: URL)] = [:]
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename: String, completionHandler: @escaping (URL?) -> Void) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = suggestedFilename
-        panel.begin { completionHandler($0 == .OK ? panel.url : nil) }
+        panel.begin { [weak self] response in
+            guard let self, response == .OK, let url = panel.url else { completionHandler(nil); return }
+            // WebKit requires a new path. Keep the confirmed original intact until the download succeeds.
+            let temp = url.deletingLastPathComponent().appendingPathComponent(".zotlet-\(UUID().uuidString).part")
+            self.destinations[ObjectIdentifier(download)] = (temp, url)
+            completionHandler(temp)
+        }
+    }
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = destinations.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        do {
+            let manager = FileManager.default
+            if manager.fileExists(atPath: file.target.path) {
+                _ = try manager.replaceItemAt(file.target, withItemAt: file.temp)
+            } else {
+                try manager.moveItem(at: file.temp, to: file.target)
+            }
+        } catch {
+            try? FileManager.default.removeItem(at: file.temp)
+            log("download could not be saved: \(error)")
+        }
+    }
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let file = destinations.removeValue(forKey: ObjectIdentifier(download)) {
+            try? FileManager.default.removeItem(at: file.temp)
+        }
+        log("download failed: \(error)")
     }
 }
 

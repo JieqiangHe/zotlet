@@ -109,11 +109,14 @@ public final class Picker {
             String journal = plain(j);
             String title = plain(item.get("title"));
             List<Object> search = new ArrayList<>(Arrays.asList(id, title, journal, year, item.get("DOI"), item.get("PMID")));
-            List<Object> authors = list(item.get("author"));
-            if (authors != null) for (Object n : authors) {
-                Map<String, Object> m = map(n);
-                Object given = m != null && Json.truthy(m.get("given")) ? m.get("given") : "";
-                search.add(Json.jsString(given) + " " + nameOf(n));
+            for (String role : Arrays.asList("author", "editor")) {
+                List<Object> names = list(item.get(role));
+                if (names == null) continue;
+                for (Object n : names) {
+                    Map<String, Object> m = map(n);
+                    Object given = m != null && Json.truthy(m.get("given")) ? m.get("given") : "";
+                    search.add(Json.jsString(given) + " " + nameOf(n));
+                }
             }
             search.addAll(inProjects.getOrDefault(id, new ArrayList<>()));
             String shortWho = who.isEmpty() ? (title.length() > 24 ? title.substring(0, 24) : title) : who;

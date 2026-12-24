@@ -89,7 +89,7 @@ Focus: compact UI, project-centric organization, reliable DOI import, and clean 
   (`start-java.command` / `start-java.sh` / `start-java.bat`); it bundles no Java runtime and its launcher
   calls the system `java`. The macOS Apple Silicon app `zotlet-<version>-macos-arm64.dmg` (`Zotlet.app`,
   built by `scripts/package-mac-arm64.sh`) is self-contained and bundles a minimal `jlink` runtime
-  (java.base + java.desktop). 1.3.0 decided this (the user: zip stays unbundled, `.app` bundles).
+  (java.base + java.desktop + jdk.crypto.ec). 1.3.0 decided this (the user: zip stays unbundled, `.app` bundles).
   A native Windows shell (1.4.0–1.4.4, WebView2) was removed in 1.5.0 at the user's request — it never
   worked on a real machine; Windows keeps the zip with `start-java.bat` and Word/WPS citing.
 
@@ -151,7 +151,7 @@ sh .claude/skills/zotlet-package/scripts/build-all.sh [--sync-ocrp] [--skip-test
 java -jar java/build/lib/zotlet.jar wps-install    # put the zotlet tab into WPS (office-install: Word + WPS)
 npm test                         # node:test (Node is a test tool only): end-to-end, unit and (if Playwright exists) browser tests
 # release: add a "## <version>" section to CHANGELOG.md (= the release notes), bump package.json, commit, then ./release.sh <version>
-#   (builds and tests everything, tags, publishes the four artifacts; .github/workflows/test.yml only runs the tests on CI)
+#   (builds and tests everything, tags, publishes the zip and DMG; .github/workflows/test.yml only runs the tests on CI)
 # versioning: new features -> minor (1.0.0 to 1.1.0); bug fixes and UX tweaks -> patch (1.0.0 to 1.0.1).
 # Never move a published tag or replace its asset: cut the next version (user, 2026-12-16).
 ZOTLET_SCREENSHOTS=/some/dir node --test test/ui.test.js   # save UI screenshots for review
@@ -472,8 +472,9 @@ the sandbox could not test it either), so references come in through what CNKI /
   as remembered, not downloaded from CNKI: check against a real export when the user reports one.
 - `POST /api/import-refs` `{ text, name?, projectId? }` → `{ format, added, duplicates, skipped, ids, results }`;
   `POST /api/import` (the paste box) hands text that `Refs.detect` recognises to the same code. A record
-  without DOI/PMID is a duplicate of a library item with the same title + year (only on this path; DOI/PMID
-  matching in `Store.findDuplicate` is unchanged). The page reads dropped `.txt/.enw/.net/.ris/.bib` files as
+  without DOI/PMID matches a library item or earlier import row with the same title and year.
+  `POST /api/import-csl` shares this rule. Both routes file a match under the requested topic.
+  The page reads dropped `.txt/.enw/.net/.ris/.bib` files as
   UTF-8, else GB18030 (`readText` in app.js).
 - Names: `Metadata.hanName` splits 张三 / 欧阳修 / 王小明 (2–4 Han characters, compound surnames) into family +
   given; longer Han strings stay literal (organisations). Only `Refs` uses it; `cleanName` is unchanged.
@@ -524,7 +525,8 @@ the sandbox could not test it either), so references come in through what CNKI /
   paths are never deleted.
 - **In-place PDF autosave** (1.3.0): a stored copy (`mode: copy`) is its own source of truth. ocrp keeps
   a clean `Uint8Array` copy (`zBase`) of the bytes before pdf.js may transfer the buffer (no 40 MB cap),
-  snapshots `zBase`/`zDirty` per tab, and saves through one shared `Blob` Web Worker built from the
+  snapshots the document, notes, fingerprint and edit number per save, and routes requests by ID
+  through one shared `Blob` Web Worker built from the
   inlined pdf-lib (`#mPlib`): it strips old `ocrp`/`readaside`/`miniread` annotations (or all markup
   annotations when `annOff`), clears `/Names/EmbeddedFiles` and the catalog/pages `/AF` arrays, adds
   `Highlight` annotations (`QuadPoints` computed on the main thread via `page.getViewport({scale:1})`)
@@ -536,12 +538,13 @@ the sandbox could not test it either), so references come in through what CNKI /
   copy and `keep()` for link/standalone. `POST /api/files/save-pdf?id=…` (raw PDF, 300 MB) calls
   `Attachments.overwriteCopy`: atomic `Store.writeAtomic(path, bytes, false)`, copies only (links 400),
   managed-path check, missing file 404, and deletes `<file>.pending.json`. Crash safety:
-  `window.__zotletFlush()` (used by `Zotlet.app` on quit) saves the active dirty copy tab and POSTs the
-  notes of dirty background copy tabs to `POST /api/files/pending-notes?id=…` (10 MB JSON, atomically
-  `<file>.pending.json`, copies only); `GET` returns the stored JSON or `{"notes":null}`; `pagehide` and
-  `tabClose` leave pending notes the same way. `openPdf` load precedence for a copy: pending notes
-  (baked in and the pending file removed), else the embedded `ATT` (clean), else the legacy
-  `~/.zotlet/ocrp-notes/<fp>.json` or localStorage mirror (migrated into the PDF, legacy file deleted).
+  `window.__zotletFlush()` first sends pending notes for every dirty copy, then waits for those
+  requests, the active save and any saves already in progress. `pagehide` covers all dirty copies
+  and closing a tab covers that tab. `POST /api/files/pending-notes?id=…` writes up to 10 MB
+  atomically. A matching pending file takes priority even when its note list is empty. The
+  `X-Zotlet-Revision` header orders late PDF and pending writes within the same reader session.
+  Without pending notes, `openPdf` loads the embedded `ATT`, then falls back to the legacy
+  `~/.zotlet/ocrp-notes/<fp>.json` or localStorage mirror (migrated into the PDF).
   Link tabs keep the old notes-file route (`POST /api/ocrp/notes?fp=…`) and never write the PDF.
 - `extractDOI`: XMP / document-info metadata first, else the most frequent DOI in the inflated page
   text (headers/footers repeat the article's own DOI; reference-list DOIs appear once), earliest first
@@ -697,9 +700,9 @@ the sandbox could not test it either), so references come in through what CNKI /
     from a background tab and the quit flush, `⌘S`).
   - `test/unit.test.js`: `java/test/UnitTest.java` (picker request/answer, the WPS installer and the
     document-data pieces, JSON numbers) and syntax checks of the add-in.
-  - `test/word.test.js`: Microsoft Word (see that section).
+  - `test/word.test.js` includes `test/word-win.test.ps1` with mock Word objects when PowerShell is available.
   - `test/wps.test.js`: WPS Office (see that section).
-  - `test/popup.test.js`: Java's own citation pop-up on a virtual screen (skipped without Xvfb).
+  - `test/popup.test.js` uses Xvfb or `ZOTLET_TEST_NATIVE_PICKER=1` for native macOS test windows.
   - `test/chinese.test.js`: CNKI-style files and GB/T 7714 text in, names / language / ids, the GB/T 7714
     styles out (copied from test/fixtures/styles/ into the test's ~/.zotlet/styles; built-in list asserted as
     nature, science, cell, pnas).
@@ -745,7 +748,7 @@ app that starts with the user's own Java, and cites in Word and WPS.
 - `scripts/package-mac-arm64.sh` → `dist/zotlet-<v>-macos-arm64.dmg`: probes a working `swiftc`, verifies
   an arm64 JDK, renders the iconset from `logo/zotlet.svg` with `rsvg-convert`, compiles
   `macos/ZotletApp.swift` (`swiftc -target arm64-apple-macos13.0 -O -framework Cocoa -framework WebKit`),
-  slices `Contents/Resources/jre` with `jlink --add-modules java.base,java.desktop` (`--compress zip-6` on
+  slices `Contents/Resources/jre` with `jlink --add-modules java.base,java.desktop,jdk.crypto.ec` (`--compress zip-6` on
   JDK 21+, `2` on JDK 17; `--no-jre` skips it for dev), copies the zip payload into
   `Contents/Resources/app/`, strips xattrs, ad-hoc signs (`codesign --force --deep --sign -`), verifies
   (`codesign --verify --deep --strict`) and writes the DMG with an `/Applications` symlink.
@@ -761,14 +764,14 @@ app that starts with the user's own Java, and cites in Word and WPS.
   ⌘O / ⌘F so the pages handle them. `WKUIDelegate` file/alert/confirm, `WKDownloadDelegate` → `NSSavePanel`.
   `applicationShouldTerminateAfterLastWindowClosed` is false so Word/WPS citations stay up; Dock reopen
   and the `[z]` `NSStatusItem` menu (Open Library, Open Reader, Show ~/.zotlet, View Log, Quit) bring
-  windows back. `applicationShouldTerminate` returns `.terminateLater`, evaluates
-  `window.__zotletFlush()` in both web views with a 2.5 s guard, then replies and sends SIGTERM to its
-  child JVM (only when `ownsServer`). `Info.plist` has `com.jieqianghe.zotlet`, `LSArchitecturePriority`
+  windows back. `applicationShouldTerminate` returns `.terminateLater` and awaits
+  `window.__zotletFlush()` in both web views. Completion and a five-second timeout share a single
+  reply and stop the child JVM only when `ownsServer` is true. `Info.plist` has `com.jieqianghe.zotlet`, `LSArchitecturePriority`
   arm64 and `NSAppleEventsUsageDescription` for Word automation.
 - **Releases are cut locally with `./release.sh X.Y.Z`** (the user, 2026-12-17: one command, no CI in the
   path): it checks the tree is clean, the version is in `package.json` and `CHANGELOG.md`, the tag is new,
-  runs `build-all.sh` (all four artifacts, tests included), then tags, pushes and `gh release create`s the
-  four files at once. `.github/workflows/test.yml` only runs `npm test` on `ubuntu-latest` on push/PR; it
+  runs `build-all.sh` including tests, then tags, pushes and publishes the zip and DMG together
+  with `gh release create`. `.github/workflows/test.yml` only runs `npm test` on `ubuntu-latest` on push/PR; it
   builds no installers and never publishes (the macOS runners queue for minutes).
 - Packaging runbook for people and agents: `.claude/skills/zotlet-package/SKILL.md`; `check-env.sh` checks
   the JDK/jlink arch, working `swiftc`, `codesign`/`iconutil`/`hdiutil`/`rsvg-convert`, and the ocrp

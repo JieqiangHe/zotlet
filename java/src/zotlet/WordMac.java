@@ -202,6 +202,11 @@ final class WordMac implements AutoCloseable {
         Row(String id, String code, int pos, int notePos, int note) { this.id = id; this.code = code; this.pos = pos; this.notePos = notePos; this.note = note; }
     }
 
+    private static int noteIndex(int kind, List<Object> row, int at) throws IOException {
+        if (kind == 0) return 0;
+        return at < row.size() && row.get(at) instanceof Number ? Math.max(1, number(row.get(at))) : 1;
+    }
+
     private Object getFields(String type) throws Exception {
         prepare();
         List<Row> rows = new ArrayList<>();
@@ -214,12 +219,12 @@ final class WordMac implements AutoCloseable {
             }
         } else {
             for (int kind = 0; kind < 3; kind++) for (Object value : tuple(word("zStoryFields", kind), -1, "Word fields")) {
-                List<Object> r = tuple(value, 4, "Word field");
+                List<Object> r = tuple(value, 5, "Word field");
                 String code = stripFieldCode(string(r.get(1)));
                 if (code == null) continue;
                 String id = "F" + kind + ":" + number(r.get(0));
                 fields.put(id, new Field(kind, number(r.get(0))));
-                rows.add(new Row(id, code, number(r.get(2)), kind == 0 ? 0 : number(r.get(3)), kind == 0 ? 0 : 1));
+                rows.add(new Row(id, code, number(r.get(2)), kind == 0 ? 0 : number(r.get(3)), noteIndex(kind, r, 4)));
             }
         }
         rows.sort(Comparator.comparingInt((Row r) -> r.pos).thenComparingInt(r -> r.notePos));
@@ -241,12 +246,12 @@ final class WordMac implements AutoCloseable {
         }
         List<Object> r = tuple(word("zCursor", story, start, end), -1, "Word cursor");
         if (r.isEmpty()) return null;
-        r = tuple(r, 2, "Word cursor field");
+        r = tuple(r, 3, "Word cursor field");
         String code = stripFieldCode(string(r.get(1)));
         if (code == null) return null;
         String id = "F" + story + ":" + number(r.get(0));
         field(id); codes.put(id, code);
-        return arr(id, code, story == 0 ? 0L : 1L);
+        return arr(id, code, (long) noteIndex(story, r, 2));
     }
 
     private Object insert(String type) throws Exception {
@@ -257,11 +262,12 @@ final class WordMac implements AutoCloseable {
             codes.put("B:" + name, "");
             return arr("B:" + name, "", 0L);
         }
-        int index = number(word("zInsert", story, start, end));
+        List<Object> r = tuple(word("zInsert", story, start, end), 2, "Word insertion");
+        int index = number(r.get(0));
         if (index < 1) throw new IOException("Invalid new Word field index");
         String id = "F" + story + ":" + index;
         fields.put(id, new Field(story, index)); codes.put(id, "TEMP");
-        return arr(id, "TEMP", story == 0 ? 0L : 1L);
+        return arr(id, "TEMP", (long) noteIndex(story, r, 1));
     }
 
     private void remove(String id, boolean delete) throws Exception {

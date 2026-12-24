@@ -279,14 +279,36 @@ public final class Store {
         return (List<Map<String, Object>>) (List<?>) list(snapshot().get("items"));
     }
 
+    private static String titleKey(Map<String, Object> item) {
+        String title = Picker.plain(item.get("title")).toLowerCase(java.util.Locale.ROOT).replaceAll("[\\p{P}\\p{Z}\\s]+", "");
+        Map<String, Object> issued = map(item.get("issued"));
+        List<Object> dp = issued == null ? null : list(issued.get("date-parts"));
+        List<Object> first = dp == null || dp.isEmpty() ? null : list(dp.get(0));
+        return title + "|" + (first == null || first.isEmpty() ? "" : Json.jsString(first.get(0)));
+    }
+
     /** Add normalized items; duplicates (same DOI or PMID) are reported, not added. Each result: { status, id, item }. */
     public List<Map<String, Object>> addItems(List<Map<String, Object>> newItems, String projectId) throws IOException {
+        return addItems(newItems, projectId, false);
+    }
+
+    /** File imports also match records without identifiers by title and year, under the same write lock. */
+    List<Map<String, Object>> addItems(List<Map<String, Object>> newItems, String projectId, boolean matchTitle) throws IOException {
         return mutate(d -> {
             Map<String, Object> target = projectId != null ? project(d, projectId) : null;
             Set<String> ids = usedIds(d.items);
             List<Map<String, Object>> out = new ArrayList<>();
+            Map<String, Map<String, Object>> known = new LinkedHashMap<>();
+            if (matchTitle) for (Object raw : d.items) {
+                Map<String, Object> existing = map(raw);
+                if (existing != null && existing.get("id") != null) known.putIfAbsent(titleKey(existing), existing);
+            }
+            Map<String, Object> added = map(d.state.get("added"));
+            Map<String, Object> next = null;
             for (Map<String, Object> incoming : newItems) {
-                Map<String, Object> duplicate = findDuplicate(d.items, incoming);
+                String key = matchTitle ? titleKey(incoming) : null;
+                Map<String, Object> duplicate = matchTitle && !incoming.containsKey("DOI") && !incoming.containsKey("PMID")
+                    ? known.get(key) : findDuplicate(d.items, incoming);
                 Map<String, Object> item = duplicate;
                 if (item == null) {
                     Map<String, Object> fields = new LinkedHashMap<>(incoming);
@@ -296,11 +318,11 @@ public final class Store {
                     item.putAll(fields);
                     ids.add((String) item.get("id"));
                     d.items.add(item);
-                    Map<String, Object> added = map(d.state.get("added"));
-                    Map<String, Object> next = added == null ? new LinkedHashMap<>() : new LinkedHashMap<>(added);
+                    if (next == null) next = added == null ? new LinkedHashMap<>() : new LinkedHashMap<>(added);
                     next.put((String) item.get("id"), isoTime(now.get()));
                     d.state.put("added", next);
                 }
+                if (matchTitle) known.putIfAbsent(key, item);
                 String id = Json.jsString(item.get("id"));
                 if (target != null && !list(target.get("itemIds")).contains(id)) list(target.get("itemIds")).add(id);
                 out.add(Json.obj("status", duplicate != null ? "duplicate" : "added", "id", id, "item", item));

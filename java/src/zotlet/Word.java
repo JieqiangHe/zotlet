@@ -256,7 +256,7 @@ public final class Word {
         boolean refused = message.contains("did not allow") || message.contains("-1743") || message.contains("Not authorized");
         if (refused) {
             return new String[]{"zotlet is not allowed to control Microsoft Word",
-                "Open System Settings \u2192 Privacy & Security \u2192 Automation, switch on Microsoft Word for Terminal (or the application zotlet was started from), "
+                "Open System Settings \u2192 Privacy & Security \u2192 Automation, switch on Microsoft Word for zotlet (or Terminal, if you started zotlet there), "
                 + "then click the button in Word again."};
         }
         return new String[]{"zotlet could not finish \"" + command + "\" in Word", message + "\n\nDetails are in the file word.log in the folder .zotlet of your home folder."};
@@ -271,26 +271,79 @@ public final class Word {
         } catch (IOException e) { /* only a log */ }
     }
 
-    /** Windows: a helper that keeps the ZoteroMessageWindow open and runs each button press. */
-    static Helper startWindows(Path wordDir, Path dataDir, Integration.Ctx ctx, Consumer<String> log, Consumer<String> warn) {
-        Helper[] holder = new Helper[1];
+    /** The helper owns the Windows message window. Restore the listener once after an unexpected
+     * exit, otherwise even the next button press cannot reach Java. Never replay a document edit. */
+    static final class Windows implements AutoCloseable {
+        private final Path wordDir, dataDir;
+        private final Integration.Ctx ctx;
+        private final Consumer<String> log, warn;
+        private Helper current;
+        private boolean stopped, retried;
+
+        Windows(Path wordDir, Path dataDir, Integration.Ctx ctx, Consumer<String> log, Consumer<String> warn) {
+            this.wordDir = wordDir; this.dataDir = dataDir; this.ctx = ctx; this.log = log; this.warn = warn;
+        }
+
+        synchronized boolean alive() { return current != null && current.alive(); }
+
+        synchronized Helper connect() throws IOException {
+            if (stopped) throw new IOException("Word integration has stopped");
+            if (alive()) return current;
+            Helper helper = new Helper(helperCommand(wordDir), helperEnv(dataDir), this::event, log);
+            current = helper;
+            helper.process.onExit().thenRunAsync(() -> restart(helper));
+            Map<String, Object> ready = helper.awaitReady(30000);
+            if (ready.get("warning") != null) warn.accept("Word citations: " + Json.jsString(ready.get("warning")));
+            return helper;
+        }
+
+        private synchronized void restart(Helper exited) {
+            if (stopped || current != exited || retried) return;
+            retried = true;
+            appendLog(dataDir, "zotlet: Word helper exited, restarting the listener");
+            try { connect(); }
+            catch (IOException e) {
+                appendLog(dataDir, "zotlet: " + e.getMessage());
+                warn.accept("Word citations are off: " + e.getMessage());
+            }
+        }
+
+        private void event(Map<String, Object> event) {
+            if (!"command".equals(event.get("event"))) return;
+            String command = Json.jsString(event.get("command"));
+            String document = event.get("document") == null ? "" : Json.jsString(event.get("document"));
+            enqueue(command, log, () -> {
+                try {
+                    Helper helper = connect();
+                    synchronized (this) { retried = false; }
+                    String result = run(command, document, helper::call, ctx);
+                    log.accept(Text.padEnd("Word " + command, 20) + " " + result);
+                    if (result.startsWith("error:")) appendLog(dataDir, "zotlet: " + command + " " + result);
+                } catch (Throwable e) {
+                    log.accept("Word error: " + e.getMessage());
+                    appendLog(dataDir, "zotlet: " + command + " failed: " + e.getMessage());
+                    String[] alert = failure(command, String.valueOf(e.getMessage()));
+                    Picker.alert(alert[0], alert[1]);
+                }
+            });
+        }
+
+        @Override public synchronized void close() {
+            stopped = true;
+            if (current != null) current.close();
+        }
+    }
+
+    static Windows startWindows(Path wordDir, Path dataDir, Integration.Ctx ctx, Consumer<String> log, Consumer<String> warn) {
+        Windows windows = new Windows(wordDir, dataDir, ctx, log, warn);
         try {
-            holder[0] = new Helper(helperCommand(wordDir), helperEnv(dataDir), (event) -> {
-                if (!"command".equals(event.get("event"))) return;
-                String command = Json.jsString(event.get("command"));
-                String document = event.get("document") == null ? "" : Json.jsString(event.get("document"));
-                enqueue(command, log, () -> {
-                    try { log.accept(Text.padEnd("Word " + command, 20) + " " + run(command, document, holder[0]::call, ctx)); }
-                    catch (Throwable e) { log.accept("Word error: " + e.getMessage()); }
-                });
-            }, log);
+            windows.connect();
+            return windows;
         } catch (IOException e) {
+            appendLog(dataDir, "zotlet: Windows Word helper failed: " + e.getMessage());
             warn.accept("Word citations are off: PowerShell could not be started (" + e.getMessage() + ").");
             return null;
         }
-        Map<String, Object> ready = holder[0].awaitReady(30000);
-        if (ready.get("warning") != null) warn.accept("Word citations: " + Json.jsString(ready.get("warning")));
-        return holder[0];
     }
 
     // ---------- installing the Zotero template into Word ----------

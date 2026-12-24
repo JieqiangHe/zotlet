@@ -2,6 +2,9 @@ package zotlet;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.ArrayList;
@@ -12,8 +15,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.zip.CRC32;
-import java.util.zip.Deflater;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static zotlet.Json.list;
 import static zotlet.Json.map;
@@ -282,46 +285,44 @@ public final class Export {
 
     // ---------- zip ----------
 
-    /** A minimal zip writer (deflate, UTF-8 names), same layout as the Node version. */
-    public static byte[] zip(List<Object[]> files) {
-        java.time.LocalDateTime date = java.time.LocalDateTime.now();
-        int time = (date.getHour() << 11) | (date.getMinute() << 5) | (date.getSecond() >> 1);
-        int day = ((date.getYear() - 1980) << 9) | (date.getMonthValue() << 5) | date.getDayOfMonth();
-        ByteArrayOutputStream out = new ByteArrayOutputStream(), central = new ByteArrayOutputStream();
-        int offset = 0;
-        for (Object[] f : files) {
-            byte[] data = f[1] instanceof byte[] ? (byte[]) f[1] : utf8((String) f[1]);
-            byte[] name = utf8((String) f[0]);
-            Deflater deflater = new Deflater(Deflater.DEFAULT_COMPRESSION, true);
-            deflater.setInput(data);
-            deflater.finish();
-            ByteArrayOutputStream packedOut = new ByteArrayOutputStream();
-            byte[] buf = new byte[65536];
-            while (!deflater.finished()) packedOut.write(buf, 0, deflater.deflate(buf));
-            deflater.end();
-            byte[] packed = packedOut.toByteArray();
-            CRC32 crc = new CRC32();
-            crc.update(data);
-            int c = (int) crc.getValue();
-            le32(out, 0x04034b50); le16(out, 20); le16(out, 0x0800); le16(out, 8); le16(out, time); le16(out, day);
-            le32(out, c); le32(out, packed.length); le32(out, data.length); le16(out, name.length); le16(out, 0);
-            out.write(name, 0, name.length);
-            out.write(packed, 0, packed.length);
-            le32(central, 0x02014b50); le16(central, 20); le16(central, 20); le16(central, 0x0800); le16(central, 8);
-            le16(central, time); le16(central, day); le32(central, c); le32(central, packed.length); le32(central, data.length);
-            le16(central, name.length); le16(central, 0); le16(central, 0); le16(central, 0); le16(central, 0); le32(central, 0); le32(central, offset);
-            central.write(name, 0, name.length);
-            offset += 30 + name.length + packed.length;
-        }
-        byte[] dir = central.toByteArray();
-        out.write(dir, 0, dir.length);
-        le32(out, 0x06054b50); le16(out, 0); le16(out, 0); le16(out, files.size()); le16(out, files.size());
-        le32(out, dir.length); le32(out, offset); le16(out, 0);
-        return out.toByteArray();
+    private static final long ZIP_LIMIT = Math.min(0xffffffffL, Integer.MAX_VALUE - 8L);
+
+    private static UserError tooLarge() {
+        return new UserError("This export is too large for a single zip. Export by topic or without PDFs.", 413);
     }
 
-    private static void le16(ByteArrayOutputStream o, int v) { o.write(v & 0xff); o.write((v >>> 8) & 0xff); }
-    private static void le32(ByteArrayOutputStream o, int v) { le16(o, v & 0xffff); le16(o, (v >>> 16) & 0xffff); }
+    /** Count compressed data, headers and the central directory before writing each chunk. */
+    private static final class LimitedOutput extends java.io.FilterOutputStream {
+        private final long limit;
+        private long offset;
+        LimitedOutput(OutputStream out) {
+            super(out);
+            // Leave room for buffer growth and the final array when a caller needs a byte[].
+            limit = out instanceof ByteArrayOutputStream ? Math.min(ZIP_LIMIT, Runtime.getRuntime().maxMemory() / 4) : ZIP_LIMIT;
+        }
+        private void reserve(int n) {
+            if (n > limit - offset) throw tooLarge();
+            offset += n;
+        }
+        @Override public void write(int b) throws IOException { reserve(1); out.write(b); }
+        @Override public void write(byte[] b, int start, int n) throws IOException { reserve(n); out.write(b, start, n); }
+    }
+
+    private static void entry(ZipOutputStream zip, String name, byte[] bytes) throws IOException {
+        if (utf8(name).length > 65535) throw tooLarge();
+        zip.putNextEntry(new ZipEntry(name));
+        zip.write(bytes);
+        zip.closeEntry();
+    }
+
+    public static byte[] zip(List<Object[]> files) {
+        if (files.size() > 65535) throw tooLarge();
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(new LimitedOutput(out))) {
+            for (Object[] f : files) entry(zip, (String) f[0], f[1] instanceof byte[] ? (byte[]) f[1] : utf8((String) f[1]));
+        } catch (IOException e) { throw new UncheckedIOException(e); }
+        return out.toByteArray();
+    }
 
     private static String readme(String name, int n, List<String> pdfNotes) {
         String base = (name + " — " + n + " reference" + (n == 1 ? "" : "s") + " exported from zotlet\n\n"
@@ -356,29 +357,46 @@ public final class Export {
     }
 
     public static byte[] toZip(List<Map<String, Object>> items, String name, List<Attachments.PdfEntry> pdfs) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try { writeZip(out, items, name, pdfs); }
+        catch (IOException e) { throw new UncheckedIOException(e); }
+        return out.toByteArray();
+    }
+
+    /** Stream one PDF at a time into the JDK deflater, retaining only names and README lines. */
+    static void writeZip(OutputStream out, List<Map<String, Object>> items, String name, List<Attachments.PdfEntry> pdfs) throws IOException {
         if (name == null) name = "references";
-        List<Object[]> files = new ArrayList<>();
-        files.add(new Object[]{name + ".ris", toRIS(items)});
-        files.add(new Object[]{name + ".json", toCSLJSON(items)});
-        files.add(new Object[]{name + ".bib", toBibTeX(items)});
-        List<String> notes = null;
-        if (pdfs != null) {
-            notes = new ArrayList<>();
+        try (ZipOutputStream zip = new ZipOutputStream(new LimitedOutput(out))) {
+            entry(zip, name + ".ris", utf8(toRIS(items)));
+            entry(zip, name + ".json", utf8(toCSLJSON(items)));
+            entry(zip, name + ".bib", utf8(toBibTeX(items)));
+            List<String> notes = pdfs == null ? null : new ArrayList<>();
             Set<String> used = new HashSet<>();
-            for (Attachments.PdfEntry entry : pdfs) {
-                if (entry.bytes != null && entry.problem == null) {
-                    String path = pdfEntryName(entry, used);
-                    files.add(new Object[]{path, entry.bytes});
-                    String kind = "link".equals(entry.mode) ? "linked original" : "stored copy";
-                    notes.add("included: " + path + " (" + kind + " \"" + entry.filename + "\")");
-                } else {
-                    String why = entry.problem == null || entry.problem.isEmpty() ? "not included" : entry.problem;
-                    String where = entry.source == null || entry.source.isEmpty() ? "" : ": " + entry.source;
-                    notes.add("missing: \"" + entry.filename + "\" (" + why + where + ")");
+            byte[] buffer = new byte[65536];
+            if (pdfs != null) for (Attachments.PdfEntry pdf : pdfs) {
+                InputStream input;
+                try { input = pdf.open(); }
+                catch (IOException e) {
+                    String where = pdf.source.isEmpty() ? "" : ": " + pdf.source;
+                    notes.add("missing: \"" + pdf.filename + "\" (" + e.getMessage() + where + ")");
+                    continue;
+                }
+                try (InputStream in = input) {
+                    if (used.size() >= 65535 - 4) throw tooLarge();
+                    String path = pdfEntryName(pdf, used);
+                    zip.putNextEntry(new ZipEntry(path));
+                    long size = 0;
+                    for (int n; (n = in.read(buffer)) != -1;) {
+                        size += n;
+                        if (size > Attachments.MAX_PDF_BYTES) throw tooLarge();
+                        zip.write(buffer, 0, n);
+                    }
+                    zip.closeEntry();
+                    String kind = "link".equals(pdf.mode) ? "linked original" : "stored copy";
+                    notes.add("included: " + path + " (" + kind + " \"" + pdf.filename + "\")");
                 }
             }
+            entry(zip, "README.txt", utf8(readme(name, items.size(), notes)));
         }
-        files.add(new Object[]{"README.txt", readme(name, items.size(), notes)});
-        return zip(files);
     }
 }

@@ -78,11 +78,11 @@ const methods = {
     chunks.forEach((chunk, i) => { doc.props[`${key}_${i + 1}`] = chunk })
   },
   zStoryFields: (kind) => doc.fields.filter((f) => f.story === kind && f.code !== null)
-    .map((f, i) => [i + 1, ` ADDIN ZOTERO_${f.code} `, f.pos, f.pos]),
+    .map((f, i) => [i + 1, ` ADDIN ZOTERO_${f.code} `, f.pos, f.pos, f.noteIndex || 0]),
   zCursor: () => [],
   zInsert: (kind, start, end) => {
     doc.fields.push({ story: kind, code: 'TEMP', text: '{Citation}', pos: start, end, insertedIn: documentName })
-    return doc.fields.filter((f) => f.story === kind && f.code !== null).length
+    return [doc.fields.filter((f) => f.story === kind && f.code !== null).length, kind ? 1 : 0]
   },
   zSetCode: (kind, index, code) => { field(kind, index).code = code.slice(' ADDIN ZOTERO_'.length, -1) },
   zSetText: (kind, index, mark, text, rich, bibliography) => {

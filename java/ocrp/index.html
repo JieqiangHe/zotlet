@@ -385,7 +385,7 @@ const sched=()=>nRaf||(nRaf=requestAnimationFrame(frame)),ro=new ResizeObserver(
   act=o=>{nAct=o;N.forEach(x=>x.el.classList.toggle('on',x===o));V.querySelectorAll('.hl').forEach(h=>h.classList.toggle('on',h.o===o));sched()},
   pick=o=>{if(o===nAct)return;act(o);(o.w<SC.scrollTop+40||o.w>SC.scrollTop+SC.clientHeight-140)&&(SC.scrollTop=Math.max(0,o.w-SC.clientHeight*.35))},  // activate; scroll the passage into view when off-screen
   fade=e=>{e.classList.add('out');setTimeout(()=>e.remove(),RM.matches?0:180)},
-  kill=o=>{if(!N.includes(o))return;o.ac.abort();o.qc?.abort();fade(o.el);N.splice(N.indexOf(o),1);hlAll();act(nAct===o?N.at(-1)||null:nAct);!N.length&&pdf&&(col(),fit());nsave();zDirty=true;zQueue()},
+  kill=o=>{if(!N.includes(o))return;o.ac.abort();o.qc?.abort();fade(o.el);N.splice(N.indexOf(o),1);hlAll();act(nAct===o?N.at(-1)||null:nAct);!N.length&&pdf&&(col(),fit());nsave();zChanged()},
   clr=()=>{N.forEach(o=>{o.ac.abort();o.qc?.abort();fade(o.el)});N.length=0;hlAll();act(null);pdf&&(col(),fit())};
 // ---------- the notes map (M): an overview of every card in the paper, in a corner panel ----------
 const OV=$('mOv'),OVL=$('mOvL'),OVH=$('mOvH');
@@ -500,11 +500,7 @@ async function translate(t,rs,sv,existing){
     bad&&o.ia.append(ibtn('retry','Translate again',()=>translate(t,rs,null,o)));
     o.ia.append(ibtn('x','Remove',()=>kill(o)));
     if(o.out&&!o.cv)chatUI(o,sv?.chat);
-    if(!sv){
-      if(N.includes(o))nsave();
-      else{const tab=TABS.find(tab=>tab.notes?.includes(o));if(tab)nsaveTab(tab.pdfName,fprOf(tab.pdf),tab.notes)}
-      zDirty=true,zQueue();
-    }
+    if(!sv)noteChanged(o)
   }
 }
 // comment(t,rs,sv): a note of your own on the selection; an empty one goes away when it loses focus
@@ -517,7 +513,7 @@ function pasteShot(o,e,refresh){
     im.onload=()=>{const k=Math.min(1,1400/Math.max(im.width,im.height)),c=el('canvas');
       c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);
       c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-      o.img=c.toDataURL('image/jpeg',.82);refresh();nsave();zDirty=true;zQueue()};
+      o.img=c.toDataURL('image/jpeg',.82);refresh();noteChanged(o)};
     im.src=r.result};
   r.readAsDataURL(f)}
 
@@ -527,10 +523,10 @@ function comment(t,rs,sv){
   o.md.textContent=o.d;e.rows=2;e.placeholder='Write a comment…';e.value=o.out;e.spellcheck=false;it.append(e);
   const pic=el('img','cm');let imgOn=0;
   const showPic=()=>{o.img?(pic.src=o.img,imgOn||(it.append(pic),imgOn=1)):imgOn&&(pic.remove(),imgOn=0)};
-  pic.title='Click to remove the picture';pic.onclick=ev=>{ev.stopPropagation();o.img='';showPic();nsave();zDirty=true;zQueue()};
+  pic.title='Click to remove the picture';pic.onclick=ev=>{ev.stopPropagation();o.img='';showPic();noteChanged(o)};
   o.img&&(it.append(pic),imgOn=1);
   e.onpaste=ev=>pasteShot(o,ev,()=>{showPic();fit()});
-  e.oninput=()=>{o.out=e.value;fit();clearTimeout(o.sT);o.sT=setTimeout(nsave,400);zDirty=true;zQueue()};
+  e.oninput=()=>{o.out=e.value;fit();clearTimeout(o.sT);o.sT=setTimeout(()=>saveNoteMirror(o),400);zChanged()};
   e.onblur=()=>setTimeout(()=>o.out.trim()||o.img||kill(o),150);
   e.onkeydown=k=>{k.key==='Escape'&&e.blur()};
   o.ia.append(ibtn('copy','Copy the comment',()=>copy(o.out)),ibtn('x','Remove',()=>kill(o)));
@@ -569,7 +565,7 @@ async function chat(o,s,go,lb){  // lb: a preset's short label, shown and kept i
     ...o.chat.flatMap(([q,a])=>[{role:'user',content:q},{role:'assistant',content:a}]),{role:'user',content:s}];
   try{await ask(MODEL,msgs,o.qc,{think:()=>{},text:x=>{acc=x;wt.hidden=true;tx.textContent=x}});if(!acc)throw Error('Empty reply')}
   catch(e){wt.hidden=true;if(e.name==='AbortError'){acc||(r.classList.add('dim'),tx.textContent='Stopped')}else{r.classList.add('er');tx.textContent='✖ '+e.message;acc=''}}
-  finally{o.qc=null;go.innerHTML=svg('up');go.title='Ask (Enter)';if(acc){o.chat.push([lb||s,acc]);nsave();zDirty=true;zQueue()}}}
+  finally{o.qc=null;go.innerHTML=svg('up');go.title='Ask (Enter)';if(acc){o.chat.push([lb||s,acc]);noteChanged(o)}}}
 NS.addEventListener('wheel',e=>{const a=e.target.closest('.a,.ce,textarea');if(a&&a.scrollHeight>a.clientHeight||e.ctrlKey)return;e.preventDefault();SC.scrollTop+=e.deltaMode?e.deltaY*16:e.deltaY},{passive:false});
 V.addEventListener('click',e=>{const p=e.target.closest('.page');if(!p||!getSelection().isCollapsed)return;
   const b=p.getBoundingClientRect(),n=+p.dataset.n,x=(e.clientX-b.left)/scale,y=(e.clientY-b.top)/scale,
@@ -585,11 +581,11 @@ const fpr=()=>pdf?.fingerprints?.[0]||'',
   nmap=o=>({k:o.k,t:o.t,rs:o.rs,fy:o.fy,out:o.out,m:o.m,d:o.d,...(o.img&&{img:o.img}),...(o.chat.length&&{chat:o.chat})}),
   has=o=>o.out?.trim()||o.img||o.chat?.length,  // a note worth keeping: text, a picture or a conversation
   ndata=()=>({ocrp:1,pdf:pdfName,fp:fpr(),notes:N.filter(has).map(nmap)}),
-  nsaveTab=(nm,fp,ns)=>{if(!fp)return;const k=ns.filter(has);
+  nsaveTab=(nm,fp,ns,mode=zotMode)=>{if(!fp)return;const k=ns.filter(has);
     const dump=drop=>JSON.stringify({ocrp:1,pdf:nm,fp,notes:k.map(o=>drop&&o.img?{...nmap(o),img:void 0}:nmap(o))});
     try{if(!k.length)localStorage.removeItem('mrdN:'+fp);else{let s=dump(0);if(s.length>35e5){s=dump(1);k.some(o=>o.img)&&warn('Pictures were left out of the autosave because the notes are too large. Press N to export all notes as Markdown.')}localStorage['mrdN:'+fp]=s}}
     catch(err){warn('Browser storage is full. Notes could not be saved. Press N to export them as Markdown.')}
-    if(zTok&&fp&&zotMode!=='copy'){clearTimeout(zNoteT[fp]);zNoteT[fp]=setTimeout(()=>{fetch('/api/ocrp/notes?fp='+encodeURIComponent(fp),{method:'POST',headers:{'Content-Type':'application/json','X-Zotlet-Token':zTok},body:JSON.stringify({ocrp:1,pdf:nm,fp,notes:k.map(nmap)})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status)}).catch(e=>warn('Notes were not saved to zotlet: '+e.message))},250)}},
+    if(zTok&&fp&&mode!=='copy'){clearTimeout(zNoteT[fp]);zNoteT[fp]=setTimeout(()=>{fetch('/api/ocrp/notes?fp='+encodeURIComponent(fp),{method:'POST',headers:zHdr(),body:JSON.stringify({ocrp:1,pdf:nm,fp,notes:k.map(nmap)})}).then(r=>{if(!r.ok)throw Error('HTTP '+r.status)}).catch(e=>warn('Notes were not saved to zotlet: '+e.message))},250)}},
   nsave=()=>nsaveTab(pdfName,fpr(),N),
   nload=d=>{clr();for(const n of d?.notes||[])n?.t&&(n.out||n.img||n.chat?.length)&&(n.k==='c'?comment(n.t,n.rs||null,n):n.k==='a'?askN(n.t,n.rs||null,n):translate(n.t,n.rs||null,n));act(null);return N.length};
 // keep(blob,name,mime,ext,re): Chrome/Edge save dialog in the PDF's folder (re: remember the handle, so Save rewrites the same file), else a download
@@ -597,7 +593,7 @@ async function keep(b,nm,mime,ext,re){
   if(window.showSaveFilePicker)try{let h=re&&jsH;h||=await showSaveFilePicker({suggestedName:nm,startIn:pdfH||'documents',types:[{description:nm,accept:{[mime]:[ext]}}]});re&&(jsH=h);
     const w=await h.createWritable();await w.write(b);await w.close();msg('Saved '+h.name);return true}
   catch(e){re&&(jsH=null);msg(e.name==='AbortError'?'':'Could not save: '+e.message);return false}
-  const a=el('a');a.href=URL.createObjectURL(b);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3);
+  const a=el('a');a.href=URL.createObjectURL(b);a.download=nm;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),6e4);
   msg('Downloaded '+nm);return true}
 // nmd(): the notes as a Markdown file, page by page — the passage as a quote, then the translation or the comment, then the questions
 async function nmd(){
@@ -628,38 +624,33 @@ async function nmd(){
 const ATT='ocrp-notes.json',AT0='readaside-notes.json',AT1='miniread-notes.json',AU=['miniread','readaside','ocrp'],MK=new Set('Text FreeText Line Square Circle Polygon PolyLine Highlight Underline Squiggly StrikeOut Stamp Caret Ink Popup FileAttachment Sound Redact'.split(' ')),
   plib=()=>{if(!window.PDFLib){const x=el('script');x.textContent=$('mPlib').textContent;document.head.append(x)}};
 async function npdf(){
-  if(!pdf)return msg('Open a PDF first');const d=ndata();if(!d.notes.length&&!annOff&&!zotId)return msg('No notes to save');
+  if(!pdf)return msg('Open a PDF first');
   if(zTok&&zotId&&zotMode==='copy')return zSave(zotId,true);  // in place, in the worker (the same bytes as the autosave)
-  if(!d.notes.length&&!annOff)return msg('No notes to save');
+  const source=pdf,hideMarkup=annOff,d=zTok&&zotId?structuredClone(ndata()):ndata();
+  if(!d.notes.length&&!hideMarkup)return msg('No notes to save');
   msg('Building the PDF…');
-  try{plib();const{PDFDocument,PDFHexString,PDFName}=PDFLib,doc=await PDFDocument.load(await pdf.getData(),{ignoreEncryption:true}),P=doc.getPages(),T=x=>PDFHexString.fromText(x),K=x=>PDFName.of(x);
+  try{plib();const{PDFDocument,PDFHexString,PDFName}=PDFLib,doc=await PDFDocument.load(await source.getData(),{ignoreEncryption:true}),P=doc.getPages(),T=x=>PDFHexString.fromText(x),K=x=>PDFName.of(x);
     const nm=x=>{const v=x?.encodedName??String(x??'');return v.startsWith('/')?v.slice(1):v};  // PDFName → its text
     for(const g of P){const A=g.node.Annots();if(A)for(let i=A.size()-1;i>=0;i--){const a=A.lookup(i);
-      (AU.includes(a?.get?.(K('T'))?.decodeText?.())||annOff&&MK.has(nm(a?.get?.(K('Subtype')))))&&A.remove(i)}}
+      (AU.includes(a?.get?.(K('T'))?.decodeText?.())||hideMarkup&&MK.has(nm(a?.get?.(K('Subtype')))))&&A.remove(i)}}
     const ar=doc.catalog.lookup(K('Names'))?.lookup?.(K('EmbeddedFiles'))?.lookup?.(K('Names'));
     if(ar)for(let i=ar.size()-2;i>=0;i-=2)[ATT,AT0,AT1].includes(ar.lookup(i)?.decodeText?.())&&(ar.remove(i+1),ar.remove(i));
     for(const o of d.notes)for(const n of new Set((o.rs||[]).map(r=>r[0]))){
-      const vp=(await pdf.getPage(n)).getViewport({scale:1}),q=[];
+      const vp=(await source.getPage(n)).getViewport({scale:1}),q=[];
       for(const r of o.rs)r[0]===n&&[[r[1],r[2]],[r[1]+r[3],r[2]],[r[1],r[2]+r[4]],[r[1]+r[3],r[2]+r[4]]].forEach(([x,y])=>q.push(...vp.convertToPdfPoint(x,y)));
       const xs=q.filter((_,i)=>!(i%2)),ys=q.filter((_,i)=>i%2),c=o.k==='c';
       P[n-1].node.addAnnot(doc.context.register(doc.context.obj({Type:'Annot',Subtype:'Highlight',F:4,Rect:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
         QuadPoints:q,C:c?[.10,.45,.91]:[.96,.65,0],CA:c?.35:.6,T:T('ocrp'),Contents:T((o.out+(o.chat||[]).map(([a,b])=>'\n\nQ: '+a+'\nA: '+b).join('')).trim())})))}
     d.notes.length&&await doc.attach(new TextEncoder().encode(JSON.stringify(d)),ATT,{mimeType:'application/json',description:'ocrp notes'});
     const bytes=await doc.save();
-    if(zTok&&zotId&&zotMode==='copy'){
-      try{const r=await fetch('/api/files/save-pdf?id='+encodeURIComponent(zotId),{method:'POST',headers:{'X-Zotlet-Token':zTok,'Content-Type':'application/pdf'},body:bytes});
-        if(!r.ok){let m='';try{m=(await r.json()).error||''}catch(_){};throw Error(m||r.statusText)}
-        return}
-      catch(e){warn('Could not save to zotlet: '+e.message+'. Saving a copy instead.')}
-    }
-    await keep(new Blob([bytes],{type:'application/pdf'}),pdfName.replace(/\.pdf$/i,'')+'.ocrp.pdf','application/pdf','.pdf')
+    await keep(new Blob([bytes],{type:'application/pdf'}),d.pdf.replace(/\.pdf$/i,'')+'.ocrp.pdf','application/pdf','.pdf')
   }catch(e){msg('Could not build the PDF: '+e.message)}}
 // clrAll(): one click clears every note and highlight and hides the PDF's own annotations; Undo (status bar) for 10 s
 let undoD=null,undoT=0;
 function clrAll(){const d=ndata();if(!d.notes.length&&!N.length&&(annOff||!annN))return msg('Nothing to clear');
-  undoD={d,a:annOff};const n=N.length,h=!annOff&&annN;clr();annHide(1);nsave();zDirty=true;zQueue();
+  undoD={d,a:annOff};const n=N.length,h=!annOff&&annN;clr();annHide(1);nsave();zChanged();
   msg('Cleared '+n+' notes'+(h?' and '+h+' PDF annotations':'')+(h?' — Save PDF writes a copy without them':''));$('mUndo').hidden=false;clearTimeout(undoT);undoT=setTimeout(()=>$('mUndo').hidden=true,1e4)}
-$('mUndo').onclick=()=>{if(!undoD)return;nload(undoD.d);nsave();annHide(undoD.a);undoD=null;$('mUndo').hidden=true;msg('Restored');zDirty=true;zQueue()};
+$('mUndo').onclick=()=>{if(!undoD)return;nload(undoD.d);nsave();annHide(undoD.a);undoD=null;$('mUndo').hidden=true;msg('Restored');zChanged()};
 // openFiles(files,handles): a PDF and/or its .ocrp.json, from Open…, the file picker or a drop
 async function openFiles(fs,hs=[]){
   const i=fs.findIndex(f=>f.type==='application/pdf'||/\.pdf$/i.test(f.name)),j=fs.findIndex(f=>/\.json$/i.test(f.name));
@@ -669,30 +660,32 @@ async function openFiles(fs,hs=[]){
   try{d=JSON.parse(await fs[j].text())}catch(e){return msg('Cannot read '+fs[j].name+': '+e.message)}
   if(!d?.ocrp&&!d?.readaside&&!d?.miniread)return msg(fs[j].name+' is not an ocrp notes file');
   if(!pdf)return msg('Open '+(d.pdf||'the PDF')+' first, then its notes');
-  jsH=hs[j]||null;const n=nload(d);nsave();
+  jsH=hs[j]||null;const n=nload(d);nsave();zChanged();
   msg('Restored '+n+' notes from '+fs[j].name+(d.fp&&d.fp!==fpr()?' — they were saved for '+(d.pdf||'another PDF')+', so positions may be off':''))}
 
 // ---------- document tabs (svguest-style): the active pdf lives in the globals, background tabs hold snapshots; the strip shows from two ----------
 const TMAX=10,TABS=[{}];let TI=0,lightMode=false;  // shorter draw margin above 60 MB
 const fprOf=p=>p?.fingerprints?.[0]||'',tabNm=i=>(i===TI?pdfName:TABS[i].pdfName)||'';
-function tabHold(){TABS[TI]={pdf,pdfName,pdfH,jsH,scale,annOff,annN,curN,zr,st:SC.scrollTop,bk:BK,notes:N.slice(),act:nAct,light:lightMode,zotId,zotMode,zBase,zDirty};
+function tabView(i){return i===TI?{pdf,pdfName,annOff,notes:N,zotId,zotMode,zBase,zDirty,zFp}:TABS[i]}
+function tabHold(){if(zotId)clearTimeout(zNoteT['pdf:'+zotId]);TABS[TI]={pdf,pdfName,pdfH,jsH,scale,annOff,annN,curN,zr,st:SC.scrollTop,bk:BK,notes:N.slice(),act:nAct,light:lightMode,zotId,zotMode,zBase,zDirty,zFp};
   clearPages();clearThumbs();N.forEach(o=>ro.unobserve(o.el));NS.replaceChildren();N.length=0;nAct=null;LK.replaceChildren();
   clearTimeout(autoT);selA=null;mqLast=null;lastSel='';
   $('mUndo').hidden=true;undoD=null;clearTimeout(undoT);selHide();nLast=null;pkOff()}
-function tabShow(i){const t=TABS[TI=i]||{};lightMode=!!t.light;({pdf,pdfName,pdfH,jsH,scale,annOff,annN,curN,zotId,zotMode,zBase,zDirty}=t);
+function tabShow(i){const t=TABS[TI=i]||{};lightMode=!!t.light;({pdf,pdfName,pdfH,jsH,scale,annOff,annN,curN,zotId,zotMode,zBase,zDirty,zFp}=t);
   pdf=pdf||null;pdfName=pdfName||'';scale=scale||1;annOff=!!annOff;annN=annN||0;curN=curN||1;zotId=zotId||'';zotMode=zotMode||'';zDirty=!!zDirty;zBase=zBase||null;TABS[i]={};BK=t.bk||[];
   N.length=0;for(const o of t.notes||[])o.el.classList.remove('out'),N.push(o),NS.append(o.el),ro.observe(o.el),o.y=null;act(N.includes(t.act)?t.act:null);
-  col();zr=t.zr||1;zDirty&&zQueue();  // a background tab that changed while away saves now that it is in front
+  col();zr=t.zr||1;zDirty&&zQueue(zotId);  // a background tab that changed while away saves now that it is in front
   document.title=pdf?'ocrp — '+pdfName:'ocrp';document.body.classList.toggle('pdf',!!pdf);
   selHide();hintOff();fClose();fc.clear();$('mOv').hidden=true;
   const doc=pdf;if(doc){refit(zr).then(()=>{if(pdf===doc){col();sched();SC.scrollTop=t.st||0}}).catch(()=>{});TH()&&buildThumbs().catch(()=>{})}
   tabUI();sched()}
 function tabGo(i){if(i===TI||!TABS[i])return;tabHold();tabShow(i)}
-function tabClose(i){const nm=i===TI?pdfName:TABS[i].pdfName||'',ns=i===TI?N.slice():TABS[i].notes||[],dp=i===TI?pdf:TABS[i].pdf;
-  if(zTok&&zotMode==='copy'&&(i===TI?zDirty:TABS[i].zDirty))zFlushPending(i===TI?zotId:TABS[i].zotId,i===TI?ns:TABS[i].notes,i===TI?nm:TABS[i].pdfName);
-  nsaveTab(nm,fprOf(dp),ns);ns.forEach(o=>{o.ac.abort();o.qc?.abort()});if(dp)closeDocument(dp);
+function tabClose(i){const t=tabView(i),nm=t.pdfName||'',ns=t.notes||[],dp=t.pdf;
+  if(t.zotId)clearTimeout(zNoteT['pdf:'+t.zotId]);
+  zProtect(t);
+  nsaveTab(nm,t.zFp||fprOf(dp),ns,t.zotMode);ns.forEach(o=>{o.ac.abort();o.qc?.abort()});if(dp)closeDocument(dp);
   if(TABS.length<2){tabHold();fc.clear();fClose();
-    pdf=null;pdfName='';pdfH=jsH=null;annOff=false;annN=0;curN=1;scale=1;zr=1;zotId='';zotMode='';zBase=null;zDirty=false;document.title='ocrp';document.body.classList.remove('pdf');col();LK.innerHTML='';
+    pdf=null;pdfName='';pdfH=jsH=null;annOff=false;annN=0;curN=1;scale=1;zr=1;zotId='';zotMode='';zBase=null;zDirty=false;zFp='';document.title='ocrp';document.body.classList.remove('pdf');col();LK.innerHTML='';
     selHide();$('mUndo').hidden=true;undoD=null;
     TABS[0]={};TI=0;tabUI();sched();$('mHint').hidden=false;return msg('Closed')}
   if(i===TI){tabHold();TABS.splice(i,1);tabShow(Math.min(i,TABS.length-1))}
@@ -715,7 +708,7 @@ const annHide=v=>{if(annOff===!!v)return;annOff=!!v;if(!pdf)return;const y=SC.sc
 const open=(f,h)=>f.arrayBuffer().then(b=>openPdf(b,f.name,h)).catch(e=>msg('Cannot read '+f.name+': '+e.message));  // resolves true once open
 async function openPdf(buf,name,h,zid='',zmode=''){
   if(!window.pdfjsLib)return msg('PDF engine failed to load — check the connection to cdnjs');
-  const zKeep=!!(zTok&&zid&&zmode==='copy')&&buf.byteLength<=3e8,zB=zKeep?new Uint8Array(buf instanceof ArrayBuffer?buf.slice(0):buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength)):null;  // a true copy of the clean original: pdf.js may transfer buf to its worker
+  const zKeep=!!(zTok&&zid&&zmode==='copy')&&buf.byteLength<=300*1024*1024,zB=zKeep?new Uint8Array(buf instanceof ArrayBuffer?buf.slice(0):buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength)):null;  // a true copy of the clean original: pdf.js may transfer buf to its worker
   if(pdf&&TABS.length>=TMAX)return msg(TMAX+' tabs are open, the most ocrp keeps; close one to open another'),false;
   // PDF.js can transfer the input buffer to its worker. Keep a copy for recents before opening it.
   const ab=buf.byteLength>4e7?null:(buf instanceof ArrayBuffer?buf.slice(0):buf.buffer.slice(buf.byteOffset,buf.byteOffset+buf.byteLength));
@@ -724,7 +717,7 @@ async function openPdf(buf,name,h,zid='',zmode=''){
   catch(e){msg('Cannot open '+name+': '+e.message);return false}
   let at=null;try{at=Object.values(await doc.getAttachments()||{}).find(x=>x.filename===ATT||x.filename===AT0||x.filename===AT1)}catch(_){}
   const dfp=fprOf(doc);let disk=null,pending=null,legacy=false;
-  if(zKeep)try{const r=await fetch('/api/files/pending-notes?id='+encodeURIComponent(zid),{headers:{'X-Zotlet-Token':zTok}});if(r.ok){const j=await r.json();Array.isArray(j?.notes)&&j.notes.length&&(pending=j)}}catch(_){}
+  if(zKeep)try{const r=await fetch('/api/files/pending-notes?id='+encodeURIComponent(zid),{headers:{'X-Zotlet-Token':zTok}});if(r.ok){const j=await r.json();Array.isArray(j?.notes)&&!(j.fp&&dfp&&j.fp!==dfp)&&(pending=j)}}catch(_){}
   if(zTok&&!pending&&dfp)try{const r=await fetch('/api/ocrp/notes?fp='+encodeURIComponent(dfp),{headers:{'X-Zotlet-Token':zTok}});if(r.ok){const j=await r.json();Array.isArray(j?.notes)&&j.notes.length&&(disk=j,legacy=true)}}catch(_){}
   if(pdf){  // Switch only after loading, so rapid opens cannot overwrite the same slot.
     if(TABS.length>=TMAX){await closeDocument(doc);return false}
@@ -733,7 +726,7 @@ async function openPdf(buf,name,h,zid='',zmode=''){
   pdf=doc;lightMode=large;const fp=fpr();
   selHide();
   clr();pdfName=name;pdfH=h||null;jsH=null;curN=1;BK=[];document.title='ocrp — '+name;document.body.classList.add('pdf');setTh(false,1);  // every open starts without the sidebar
-  fc.clear();fClose();hintOff();$('mOv').hidden=true;zotId=zid;zotMode=zmode;zBase=zB;zDirty=false;
+  fc.clear();fClose();hintOff();$('mOv').hidden=true;zotId=zid;zotMode=zmode;zBase=zB;zDirty=false;zFp=dfp;
   let k=0,mig=false;
   if(pending)k=nload(pending);  // 1. notes a quit or a crash left beside the PDF: they are baked into it below
   else if(at)try{k=nload(JSON.parse(new TextDecoder().decode(at.content)))}catch(_){}  // 2. the PDF itself
@@ -741,9 +734,13 @@ async function openPdf(buf,name,h,zid='',zmode=''){
     if(disk)k=nload(disk),mig=true;
     else if(zKeep)try{const l=JSON.parse(localStorage['mrdN:'+fpr()]||'{}');Array.isArray(l?.notes)&&l.notes.length&&(k=nload(l),mig=true)}catch(_){}
   }
-  annOff=!!at;annN=0;$('mUndo').hidden=true;undoD=null;  // an ocrp copy: its highlights are drawn by ocrp, not twice
-  if(zKeep&&k)try{localStorage['mrdN:'+fpr()]=JSON.stringify(ndata())}catch(_){}  // the browser keeps a mirror for standalone ocrp
-  if(zKeep&&(pending&&k||mig))(zDirty=true,zQueue(dfp&&mig?dfp:''));  // only a real change writes the file: opening it does not
+  annOff=typeof pending?.annOff==='boolean'?pending.annOff:!!at;annN=0;$('mUndo').hidden=true;undoD=null;  // an ocrp copy: its highlights are drawn by ocrp, not twice
+  if(zKeep)zSeq[zid]??=0;
+  if(zKeep&&(pending||k))nsave();
+  if(zKeep&&(pending||mig)){
+    if(mig&&legacy)zLegacy[zid]=dfp;
+    zChanged()
+  }
   const a0={n:0};(async()=>{for(let i=1;i<=doc.numPages&&doc===pdf;i++)a0.n+=(await (await doc.getPage(i)).getAnnotations()).filter(a=>MK.has(a.subtype)).length;doc===pdf&&(annN=a0.n)})().catch(()=>{});
   msg(name+' · '+pdf.numPages+' pages'+(k?' · '+k+' notes restored':''));SC.scrollTop=0;fit();requestAnimationFrame(()=>pdf===doc&&fit());TH()&&buildThumbs().catch(()=>{});tabUI();
   recPut(fp,name,ab,h);mkThumb(doc).then(t=>{t&&(kTh.set(fp,t),recThumb(fp,t))});return true
@@ -1095,6 +1092,15 @@ document.addEventListener('keydown',e=>{
   if(e.isTrusted&&stamp===ocrpSeen&&now-ocrpAt<30)return;
   if(e.isTrusted){ocrpSeen=stamp;ocrpAt=now}
   const tg=e.target,tag=tg&&tg.tagName||'';
+  if((e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&(e.code==='KeyS'||e.key?.toLowerCase()==='s')){
+    e.preventDefault();
+    if(zTok&&zotId&&zotMode==='copy'){
+      const id=zotId;clearTimeout(zNoteT['pdf:'+id]);
+      if(!zDirty&&!zInFlight[id])return zStatus('No unsaved changes');
+      zSave(id,true).then(ok=>{if(ok&&zotId===id&&!zDirty)zStatus('Saved to the PDF')})
+    }else nmd();
+    return
+  }
   if(tg&&(tg.isContentEditable||/^(SELECT|TEXTAREA)$/.test(tag)||tag==='INPUT'&&tg.type!=='checkbox'))return;  // a field keeps the IME; a focused link must not
   // TBtools + Pinyin: key is "Process" and keyCode is 229, the letter only survives in code. svguest reads it the same way.
   const c=e.code||'',raw=typeof e.key==='string'?e.key:'';
@@ -1102,7 +1108,7 @@ document.addEventListener('keydown',e=>{
   if(!$('mConn').hidden&&k!=='escape'&&k!==',')return;
   if(k==='escape'||c==='Escape'){PK.hidden||pkOff();if(selA?.pend){selA=null;selHide();hlAll()};$('mOv').hidden||ovClose();$('mK').hidden||kClose();document.body.classList.contains('ask')&&hintOff();$('mFind').hidden||fClose();selHide();document.querySelectorAll('.dd.open').forEach(d=>d.classList.remove('open'));$('mConn').hidden||cfg(0);return}
   const mod=e.metaKey||e.ctrlKey;
-  if(mod){if(k==='s'||c==='KeyS'){e.preventDefault();zTok&&zotId&&zotMode==='copy'?zSave(zotId,true).then(()=>msg('Saved to the PDF')):nmd()}else if(k==='o'||c==='KeyO'){e.preventDefault();hintOff();A.open()}else if((k==='x'||c==='KeyX')&&e.shiftKey){e.preventDefault();clrAll()}
+  if(mod){if(k==='o'||c==='KeyO'){e.preventDefault();hintOff();A.open()}else if((k==='x'||c==='KeyX')&&e.shiftKey){e.preventDefault();clrAll()}
     else if(k==='arrowup'||c==='ArrowUp'){e.preventDefault();goto(1)}else if(k==='arrowdown'||c==='ArrowDown'){e.preventDefault();goto(pdf?.numPages||1)}  // ⌘↑/⌘↓: first/last page, the Mac way (no Home/End keys there)
     return}
   if(k==='enter'||c==='Enter'){e.preventDefault();if(pkR){const r=pkR;pkOff();lkGo(r)}else hintOff()}
@@ -1149,14 +1155,17 @@ document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>A[b.dataset.a]())
   setTimeout(step,1600)})();
 // ---------- zotlet bridge ----------
 // Active only when zotlet serves this page (it injects <meta name="zotlet-token">); static loads keep all of it inert.
-let zTok=document.querySelector('meta[name="zotlet-token"]')?.content||'',zotId='',zotMode='',zBase=null,zDirty=false,zNoteT=Object.create(null),zQ=Object.create(null),zSaving=Object.create(null),zW=null;
+let zTok=document.querySelector('meta[name="zotlet-token"]')?.content||'',zotId='',zotMode='',zBase=null,zDirty=false,zFp='',zW=null,zRequest=0;
+const zNoteT=Object.create(null),zSeq=Object.create(null),zInFlight=Object.create(null),zLegacy=Object.create(null),
+  zOpening=new Set(),zJobs=new Map(),zPending=new Map(),zSession=zTok?crypto.randomUUID():'';
+function zStatus(text){const w=$('mWarn');clearTimeout(warnT);w.textContent=text;w.hidden=false;warnT=setTimeout(()=>w.hidden=true,1600)}
 const zName=(r,fb)=>{const m=/filename\*=UTF-8''([^;]+)/i.exec(r.headers.get('Content-Disposition')||'');try{return m?decodeURIComponent(m[1]):fb||'document.pdf'}catch(_){return fb||'document.pdf'}},
-  zHdr={'Content-Type':'application/json','X-Zotlet-Token':zTok};
+  zHdr=()=>({'Content-Type':'application/json','X-Zotlet-Token':zTok});
 // zWorker(): one shared pdf-lib Worker built from the inlined library text, so the page never blocks on a save
 function zWorker(){
   if(zW)return zW;
   const src=$('mPlib').textContent+`
-;self.onmessage=async e=>{const{id,base,notes,annOff}=e.data;
+;self.onmessage=async e=>{const{reqId,base,notes,annOff}=e.data;
   try{const{PDFDocument,PDFHexString,PDFName}=PDFLib,doc=await PDFDocument.load(base,{ignoreEncryption:true}),P=doc.getPages(),T=x=>PDFHexString.fromText(x),K=x=>PDFName.of(x),
       AU=['miniread','readaside','ocrp'],ATT0='readaside-notes.json',ATT1='miniread-notes.json',MK=new Set('Text FreeText Line Square Circle Polygon PolyLine Highlight Underline Squiggly StrikeOut Stamp Caret Ink Popup FileAttachment Sound Redact'.split(' '));
     const nm=x=>{const v=x?.encodedName??String(x??'');return v.startsWith('/')?v.slice(1):v},  // a PDFName's text, however pdf-lib spells it
@@ -1170,69 +1179,149 @@ function zWorker(){
       P[a.n-1].node.addAnnot(doc.context.register(doc.context.obj({Type:'Annot',Subtype:'Highlight',F:4,Rect:[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)],
         QuadPoints:a.q,C:c?[.10,.45,.91]:[.96,.65,0],CA:c?.35:.6,T:T('ocrp'),Contents:T((o.out+(o.chat||[]).map(([a,b])=>'\\n\\nQ: '+a+'\\nA: '+b).join('')).trim())})))}
     notes.length&&await doc.attach(new TextEncoder().encode(JSON.stringify({ocrp:1,pdf:e.data.pdf,fp:e.data.fp,notes:notes.map(({anns,...o})=>o)})),'ocrp-notes.json',{mimeType:'application/json',description:'ocrp notes'});
-    const bytes=await doc.save();self.postMessage({id,bytes:bytes.buffer},[bytes.buffer])}
-  catch(err){self.postMessage({id,error:String(err&&err.message||err)})}};`;
-  return zW=new Worker(URL.createObjectURL(new Blob([src],{type:'text/javascript'})))
+    // pdf.js fingerprints a file without /ID by its first bytes, which change on save.
+    if(!doc.context.trailerInfo.ID&&/^[a-f0-9]{32}$/i.test(e.data.fp)){
+      const fp=PDFHexString.of(e.data.fp);doc.context.trailerInfo.ID=doc.context.obj([fp,fp])
+    }
+    const bytes=await doc.save();self.postMessage({reqId,bytes:bytes.buffer},[bytes.buffer])}
+  catch(err){self.postMessage({reqId,error:String(err&&err.message||err)})}};`;
+  const url=URL.createObjectURL(new Blob([src],{type:'text/javascript'}));
+  try{zW=new Worker(url)}finally{URL.revokeObjectURL(url)}
+  zW.onmessage=({data})=>{
+    const job=zJobs.get(data.reqId);if(!job)return;
+    zJobs.delete(data.reqId);
+    if(data.error)job.reject(Error(data.error));else job.resolve(data.bytes)
+  };
+  zW.onerror=zW.onmessageerror=e=>{
+    if(e.target!==zW)return;
+    zW.terminate();zW=null;
+    for(const job of zJobs.values())job.reject(Error(e.message||'PDF worker failed'));
+    zJobs.clear()
+  };
+  return zW
+}
+function zBake(data){
+  const w=zWorker(),reqId=++zRequest;
+  return new Promise((resolve,reject)=>{
+    zJobs.set(reqId,{resolve,reject});
+    try{w.postMessage({...data,reqId},[data.base])}catch(e){zJobs.delete(reqId);reject(e)}
+  })
 }
 // zPlan(): the notes as the worker needs them: every highlight's QuadPoints in PDF units, computed here where the pages are
-async function zPlan(ns){
+async function zPlan(docRef,ns){
   const out=[];
-  for(const o of ns.filter(has)){const anns=[];
+  for(const o of ns){const anns=[];
     for(const n of new Set((o.rs||[]).map(r=>r[0]))){
-      const vp=(await pdf.getPage(n)).getViewport({scale:1}),q=[];
+      const vp=(await docRef.getPage(n)).getViewport({scale:1}),q=[];
       for(const r of o.rs)r[0]===n&&[[r[1],r[2]],[r[1]+r[3],r[2]],[r[1],r[2]+r[4]],[r[1]+r[3],r[2]+r[4]]].forEach(([x,y])=>q.push(...vp.convertToPdfPoint(x,y)));
       q.length&&anns.push({n,q})}
-    out.push({...nmap(o),anns})}
+    out.push({...o,anns})}
   return out
 }
-// zSave(id): write the highlights and the notes into the stored copy itself. One save per attachment at a time;
-// a change that arrives meanwhile (zDirty again) gets one trailing save. Nothing is written when nothing changed.
-async function zSave(id,force){
-  if(!zTok||!zBase||!id)return false;
-  if(zSaving[id]){zDirty=true;return false}
-  zSaving[id]=true;zDirty=false;
+// Async translations, image reads and delayed mirrors can finish after a tab switch.
+function saveNoteMirror(o){
+  if(N.includes(o))return nsave();
+  const t=TABS.find(t=>t.notes?.includes(o));
+  if(t)nsaveTab(t.pdfName,t.zFp||fprOf(t.pdf),t.notes,t.zotMode)
+}
+function noteChanged(o){
+  saveNoteMirror(o);
+  const i=N.includes(o)?TI:TABS.findIndex(t=>t.notes?.includes(o));
+  if(i>=0)zChanged(i)
+}
+function zIndex(id){return TABS.findIndex((_,i)=>tabView(i).zotId===id)}
+function zChanged(i=TI){
+  const t=tabView(i),id=t.zotId;
+  if(!zTok||!id||t.zotMode!=='copy')return;
+  if(i===TI)zDirty=true;else t.zDirty=true;
+  zSeq[id]=(zSeq[id]||0)+1;
+  zQueue(id)
+}
+function zQueue(id=zotId){
+  if(!zTok||!id)return;
+  clearTimeout(zNoteT['pdf:'+id]);
+  zNoteT['pdf:'+id]=setTimeout(()=>zSave(id,false),1500)
+}
+// One promise covers the entire sequence of edits, including changes made while a POST is in flight.
+function zSave(id,force){
+  if(!zTok||!id)return Promise.resolve(false);
+  if(force)clearTimeout(zNoteT['pdf:'+id]);
+  if(!zInFlight[id])zInFlight[id]=zWrite(id).finally(()=>{delete zInFlight[id]});
+  return zInFlight[id]
+}
+async function zWrite(id){
   try{for(;;){
-    const plan=await zPlan(N),w=zWorker(),job=new Promise(res=>{w.onmessage=e=>res(e.data)}),fp=fpr();
-    w.postMessage({id,base:zBase.buffer.slice(0),pdf:pdfName,fp,notes:plan,annOff});
-    const r=await job;
-    if(r.error){warn('The PDF was not saved: '+r.error);return false}
-    zDirty=false;
-    const put=await fetch('/api/files/save-pdf?id='+encodeURIComponent(id),{method:'POST',headers:{'Content-Type':'application/pdf','X-Zotlet-Token':zTok},body:r.bytes});
-    if(!put.ok){let m='';try{m=(await put.json()).error||''}catch(_){};warn('The PDF was not saved: '+(m||put.statusText));return false}
-    if(!(zQ[id]?.dirty)||force)return true  // a change that came in while saving: once more
-  }}finally{delete zSaving[id]}
+    const t=tabView(zIndex(id));
+    if(!t||t.zotMode!=='copy'||!t.zBase)return false;
+    if(!t.zDirty)return true;
+    // Capture all input before the first await. Transfer a copy, never detach the tab's original.
+    const seq=zSeq[id],{pdf:docRef,pdfName,annOff,zFp:fp}=t,base=t.zBase.slice().buffer,
+      notesSnap=structuredClone(t.notes.filter(has).map(nmap));
+    const notes=await zPlan(docRef,notesSnap);
+    const bytes=await zBake({base,pdf:pdfName,fp,notes,annOff});
+    if(tabView(zIndex(id))?.pdf!==docRef)return false;
+    if(zSeq[id]!==seq)continue;
+    const put=await fetch('/api/files/save-pdf?id='+encodeURIComponent(id),{method:'POST',
+      headers:{...zHdr(),'Content-Type':'application/pdf','X-Zotlet-Revision':zSession+':'+seq},body:bytes});
+    if(!put.ok){const j=await put.json().catch(()=>null);throw Error(j?.error||put.statusText||('HTTP '+put.status))}
+    const i=zIndex(id);
+    if(tabView(i)?.pdf!==docRef)return false;
+    if(zSeq[id]!==seq)continue;
+    if(i===TI)zDirty=false;else TABS[i].zDirty=false;
+    clearTimeout(zNoteT['pdf:'+id]);
+    const legacy=zLegacy[id];
+    if(legacy){
+      delete zLegacy[id];
+      fetch('/api/ocrp/notes?fp='+encodeURIComponent(legacy),{method:'POST',headers:zHdr(),
+        body:JSON.stringify({ocrp:1,pdf:pdfName,fp:legacy,notes:[]})}).catch(()=>{})
+    }
+    return true
+  }}catch(e){if(zIndex(id)>=0)warn('The PDF was not saved: '+e.message);return false}
 }
-// zQueue(): the autosave, 1.5 s after the last change of the active tab
-function zQueue(legacy){
-  if(!zTok||zotMode!=='copy'||!zotId)return;
-  (zQ[zotId]||={}).dirty=true;clearTimeout(zNoteT['pdf:'+zotId]);
-  zNoteT['pdf:'+zotId]=setTimeout(()=>{delete zQ[zotId];zSave(zotId,false).then(ok=>{ok&&legacy&&fetch('/api/ocrp/notes?fp='+encodeURIComponent(legacy),{method:'POST',headers:zHdr,body:JSON.stringify({ocrp:1,pdf:pdfName,fp:legacy,notes:[]})})})},1500)
+// Empty notes are a deletion marker. Keepalive has a small browser quota, so retry larger bodies normally.
+function zFlushPending(id,ns,nm,fp,aOff){
+  const seq=zSeq[id]||0,old=zPending.get(id);
+  if(old?.seq===seq)return old.task;
+  const url='/api/files/pending-notes?id='+encodeURIComponent(id),opts={method:'POST',
+    headers:{...zHdr(),'X-Zotlet-Revision':zSession+':'+seq},
+    body:JSON.stringify({ocrp:1,pdf:nm,fp,annOff:!!aOff,notes:ns.filter(has).map(nmap)})};
+  const task=fetch(url,{...opts,keepalive:true}).catch(()=>fetch(url,opts)).then(r=>r.ok,()=>false)
+    .finally(()=>{if(zPending.get(id)?.task===task)zPending.delete(id)});
+  zPending.set(id,{seq,task});return task
 }
-// zFlushPending(id): notes that could not reach the PDF yet go beside it, so the next open bakes them in
-async function zFlushPending(id,ns,nm){
-  if(!zTok||!id||!(ns||[]).some(has))return false;
-  try{const r=await fetch('/api/files/pending-notes?id='+encodeURIComponent(id),{method:'POST',headers:zHdr,body:JSON.stringify({ocrp:1,pdf:nm||pdfName,fp:fpr(),notes:(ns||N).filter(has).map(nmap)}),keepalive:true});
-    return r.ok}catch(_){return false}
+function zProtect(t){
+  if(zTok&&t.zotId&&t.zotMode==='copy'&&t.zDirty)return zFlushPending(t.zotId,t.notes,t.pdfName,t.zFp,t.annOff)
 }
-// what Zotlet.app calls before it quits (and pagehide here): every copy tab with unsaved notes is written now
 window.__zotletFlush=zTok?async()=>{
-  const out=[];
-  for(const [i,t] of TABS.entries()){
-    if(i===TI){if(zotMode==='copy'&&zotId&&zDirty&&zBase){clearTimeout(zNoteT['pdf:'+zotId]);out.push(zSave(zotId,true))}continue}
-    if(t.zotMode==='copy'&&t.zotId&&t.zDirty&&t.notes?.some(has))out.push(zFlushPending(t.zotId,t.notes,t.pdfName))
+  const ids=new Set(Object.keys(zInFlight)),handled=new Set([...ids,...zPending.keys()]);
+  for(let i=0;i<TABS.length;i++){
+    const t=tabView(i);
+    if(zProtect(t)){
+      handled.add(t.zotId);
+      if(i===TI)ids.add(t.zotId)
+    }
   }
-  await Promise.all(out);return out.length
+  const tasks=Array.from(zPending.values(),p=>p.task);
+  for(const id of ids)tasks.push(zSave(id,true));
+  await Promise.all(tasks);return handled.size
 }:undefined;
-addEventListener('pagehide',()=>{if(!zTok)return;
-  for(const [i,t] of TABS.entries())if(t.zotMode==='copy'&&t.zotId&&(i===TI?zDirty:t.zDirty)&&t.notes?.some(has))zFlushPending(t.zotId,i===TI?N:t.notes,i===TI?pdfName:t.pdfName)});
+addEventListener('pagehide',()=>{if(zTok)for(let i=0;i<TABS.length;i++)zProtect(tabView(i))});
 async function zOpen(id,mode,tok,filename){
-  if(!zTok){if(!tok)return;zTok=tok}else if(tok)zTok=tok;
-  id=String(id||'');if(!id||(pdf&&zotId===id))return;
-  const ti=TABS.findIndex(t=>t?.zotId===id);if(ti>=0&&ti!==TI)return tabGo(ti);
-  try{const r=await fetch('/api/files/raw?id='+encodeURIComponent(id),{headers:{'X-Zotlet-Token':zTok}});
+  if(!zTok)return;
+  if(tok)zTok=tok;
+  id=String(id||'');if(!id)return;
+  const ti=zIndex(id);if(ti>=0)return tabGo(ti);
+  if(zOpening.has(id))return;
+  zOpening.add(id);
+  try{
+    // A just-closed tab can still have a PDF or recovery write in progress.
+    await Promise.all([zInFlight[id],zPending.get(id)?.task]);
+    const r=await fetch('/api/files/raw?id='+encodeURIComponent(id),{headers:{'X-Zotlet-Token':zTok}});
     if(!r.ok){const j=await r.json().catch(()=>({}));throw Error(j.error||('HTTP '+r.status))}
-    await openPdf(await r.arrayBuffer(),zName(r,filename),null,id,mode||'')}
-  catch(e){warn('Could not open the PDF from zotlet: '+e.message)}}
+    await openPdf(await r.arrayBuffer(),zName(r,filename),null,id,mode||'')
+  }catch(e){warn('Could not open the PDF from zotlet: '+e.message)}
+  finally{zOpening.delete(id)}
+}
 if(zTok){
   const zCh=new BroadcastChannel('zotlet-ocrp');
   zCh.onmessage=e=>{const d=e.data||{};if(d.type!=='open'||!d.id)return;zCh.postMessage({type:'ack',id:d.id});zOpen(d.id,d.mode||'',d.token,d.filename)};

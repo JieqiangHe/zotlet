@@ -148,7 +148,7 @@ function downloadBlob(blob, name) {
   document.body.append(a)
   a.click()
   a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 2000)
+  setTimeout(() => URL.revokeObjectURL(url), 60000)
 }
 
 // ---------- view ----------
@@ -346,7 +346,7 @@ function renderChrome() {
   $('selection-actions').hidden = n === 0
   $('list-hint').hidden = n > 0 || state.visible.length === 0
   $('selection-count').textContent = `${n} selected`
-  $('btn-remove-from').hidden = !project
+  $('btn-remove-from').hidden = !project || !project.itemIds.some((id) => state.selected.has(id))
   // The search box says where it searches.
   $('search').placeholder = project ? `Search in “${project.name}”…` : 'Search all references…'
   for (const btn of document.querySelectorAll('.cell.sort')) {
@@ -965,16 +965,20 @@ $('btn-add-to').addEventListener('click', (e) => {
   menu.querySelector('button')?.focus({ preventScroll: true })
 })
 
-$('btn-remove-from').addEventListener('click', async () => {
+$('btn-remove-from').addEventListener('click', () => removeFromCurrentTopic())
+
+async function removeFromCurrentTopic(ids = [...state.selected]) {
   const project = currentProject()
   if (!project) return
+  const direct = new Set(project.itemIds)
+  const itemIds = ids.filter((id) => direct.has(id))
+  if (!itemIds.length) return
   try {
-    const { removed } = await api('projects/remove', { id: project.id, itemIds: [...state.selected] })
+    const { removed } = await api('projects/remove', { id: project.id, itemIds })
     await refresh()
     toast(`Removed ${plural(removed, 'reference')} from “${project.name}”`)
   } catch (error) { fail(error) }
-})
-
+}
 
 async function deleteSelected() {
   const ids = [...state.selected]
@@ -1308,10 +1312,10 @@ function showDropHint(e) {
     row.classList.add('drop-target')
     const item = state.items.find((i) => i.id === row.dataset.id)
     strong.textContent = `Attach to “${plain(item?.title || 'this reference')}”`
-    span.textContent = 'You will be asked whether to store a copy or only link to the file.'
+    span.textContent = 'zotlet stores a copy with this reference.'
   } else {
     strong.textContent = 'Drop PDFs or reference files to import'
-    span.textContent = 'PDF: zotlet reads the DOI, then asks whether to store a copy or link the file. Reference files: an export from CNKI (知网), Wanfang or VIP (EndNote, RefWorks, NoteExpress), RIS, BibTeX, or CSL JSON from Zotero.'
+    span.textContent = 'zotlet reads each PDF’s DOI and stores a copy. You can also import CNKI (知网), Wanfang or VIP exports (EndNote, RefWorks, NoteExpress), RIS, BibTeX or Zotero CSL JSON.'
   }
   hint.hidden = false
 }
@@ -1319,7 +1323,7 @@ const table = document.querySelector('.table')
 table.addEventListener('dragenter', (e) => { if (!hasFiles(e)) return; e.preventDefault(); dragDepth++; showDropHint(e) })
 table.addEventListener('dragleave', (e) => { if (hasFiles(e) && --dragDepth <= 0) clearDrop() })
 table.addEventListener('dragover', (e) => { if (!hasFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; showDropHint(e) })
-// One file dialog at a time: a second drop waits until the first has asked copy-or-link.
+// Process drops in order.
 let fileTask = Promise.resolve()
 function queueFileTask(task) {
   const run = fileTask.then(task, task)
@@ -1619,20 +1623,17 @@ async function attachDropped(itemId, pdfs) {
 }
 
 /** Add PDF…: the browser's own file picker, so the page keeps the focus (no second process window); copies are stored. */
-let pdfInput = null
+let pdfInput = null, pdfTargetId = null
 function addPdfTo(itemId) {
+  pdfTargetId = itemId
   if (!pdfInput) {
     pdfInput = el('input', { type: 'file', accept: '.pdf,application/pdf', multiple: '', hidden: '' })
     pdfInput.addEventListener('change', async () => {
+      const target = pdfTargetId
+      pdfTargetId = null
       const files = [...pdfInput.files]
       pdfInput.value = ''
-      if (!files.length) return
-      let kept = 0
-      for (const file of files) {
-        try { await uploadAttachment(file, itemId); kept++ } catch (error) { fail(error) }
-      }
-      await refresh()
-      if (kept) toast(kept === 1 ? 'Stored 1 copy' : `Stored ${kept} copies`)
+      if (target && files.length) await attachDropped(target, files)
     })
     document.body.append(pdfInput)
   }
@@ -1686,6 +1687,7 @@ async function openInOcrp(itemId, fileId) {
       } finally { ch.close() }
     }
     if (acked) {
+      try { window.webkit?.messageHandlers?.zotletFocusReader?.postMessage(null) } catch {}
       if (ocrpWin && !ocrpWin.closed) ocrpWin.focus()
       return
     }
@@ -1765,7 +1767,7 @@ function openRowMenu(itemId, x, y) {
     parts.push(el('div', { class: 'sep' }))
   }
   if (currentProject() && ids.some((id) => currentProject().itemIds.includes(id))) {
-    parts.push(itemBtn(`Remove from ${currentProject().name}`, null, () => $('btn-remove-from').click()))
+    parts.push(itemBtn(`Remove from ${currentProject().name}`, null, () => removeFromCurrentTopic(ids)))
   }
   parts.push(itemBtn('Edit', null, () => openRefDialog(item)))
   const n = state.selected.has(itemId) ? state.selected.size : 1

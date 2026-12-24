@@ -102,8 +102,8 @@ test('zotlet serves its WPS add-in under /wps/ (nothing outside that folder; a C
 })
 
 test('zotlet wps-install / office-install: the add-in goes into the jsaddons folder; other add-ins and their list are kept', { skip }, () => {
-  const run = (command, env = {}) => spawnSync('java', [`-Duser.home=${tempDir()}`, '-jar', JAR, command], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', ZOTLET_WORD_MODE: '', ...env } })
-  assert.match(spawnSync('java', ['-jar', JAR, 'help'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }).stdout, /wps-install +put the zotlet tab into WPS Office/)
+  const run = (command, env = {}, args = []) => spawnSync('java', [`-Duser.home=${tempDir()}`, '-jar', JAR, command, ...args], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1', ZOTLET_WORD_MODE: '', ...env } })
+  assert.match(spawnSync('java', ['-jar', JAR, 'help'], { encoding: 'utf8', env: { ...process.env, NO_COLOR: '1' } }).stdout, /wps-install \[--port N\] +put the zotlet tab into WPS Office/)
   const none = run('wps-install')
   if (process.platform === 'darwin') {
     // macOS: WPS's sandbox container or ~/.kingsoft decides; neither is there, so nothing to do.
@@ -169,6 +169,19 @@ test('zotlet wps-install / office-install: the add-in goes into the jsaddons fol
   assert.equal(onlyWps.status, 0, onlyWps.stdout + onlyWps.stderr)
   assert.match(onlyWps.stdout, /✗ Microsoft Word (was not found|runs on macOS and Windows only)/)
   assert.match(onlyWps.stdout, /✓ .*WPS/)
+
+  const urls = () => fs.readFileSync(path.join(addons, 'publish.xml'), 'utf8')
+  const portEnv = { ...env, ZOTLET_PORT: '32142' }
+  for (const command of ['wps-install', 'office-install']) {
+    assert.equal(run(command, portEnv).status, 0)
+    assert.ok(urls().includes('http://127.0.0.1:32142/wps/'))
+    assert.equal(run(command, portEnv, ['--port', '32143']).status, 0)
+    assert.ok(urls().includes('http://127.0.0.1:32143/wps/'))
+    const before = urls()
+    assert.equal(run(command, portEnv, ['--port', '65536']).status, 1)
+    assert.equal(urls(), before, 'invalid port leaves the add-in list alone')
+    assert.ok(urls().includes(theirs))
+  }
 
   // A list that is no list is never overwritten.
   const broken = path.join(tempDir(), 'broken')
@@ -432,6 +445,7 @@ test('WPS: a citation in a footnote is found, formatted and refreshed there', { 
   assert.equal(doc.main.fields().length, 0, 'nothing in the text itself')
   let fields = doc.fieldList(doc.notes)
   assert.equal(fields.length, 1, 'the citation is in the footnote')
+  assert.equal(JSON.parse(fields[0].code.slice(fields[0].code.indexOf('{'))).properties.noteIndex, 1)
   assert.match(fields[0].text, /^\(1\)$/)
   assert.deepEqual(plain(addin.Zotlet.requests['Document.getFields'](doc, 'Field')).map((f) => [f.id.startsWith('F2:1:'), f.noteIndex, f.code.slice(0, 4)]), [[true, 1, 'ITEM']])
   // The cursor in the footnote, right after the citation: editing it.

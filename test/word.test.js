@@ -81,6 +81,33 @@ test('Word for Mac: insert citations and a bibliography, refresh, unlink — thr
   assert.ok(w.doc().fields.every((f) => f.code === null), 'all fields unlinked')
 })
 
+test('Word keeps the actual note index during insert, edit and refresh, including the initial setCode', { skip }, async () => {
+  const w = await start('mac')
+  const save = (d) => { fs.writeFileSync(w.docFile + '.tmp', JSON.stringify(d)); fs.renameSync(w.docFile + '.tmp', w.docFile) }
+  const index = (f) => JSON.parse(f.code.slice(f.code.indexOf('{'))).properties.noteIndex
+  const insert = async (n) => {
+    await macButton(w, 'addEditCitation', () => ({ ids: ['lovelace2020'], style: 'nature' }))
+    await until(() => w.doc().completed === n, 'note ' + n)
+    return w.doc()
+  }
+  save({ name: 'Notes.docx', inits: [], props: {}, fields: [], alerts: [], completed: 0, writes: [], nextNote: 1 })
+  let d = await insert(1)
+  assert.deepEqual(d.writes.map(index), [1, 1])
+  save({ ...d, nextNote: 2, writes: [] })
+  d = await insert(2)
+  assert.deepEqual(d.writes.map(index), [2, 1, 2])
+  d.fields[1].noteIndex = 4
+  save({ ...d, cursor: d.fields[1].id, writes: [] })
+  d = await insert(3)
+  assert.deepEqual(d.writes.map(index), [4, 1, 4])
+  assert.equal(d.fields.length, 2)
+  d.fields[0].noteIndex = 0
+  save(d)
+  await macButton(w, 'refresh')
+  await until(() => w.doc().completed === 4, 'updated note positions')
+  assert.deepEqual(w.doc().fields.map(index), [0, 4])
+})
+
 test('Word for Mac refused by macOS: the user is told what to allow', { skip }, async () => {
   const refused = `${process.execPath} ${path.join(ROOT, 'test/fake-word-refused.mjs')}`
   const dir = path.join(tempDir(), '.zotlet')
@@ -89,6 +116,7 @@ test('Word for Mac refused by macOS: the user is told what to allow', { skip }, 
   await macButton({ server }, 'addEditCitation')
   await until(() => server.alerts.length, 'the alert')
   assert.match(server.alerts[0], /not allowed to control Microsoft Word \| .*Automation/)
+  assert.match(server.alerts[0], /Microsoft Word for zotlet/)
   assert.doesNotMatch(server.alerts[0], /TBtools/)
   assert.match(fs.readFileSync(path.join(dir, 'word.log'), 'utf8'), /addEditCitation failed: macOS did not allow/)
 })
@@ -174,6 +202,30 @@ test('Word for Windows: commands from the ZoteroMessageWindow run in the same wa
   assert.ok(w.doc().fields.some((f) => /^BIBL/.test(f.code)))
 })
 
+test('Windows Word logs session errors, alerts on startup failures and restores a stopped helper once', { skip }, async () => {
+  const w = await start('windows')
+  const logPath = path.join(path.dirname(w.docFile), '.zotlet', 'word.log')
+  const logged = (text) => fs.existsSync(logPath) && fs.readFileSync(logPath, 'utf8').includes(text)
+  const press = (command) => fs.writeFileSync(w.docFile + '.trigger', command + '\n')
+  const doc = { name: 'Test.docx', props: {}, inits: [], fields: [], alerts: [], completed: 0 }
+  fs.writeFileSync(w.docFile, JSON.stringify({ ...doc, failInit: 'cannot open the document' }))
+  press('refresh')
+  await until(() => w.server.alerts.length === 1, 'visible helper error')
+  assert.match(w.server.alerts[0], /cannot open the document/)
+  assert.ok(logged('refresh failed: cannot open the document'))
+  fs.writeFileSync(w.docFile, JSON.stringify({ ...doc, failRead: 'cannot read preferences' }))
+  press('refresh')
+  await until(() => logged('refresh error: cannot read preferences'), 'logged session error')
+  assert.match(w.doc().alerts[0], /cannot read preferences/)
+  assert.equal(w.server.alerts.length, 1, 'no second alert when Word displayed the error')
+  press('stop-helper')
+  await until(() => logged('restarting the listener'), 'helper recovery')
+  fs.writeFileSync(w.docFile, JSON.stringify(doc))
+  press('refresh')
+  await until(() => w.doc().completed === 1, 'next command after restart')
+  assert.equal(w.doc().inits.length, 1, 'only the new command ran')
+})
+
 test('zotlet word-install puts the Zotero tab into Word (and leaves an existing one alone)', { skip }, () => {
   const jar = path.join(ROOT, 'java', 'build', 'lib', 'zotlet.jar')
   const run = (mode, home, env = {}) => spawnSync('java', [`-Duser.home=${home}`, '-jar', jar, 'word-install'], { encoding: 'utf8', env: { ...process.env, ZOTLET_WORD_MODE: mode, NO_COLOR: '1', ...env } })
@@ -206,6 +258,14 @@ test('Mac AppleScript adapter: result parsing, document/selection binding, field
   assert.equal(built.status, 0, built.stdout + built.stderr)
   const r = spawnSync('java', ['-cp', `${classes}${path.delimiter}${jar}`, 'zotlet.WordMacTest',
     path.join(ROOT, 'java/word/word-mac.applescript')], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stdout + r.stderr)
+  assert.match(r.stdout, /^ok$/m)
+})
+
+const shell = process.platform === 'win32' ? 'powershell.exe' : 'pwsh'
+const hasShell = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-Command', 'exit 0']).status === 0
+test('Windows helper: story handles, note ordinals, deletion and UTF-16 chunks in PowerShell', { skip: !hasShell && 'requires PowerShell' }, () => {
+  const r = spawnSync(shell, ['-NoProfile', '-NonInteractive', '-File', path.join(ROOT, 'test/word-win.test.ps1')], { encoding: 'utf8', timeout: 30000 })
   assert.equal(r.status, 0, r.stdout + r.stderr)
   assert.match(r.stdout, /^ok$/m)
 })

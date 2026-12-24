@@ -1,7 +1,7 @@
 // The citation pop-up drawn by Java (java/src/zotlet/QuickPick.java), with a real window on a
 // virtual screen (Xvfb): the window by itself (java/test/PickWindowTest.java), and a citation
 // requested by a word processor that is answered in the pop-up, without any browser.
-// Skipped where there is no Xvfb. ZOTLET_SCREENSHOTS=<dir> saves pictures of the window.
+// On macOS, opt in to native test windows with ZOTLET_TEST_NATIVE_PICKER=1. Only capture Xvfb.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
@@ -11,11 +11,12 @@ import { ROOT, buildOrSkip, javaServer, fakeDocument, httpCommand } from './zotl
 import { tempDir } from './helpers.js'
 
 const hasXvfb = spawnSync('sh', ['-c', 'command -v Xvfb']).status === 0
-const skip = buildOrSkip() || (hasXvfb ? false : 'no Xvfb here (the pop-up needs a screen)')
+const native = process.platform === 'darwin' && process.env.ZOTLET_TEST_NATIVE_PICKER === '1'
+const skip = buildOrSkip() || (native || hasXvfb ? false : 'no Xvfb here (the pop-up needs a screen)')
 let xvfb, display
 
 before(async () => {
-  if (skip) return
+  if (skip || native) return
   for (let n = 90 + (process.pid % 400); !display; n++) {
     const child = spawn('Xvfb', [`:${n}`, '-screen', '0', '1280x800x24', '-nolisten', 'tcp'], { stdio: 'ignore' })
     const failed = await new Promise((resolve) => { child.once('exit', () => resolve(true)); setTimeout(() => resolve(false), 700) })
@@ -26,7 +27,7 @@ before(async () => {
 after(() => { if (xvfb) xvfb.kill() })
 
 test('the pop-up window: search, add, remove, insert, cancel, style list', { skip }, () => {
-  const shots = process.env.ZOTLET_SCREENSHOTS
+  const shots = !native && process.env.ZOTLET_SCREENSHOTS
   if (shots) fs.mkdirSync(shots, { recursive: true })
   const r = spawnSync('java', ['-cp', path.join(ROOT, 'java/build/lib/zotlet.jar'), path.join(ROOT, 'java/test/PickWindowTest.java'), ...(shots ? [shots] : [])],
     { encoding: 'utf8', env: { ...process.env, DISPLAY: display }, timeout: 120000 })

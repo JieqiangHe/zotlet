@@ -19,19 +19,19 @@ const setProp = (name, value) => {
 }
 
 const methods = {
-  init: ([hint]) => { doc.inits.push(hint); doc.trackRevisionsDuring = doc.trackRevisions; doc.trackRevisions = false; return doc.name },
-  'Document.getDocumentData': () => getProp('ZOTERO_PREF'),
+  init: ([hint]) => { if (doc.failInit) throw new Error(doc.failInit); doc.inits.push(hint); doc.trackRevisionsDuring = doc.trackRevisions; doc.trackRevisions = false; return doc.name },
+  'Document.getDocumentData': () => { if (doc.failRead) throw new Error(doc.failRead); return getProp('ZOTERO_PREF') },
   'Document.setDocumentData': ([data]) => { setProp('ZOTERO_PREF', data); return null },
-  'Document.cursorInField': ([type]) => { const f = doc.cursor && doc.fields.find((x) => x.id === doc.cursor && x.type === type); return f ? [f.id, f.code, 0] : null },
-  'Document.insertField': ([type]) => { const f = { id: `${type === 'Bookmark' ? 'B' : 'F0'}:${next++}`, type, code: 'TEMP', text: '{Citation}' }; doc.fields.push(f); return [f.id, f.code, 0] },
-  'Document.getFields': ([type]) => { const fs = doc.fields.filter((f) => f.type === type && f.code !== null); return [fs.map((f) => f.id), fs.map((f) => f.code), fs.map(() => 0)] },
+  'Document.cursorInField': ([type]) => { const f = doc.cursor && doc.fields.find((x) => x.id === doc.cursor && x.type === type); return f ? [f.id, f.code, f.noteIndex || 0] : null },
+  'Document.insertField': ([type]) => { const f = { id: `${type === 'Bookmark' ? 'B' : 'F0'}:${next++}`, type, code: 'TEMP', text: '{Citation}', noteIndex: doc.nextNote || 0 }; doc.fields.push(f); return [f.id, f.code, f.noteIndex] },
+  'Document.getFields': ([type]) => { const fs = doc.fields.filter((f) => f.type === type && f.code !== null); return [fs.map((f) => f.id), fs.map((f) => f.code), fs.map((f) => f.noteIndex || 0)] },
   'Document.setBibliographyStyle': (args) => { doc.bibliographyStyle = args; return null },
   'Document.displayAlert': ([text]) => { doc.alerts.push(text); return doc.answer },
   'Document.activate': () => null,
   'Document.complete': () => { doc.completed++; doc.trackRevisions = doc.trackRevisionsDuring; return null },
   'Field.setText': ([id, text, rich]) => { const f = field(id); f.text = text; f.rich = rich; return null },
   'Field.getText': ([id]) => field(id).text,
-  'Field.setCode': ([id, code]) => { field(id).code = code; return null },
+  'Field.setCode': ([id, code]) => { if (doc.writes) doc.writes.push({ id, code }); field(id).code = code; return null },
   'Field.removeCode': ([id]) => { field(id).code = null; return null },
 }
 
@@ -42,6 +42,7 @@ if (process.env.ZOTLET_WORD_MODE === 'windows') {
     if (!fs.existsSync(trigger)) return
     const lines = fs.readFileSync(trigger, 'utf8').split('\n').filter(Boolean)
     fs.rmSync(trigger)
+    if (lines.includes('stop-helper')) process.exit(33)
     for (const command of lines) write({ event: 'command', command, document: 'C:\\Users\\me\\Paper.docx' })
   }, 20)
 }
